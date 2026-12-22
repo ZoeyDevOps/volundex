@@ -7,23 +7,28 @@
 
 <br>
 
+[![Tests](https://github.com/ZoeyDevOps/volundex/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ZoeyDevOps/volundex/actions/workflows/ci.yml)
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-BA1F5A)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10_%7C_11-0179A3)
 ![Ubuntu and Debian](https://img.shields.io/badge/Linux-Ubuntu_%7C_Debian-EE5D2B)
 ![One file of 6 MB](https://img.shields.io/badge/size-one_6_MB_file-009085)
 ![No tracking](https://img.shields.io/badge/tracking-none-7F57DE)
 
-**[Speed](#fast-really-fast)** · **[Get started](#get-started)** · **[For companies](#made-for-companies-too)** · **[Compare](#how-it-compares)** · **[Guide](docs/GUIDE.md)**
+**[Speed](#fast-really-fast)** · **[Get started](#get-started)** · **[For companies](#made-for-companies-too)** · **[Compare](#how-it-compares)** · **[Questions](#questions)** · **[Guide](docs/GUIDE.md)**
 
 </div>
 
 Your disk is full. Volundex shows you why, in seconds.
 
-It scans a drive or folder and draws what takes the space. Click a slice to go deeper. That is all you need to know to use it.
+1. **Pick** a drive or folder.
+2. **Look** at the picture. The biggest slice is your biggest problem.
+3. **Click** to go deeper, until you find what to clean up.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/app-dark.png">
-  <img src="docs/media/app-light.png" alt="Volundex after a scan: the total size, how old the files are, the folders, their contents and a ring chart" width="100%">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/media/app-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/app-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/demo-dark.gif">
+  <img src="docs/media/demo-light.gif" alt="A short demo: a folder is scanned, the ring chart opens, the view changes to blocks, and a double click zooms into one folder" width="100%">
 </picture>
 
 ## Fast. Really fast.
@@ -134,6 +139,44 @@ The [guide](docs/GUIDE.md) has every command and option.
 | **Scans SharePoint, S3 and other clouds** | ❌ | – | – | ✅ |
 
 <sub>From the makers' own pages, read on 20 December 2026. A dash means they do not mention it. We lose a few rows too: [the full, honest comparison](docs/COMPARISON.md).</sub>
+
+## Questions
+
+<details>
+<summary><b>Does it delete my files?</b></summary><br>
+
+No. Volundex only looks. Right-click a file to show it in Explorer, and decide there what you want to do with it.
+</details>
+
+<details>
+<summary><b>Do I need to be an administrator?</b></summary><br>
+
+No. It works for everyone. As administrator it can read a whole Windows drive much faster, and it also sees protected folders.
+</details>
+
+<details>
+<summary><b>Does it send anything to the internet?</b></summary><br>
+
+No. There is no account, no tracking and no update check. The app runs in a window on your own computer.
+</details>
+
+<details>
+<summary><b>Is it really free, also at work?</b></summary><br>
+
+Yes. The [licence](LICENSE) lets you use it on one computer or on thousands, without paying.
+</details>
+
+<details>
+<summary><b>Why does Windows ask if I trust it?</b></summary><br>
+
+Volundex is new and its files are not signed yet, so Windows does not know them. The code is open, so you or your IT team can check it and build it yourself.
+</details>
+
+<details>
+<summary><b>Is there a version for Mac?</b></summary><br>
+
+Not today. Volundex runs on Windows 10 and 11, and on Ubuntu and Debian.
+</details>
 
 ## Learn more
 

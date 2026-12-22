@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the README pictures: the banner and the speed chart, each for light and dark.
+"""Draws the README pictures: the banner and the speed chart, each for light and dark, and the picture for shared links.
 
 Change a number or a word here and run it again, so the pictures never drift from the facts:
 
@@ -82,8 +82,19 @@ def speed(name, t):
             f'<text x="40" y="{bottom + 36}" font-size="15" fill="{t["muted"]}">Middle of three runs on one PC (Ryzen 9 9950X3D, Samsung 990 PRO), 21 December 2026.</text></svg>\n')
 
 
+
+def social(t):
+    """1280 x 640, for Settings > Social preview on GitHub and for the website. GitHub wants a PNG of it."""
+    inner = re.search(r"<rect[^>]*/>(.*)</svg>", banner("dark", t), re.S).group(1)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640"><rect width="1280" height="640" fill="{t["bg"]}"/>'
+            f'<g transform="translate(0 92)">{inner}</g>'
+            f'<text x="88" y="540" font-family="{FONT}" font-size="26" font-weight="600" fill="{t["heavy"]}">A full C: drive in {SPEED[0][1]:.1f} seconds</text>'
+            f'<text x="88" y="574" font-family="{FONT}" font-size="18" fill="{t["muted"]}">Measured on one fast PC, as administrator</text></svg>\n')
+
+
 if __name__ == "__main__":
     for name, theme in THEMES.items():
         (OUT / f"banner-{name}.svg").write_text(banner(name, theme), encoding="utf-8", newline="\n")
         (OUT / f"speed-{name}.svg").write_text(speed(name, theme), encoding="utf-8", newline="\n")
         print("wrote", f"banner-{name}.svg", f"speed-{name}.svg")
+    (OUT / "social-preview.svg").write_text(social(THEMES["dark"]), encoding="utf-8", newline="\n")
