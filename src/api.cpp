@@ -15,7 +15,10 @@
 #include "snapshot.h"
 #include "zip.h"
 #if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <unistd.h>
 #endif
 
 #include <windows.h>
@@ -1701,10 +1704,9 @@ std::string html_attr(const std::string& s) {
 // so the name the server sets carries its port.
 std::string token_cookie_name(int port) { return "volundex_token_" + std::to_string(port); }
 
-// Routes a browser may hit without presenting the token. `?token=` matters
-// only here (the cookie hand-off on "/"); on every other route it is no longer
-// a credential, so a deep link cannot park the token in browser history
-// (audit minor).
+// Routes a browser may hit without presenting the token. No route takes the
+// token from an address, so none can end up in the browser's history: "/" takes
+// a key that works once, and POST /api/v1/session takes the header.
 bool unauthenticated_entry(const std::string& path) {
     return path == "/" || path == "/app.js" || path == "/styles.css" ||
            path == "/favicon.ico" || path == "/icon.svg" || path == "/healthz";
@@ -1820,8 +1822,7 @@ bool api_preflight(const Request& req, Response& res, const std::string& token,
         token_equal(req.q("key"), close_key))
         return true;
     const std::string got = presented_token(req, listen_port);
-    // Constant-time compare (audit minor); note `?token=` is deliberately NOT
-    // consulted here - only on the entry routes above.
+    // Constant-time compare (audit minor); an address never carries the token.
     if (!token_equal(got, token)) { fail(res, 401, "unauthorized"); return false; }
     return true;
 }
@@ -1847,10 +1848,10 @@ std::string random_key() {
     return std::string(buf, 32);
 }
 
-std::string OpenKey::issue() {
+std::string OpenKey::issue(uint64_t good_for_ms) {
     std::lock_guard<std::mutex> g(mu_);
     key_ = random_key();
-    until_ = awake_ms() + 120000;
+    until_ = awake_ms() + good_for_ms;
     return key_;
 }
 
@@ -1868,22 +1869,74 @@ bool token_text_ok(const std::string& token) {
     return true;
 }
 
-std::string url_escape(const std::string& s) {
-    static const char kHex[] = "0123456789ABCDEF";
-    std::string out;
-    for (unsigned char c : s) {
-        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') { out.push_back((char)c); continue; }
-        out.push_back('%');
-        out.push_back(kHex[c >> 4]);
-        out.push_back(kHex[c & 15]);
+bool token_from_file(const std::string& path, std::string& token, std::string& err) {
+    token.clear();
+    err.clear();
+    FILE* f = nullptr;
+#if defined(_WIN32)
+    f = _wfopen(utf8_to_wide(path).c_str(), L"rb");
+    if (!f) { err = "cannot read the token file " + path; return false; }
+#else
+    int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0 && errno == ENOENT) {
+        const std::string made = random_key(), line = made + "\n";
+        fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        const bool ok = fd >= 0 && write(fd, line.data(), line.size()) == (ssize_t)line.size();
+        const std::string why = strerror(errno);
+        if (fd >= 0) close(fd);
+        if (!ok) { err = "cannot make the token file " + path + ": " + why; return false; }
+        token = made;
+        return true;
     }
-    return out;
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) != 0) {
+        err = "cannot read the token file " + path + ": " + strerror(errno);
+        if (fd >= 0) close(fd);
+        return false;
+    }
+    if (st.st_mode & 077) {
+        close(fd);
+        err = "other users can read the token file " + path + "; run: chmod 600 " + path;
+        return false;
+    }
+    f = fdopen(fd, "rb");
+    if (!f) { close(fd); err = "cannot read the token file " + path; return false; }
+#endif
+    char buf[2049];
+    std::string s(buf, fread(buf, 1, sizeof buf, f));
+    fclose(f);
+    if (s.rfind("\xEF\xBB\xBF", 0) == 0) s.erase(0, 3);
+    s.erase(std::min(s.find_first_of("\r\n"), s.size()));
+    if (!token_text_ok(s)) {
+        err = "the first line of " + path + " is not a token: 1 to 1024 printable characters without "
+              "spaces, quotes, commas, semicolons or backslashes";
+        return false;
+    }
+    token = s;
+    return true;
 }
 
 std::string serve_base_url(const std::string& bind, int port) {
     std::string host = bind == "0.0.0.0" ? "127.0.0.1" : bind == "::" ? "::1" : bind;
     if (host.find(':') != std::string::npos) host = "[" + host + "]";
     return "http://" + host + ":" + std::to_string(port) + "/";
+}
+
+std::string sign_in_link(const std::string& base, OpenKey& key) {
+    return base + "?key=" + key.issue(600000);
+}
+
+std::string serve_greeting(const std::string& base, const std::string& token, bool made,
+                           bool terminal, bool opening, OpenKey& key) {
+    std::string out = "  serving " + base + "\n";
+    if (token.empty()) return out + "  WARNING: --no-token - any local process can call this API\n";
+    if (!terminal)
+        return out + "  the sign-in link and the access token are shown in a terminal only;\n"
+                     "  choose your own token with --token-file FILE\n";
+    if (!opening) out += "  sign-in link " + sign_in_link(base, key) + "\n"
+                         "               (works once, within 10 minutes)\n";
+    if (made) out += "  access token " + token + " (a new one at every start)\n";
+    return out;
 }
 
 void register_api(HttpServer& srv, const std::string& token, const std::string& data_dir,
@@ -1917,6 +1970,9 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
             ev.action = "auth.failure";
         } else if (res.status == 415 || res.status == 421) {
             ev.action = "request.rejected";
+        } else if ((req.method == "POST" && req.path == "/api/v1/session" && res.status == 204) ||
+                   (req.path == "/" && res.status == 303)) {
+            ev.action = "session.start";
         } else if (req.method == "POST" && req.path == "/api/v1/scans") {
             ev.action = "scan.start";
         } else if (req.method == "POST" && req.path.rfind("/api/v1/scans/", 0) == 0 &&
@@ -1957,15 +2013,19 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
     // ---- static assets
     const std::string ui_file = app.prefs ? prefs_path(data_dir) : std::string();
     const std::shared_ptr<OpenKey> open_key = app.open_key;
-    srv.route("GET", "/", [&srv, token, ui_file, open_key](const Request& req, Response& res) {
-        // The browser we started: its key is spent here, and the address it
-        // ends up on holds nothing worth reading.
-        if (!token.empty() && ((open_key && open_key->take(req.q("key"))) || token_equal(req.q("token"), token))) {
-            res.status = 303;
-            res.headers["Location"] = "/";
-            res.headers["Cache-Control"] = "no-store";
+    auto give_cookie = [&srv, token](Response& res) {
+        res.headers["Cache-Control"] = "no-store";
+        if (!token.empty())
             res.headers["Set-Cookie"] = token_cookie_name(srv.port()) + "=" + token +
                                         "; Path=/; HttpOnly; SameSite=Strict";
+    };
+    srv.route("GET", "/", [&srv, token, ui_file, open_key, give_cookie](const Request& req, Response& res) {
+        // The browser we started, or the sign-in link: the key is spent here,
+        // and the address it ends up on holds nothing worth reading.
+        if (!token.empty() && open_key && open_key->take(req.q("key"))) {
+            res.status = 303;
+            res.headers["Location"] = "/";
+            give_cookie(res);
             return;
         }
         const assets::Entry* e = assets::find("/index.html");
@@ -2078,6 +2138,13 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
 #endif
         j.end_obj();
         send_json(res, j);
+    }));
+
+    // ---- signing in with the token itself, when a sign-in link is spent
+    // auth() has checked the token by now; what is left is the cookie.
+    srv.route("POST", "/api/v1/session", auth([give_cookie](const Request&, Response& res) {
+        res.status = 204;
+        give_cookie(res);
     }));
 
     // ---- display settings and the windows of the app
@@ -4236,15 +4303,89 @@ bool api_selftest(std::string& report) {
                               .find("HTTP/1.1 200") == 0);
                 check("api/cookie-other-port-401",
                       cookie_probe("volundex_token_1=" + tok).find("HTTP/1.1 401") == 0);
-                const std::string page = http_roundtrip(port, "GET /?token=" + tok + " HTTP/1.1\r\n" + host + closeh);
-                check("api/manual-link-clean-location", page.find("HTTP/1.1 303") == 0 &&
-                      page.find("Location: /\r\n") != std::string::npos);
-                check("api/manual-link-no-store", page.find("Cache-Control: no-store") != std::string::npos);
-                check("api/manual-link-cookie-flags", page.find("; Path=/; HttpOnly; SameSite=Strict") != std::string::npos);
-                check("api/manual-link-wrong-token", http_roundtrip(port, "GET /?token=wrong HTTP/1.1\r\n" +
-                      host + closeh).find("Set-Cookie") == std::string::npos);
-                check("api/cookie-set-with-port",
-                      page.find("Set-Cookie: " + own + "=" + tok + ";") != std::string::npos);
+                // The token in an address signs nobody in, however often it is tried.
+                const std::string in_address = http_roundtrip(port, "GET /?token=" + tok + " HTTP/1.1\r\n" + host + closeh);
+                check("sign-in/token-in-address-refused", in_address.find("HTTP/1.1 200") == 0 &&
+                      in_address.find("Set-Cookie") == std::string::npos && in_address.find(tok) == std::string::npos);
+                // The link `serve` prints: one use, then only the token helps.
+                {
+                    const std::string link = sign_in_link("http://127.0.0.1:" + std::to_string(port) + "/", *aopt.open_key);
+                    const std::string query = link.substr(link.find("/?"));
+                    auto follow = [&] { return http_roundtrip(port, "GET " + query + " HTTP/1.1\r\n" + host + closeh); };
+                    const std::string page = follow(), replay = follow();
+                    check("sign-in/link-clean-location", page.find("HTTP/1.1 303") == 0 &&
+                          page.find("Location: /\r\n") != std::string::npos);
+                    check("sign-in/link-no-store", page.find("Cache-Control: no-store") != std::string::npos);
+                    check("sign-in/link-cookie-flags", page.find("; Path=/; HttpOnly; SameSite=Strict") != std::string::npos);
+                    check("api/cookie-set-with-port",
+                          page.find("Set-Cookie: " + own + "=" + tok + ";") != std::string::npos);
+                    check("sign-in/link-replay-refused", replay.find("HTTP/1.1 200") == 0 &&
+                          replay.find("Set-Cookie") == std::string::npos);
+                    check("sign-in/link-has-no-token", link.find(tok) == std::string::npos);
+                    const std::string late = aopt.open_key->issue(1);
+                    Sleep(60);
+                    check("sign-in/link-expires", !aopt.open_key->take(late));
+                    // Recovery: the token in the header, answered with the cookie.
+                    auto post = [&](const std::string& credential) {
+                        return http_roundtrip(port, "POST /api/v1/session HTTP/1.1\r\n" + host + credential +
+                                                        "Content-Type: application/json\r\nContent-Length: 2\r\n" + closeh + "{}");
+                    };
+                    const std::string back = post("Authorization: Bearer " + tok + "\r\n");
+                    check("sign-in/token-gives-cookie", back.find("HTTP/1.1 204") == 0 &&
+                          back.find("Set-Cookie: " + own + "=" + tok + "; Path=/; HttpOnly; SameSite=Strict") != std::string::npos);
+                    const std::string wrong = post("Authorization: Bearer wrong\r\n"), none = post("");
+                    check("sign-in/wrong-token-401", wrong.find("HTTP/1.1 401") == 0 && none.find("HTTP/1.1 401") == 0 &&
+                          (wrong + none).find("Set-Cookie") == std::string::npos);
+                }
+                // A token file: the first line counts, and only a real token.
+                {
+                    const std::string file = data_dir + "/token-file-test";
+                    auto put = [&](const std::string& text) {
+#if defined(_WIN32)
+                        FILE* f = _wfopen(utf8_to_wide(file).c_str(), L"wb");
+#else
+                        FILE* f = fopen(file.c_str(), "wb");
+                        if (f) fchmod(fileno(f), 0600);
+#endif
+                        if (f) { fwrite(text.data(), 1, text.size(), f); fclose(f); }
+                    };
+                    std::string got, why;
+                    put("\xEF\xBB\xBF" "my-token_1\r\nsecond line\r\n");
+                    check("token-file/first-line", token_from_file(file, got, why) && got == "my-token_1", why);
+                    put("two words\n");
+                    const bool spaces = token_from_file(file, got, why);
+                    put("");
+                    check("token-file/not-a-token-refused", !spaces && !token_from_file(file, got, why) && got.empty());
+                    DeleteFileW(utf8_to_wide(file).c_str());
+#if defined(_WIN32)
+                    check("token-file/missing-refused", !token_from_file(file, got, why) && got.empty());
+#else
+                    std::string again;
+                    check("token-file/made-once", token_from_file(file, got, why) && got.size() == 32 &&
+                                                      token_from_file(file, again, why) && again == got, why);
+                    struct stat st{};
+                    const bool own = stat(file.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600;
+                    chmod(file.c_str(), 0644);
+                    check("token-file/readable-by-others-refused", own && !token_from_file(file, got, why) &&
+                                                                       why.find("chmod 600") != std::string::npos);
+                    DeleteFileW(utf8_to_wide(file).c_str());
+#endif
+                }
+                // A terminal shows how to get in; a log file must not hold it.
+                {
+                    OpenKey k;
+                    const std::string base = "http://127.0.0.1:8080/";
+                    const std::string seen = serve_greeting(base, tok, true, true, false, k);
+                    const std::string chosen = serve_greeting(base, tok, false, true, false, k);
+                    const std::string opened = serve_greeting(base, tok, true, true, true, k);
+                    const std::string logged = serve_greeting(base, tok, true, false, false, k);
+                    check("sign-in/terminal-shows-link", seen.find(base + "?key=") != std::string::npos &&
+                          seen.find("access token " + tok) != std::string::npos && seen.find("token=") == std::string::npos);
+                    check("sign-in/chosen-token-not-repeated", chosen.find(tok) == std::string::npos);
+                    check("sign-in/opened-window-no-link", opened.find("?key=") == std::string::npos);
+                    check("sign-in/log-has-no-secret", logged.find(base) != std::string::npos &&
+                          logged.find("?key=") == std::string::npos && logged.find(tok) == std::string::npos);
+                }
 
                 // The key the browser is started with works once, and only
                 // the newest one; the address it leads to carries nothing.
@@ -4270,8 +4411,7 @@ bool api_selftest(std::string& report) {
                                         !token_text_ok("a b") && !token_text_ok("a\r\nX-Injected: 1") &&
                                         !token_text_ok("a;b") && !token_text_ok("a\"b") &&
                                         !token_text_ok(std::string(1025, 'a')) && !token_text_ok("caf\xC3\xA9"));
-                check("token/address", url_escape("a+b/c=") == "a%2Bb%2Fc%3D" &&
-                                           serve_base_url("0.0.0.0", 80) == "http://127.0.0.1:80/" &&
+                check("token/address", serve_base_url("0.0.0.0", 80) == "http://127.0.0.1:80/" &&
                                            serve_base_url("::1", 80) == "http://[::1]:80/");
                 {
                     // Reached over the network: by address or by its own name,

@@ -105,7 +105,7 @@ const std::vector<CommandOptions>& command_options() {
           "min_size", "no-headers", "separator", "sheet", "sheets", "append", "outline", "sort",
           "title", "units"}},
         {"serve", false,
-         {"port", "bind", "data-dir", "token", "no-token", "open", "no-history", "log-level"}},
+         {"port", "bind", "data-dir", "token", "token-file", "no-token", "open", "no-history", "log-level"}},
         {"doctor", false, {"data-dir"}},
         {"profile", false, {"out"}},
         {"settings", false, {"json", "settings", "out", "from", "apply"}},
@@ -2442,12 +2442,20 @@ int cmd_serve(const Args& a) {
     const std::string bind = a.get("bind", "127.0.0.1");
     std::string token = a.get("token");
     const bool no_token = a.has("no-token");
+    if (a.has("token-file")) {
+        std::string why = "--token-file cannot be combined with --token or --no-token";
+        if (a.has("token") || no_token || !token_from_file(a.get("token-file"), token, why)) {
+            fprintf(stderr, "error: %s\n", why.c_str());
+            return 2;
+        }
+    }
     if (a.has("token") && !token_text_ok(token)) {
         fprintf(stderr, "error: --token must be 1 to 1024 printable characters without spaces, quotes, "
                         "commas, semicolons or backslashes\n");
         return 2;
     }
-    if (token.empty() && !no_token) token = random_key();
+    const bool made = token.empty() && !no_token;
+    if (made) token = random_key();
     const bool loopback = bind == "127.0.0.1" || bind == "localhost" || bind == "::1";
     // Loopback only, unless the administrator allows more. `volundex settings
     // show` reports this key, so the server has to honour it.
@@ -2493,32 +2501,31 @@ int cmd_serve(const Args& a) {
     }
     const int bound = srv.port();
     const std::string base = serve_base_url(bind, bound);
-    const std::string url = token.empty() ? base : base + "?token=" + url_escape(token);
+    const char* disp = getenv("DISPLAY");
+    const char* wayl = getenv("WAYLAND_DISPLAY");
+    const bool screen = (disp && *disp) || (wayl && *wayl);
+    const bool terminal = isatty(STDOUT_FILENO) != 0;
+    // What to browse to when no browser could be opened from here.
+    auto browse_to = [&] { return terminal && !token.empty() ? sign_in_link(base, *app.open_key) : base; };
     banner();
-    printf("  serving %s\n", url.c_str());
+    fputs(serve_greeting(base, token, made, terminal, a.has("open"), *app.open_key).c_str(), stdout);
     if (requested == 0)
         printf("  port %d was chosen by the OS (pass --port N to pin one)\n", bound);
-    if (!token.empty() && a.get("token").empty())
-        printf("  access token %s (a new one at every start)\n", token.c_str());
-    else if (token.empty())
-        printf("  WARNING: --no-token - any local process can call this API\n");
     printf("  data dir %s\n", data_dir.c_str());
     printf("  press Ctrl+C to stop\n");
     fflush(stdout);
     if (a.has("open")) {
-        const char* disp = getenv("DISPLAY");
-        const char* wayl = getenv("WAYLAND_DISPLAY");
-        if ((disp && *disp) || (wayl && *wayl)) {
+        if (screen) {
             // Every user can read this command line (/proc), so it carries the
             // key that works once and not the token. Both parts are ours: no
             // quote can reach the shell.
             const std::string once = token.empty() ? base : base + "?key=" + app.open_key->issue();
             const std::string cmd = "xdg-open '" + once + "' >/dev/null 2>&1 &";
             if (system(cmd.c_str()) == 0) printf("  opened in the default browser\n");
-            else printf("  could not open a browser - browse to %s\n", url.c_str());
+            else printf("  could not open a browser - browse to %s\n", browse_to().c_str());
         } else {
             printf("  no graphical session (DISPLAY/WAYLAND_DISPLAY unset) - browse to %s\n",
-                   url.c_str());
+                   browse_to().c_str());
         }
     }
     for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -3080,7 +3087,8 @@ void usage() {
         "                       --separator tab|comma|semicolon|space  (text only)\n"
         "  serve               start the HTTP API + web UI\n"
         "                       --port N (0 = OS picks)  --bind 127.0.0.1\n"
-        "                       --data-dir D  --token TOKEN | --no-token  --open\n"
+        "                       --data-dir D  --token TOKEN | --token-file FILE | --no-token\n"
+        "                       --open\n"
         "  doctor              print a platform and deployment self-report\n"
         "  selftest            run the built-in test suite\n"
         "  profile init [--out FILE] | profile check FILE.json\n"

@@ -2,12 +2,12 @@
 #
 # OPTIONAL. The .deb installs this file but does not enable or start it.
 # `volundex serve` is a per-user, loopback-only service (it binds 127.0.0.1 and
-# prints a fresh access token unless --no-token is given), so most desktop
+# asks for an access token unless --no-token is given), so most desktop
 # users should simply run `volundex serve` in a terminal. Installations that
 # want it at boot can enable it:
 #
 #   sudo systemctl enable --now volundex
-#   journalctl -u volundex -n 20      # the token and the URL are printed here
+#   sudo cat /var/lib/volundex/token  # the access token, made at the first start
 #   sudo systemctl status volundex
 #
 # DynamicUser gives the service a throw-away uid; StateDirectory creates
@@ -19,7 +19,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/volundex serve --port 8742
+ExecStart=/usr/bin/volundex serve --port 8742 --token-file /var/lib/volundex/token
 Restart=on-failure
 RestartSec=2
 DynamicUser=yes

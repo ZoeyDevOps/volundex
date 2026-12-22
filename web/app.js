@@ -600,7 +600,7 @@
     'toast-tile-groups': { en: 'That tile groups {0}. Zoom into the folder to see them.', nl: 'Die tegel groepeert {0}. Zoom in de map om ze te zien.', de: 'Diese Kachel gruppiert {0}. Zoomen Sie in den Ordner, um sie zu sehen.', fr: 'Cette tuile regroupe {0}. Zoomez dans le dossier pour les voir.', es: 'Ese mosaico agrupa {0}. Amplía la carpeta para verlos.' },
     'toast-age-cuts': { en: 'Cut points must be whole days, in ascending order', nl: 'Grenzen moeten hele dagen zijn, in oplopende volgorde', de: 'Grenzwerte müssen ganze Tage in aufsteigender Reihenfolge sein', fr: 'Les seuils doivent être des jours entiers, par ordre croissant', es: 'Los cortes deben ser días enteros, en orden ascendente' },
     'http-400': { en: 'check the value you entered (path, size or query) and try again', nl: 'controleer de ingevoerde waarde (pad, grootte of zoekopdracht) en probeer opnieuw', de: 'prüfen Sie die Eingabe (Pfad, Größe oder Suche) und versuchen Sie es erneut', fr: 'vérifiez la valeur saisie (chemin, taille ou requête) et réessayez', es: 'comprueba el valor introducido (ruta, tamaño o consulta) e inténtalo de nuevo' },
-    'http-401': { en: 'the token is wrong or missing — reopen the exact ?token= link that `volundex serve` printed', nl: 'het token is onjuist of ontbreekt — open opnieuw de exacte ?token=-link die `volundex serve` heeft geprint', de: 'das Token ist falsch oder fehlt — öffnen Sie erneut den genauen ?token=-Link, den `volundex serve` ausgegeben hat', fr: 'le jeton est erroné ou manquant — rouvrez le lien ?token= exact imprimé par `volundex serve`', es: 'el token es incorrecto o falta — vuelve a abrir el enlace ?token= exacto que imprimió `volundex serve`' },
+    'http-401': { en: 'not signed in — enter the access token or start Volundex again', nl: 'niet aangemeld — voer het toegangstoken in of start Volundex opnieuw', de: 'nicht angemeldet — geben Sie das Zugriffstoken ein oder starten Sie Volundex neu', fr: 'non connecté — saisissez le jeton d’accès ou redémarrez Volundex', es: 'sin iniciar sesión: introduzca el token de acceso o vuelva a iniciar Volundex' },
     'http-403': { en: 'the page origin was refused — open the UI through the http://127.0.0.1 link from `volundex serve`, not localhost or a different port', nl: 'de herkomst van de pagina is geweigerd — open de UI via de http://127.0.0.1-link van `volundex serve`, niet via localhost of een andere poort', de: 'der Seitenursprung wurde abgelehnt — öffnen Sie die Oberfläche über den http://127.0.0.1-Link von `volundex serve`, nicht über localhost oder einen anderen Port', fr: 'l’origine de la page a été refusée — ouvrez l’interface via le lien http://127.0.0.1 de `volundex serve`, pas via localhost ni un autre port', es: 'el origen de la página fue rechazado — abre la interfaz mediante el enlace http://127.0.0.1 de `volundex serve`, no por localhost ni otro puerto' },
     'http-404': { en: 'that scan or view is gone — start a new scan or pick another one from the Scans list', nl: 'die scan of weergave bestaat niet meer — start een nieuwe scan of kies een andere uit de lijst Scans', de: 'dieser Scan oder diese Ansicht ist weg — starten Sie einen neuen Scan oder wählen Sie einen anderen aus der Scanliste', fr: 'cette analyse ou vue n’existe plus — lancez une nouvelle analyse ou choisissez-en une autre dans la liste', es: 'ese análisis o vista ya no existe — inicia un nuevo análisis o elige otro de la lista' },
     'http-409': { en: 'the service refused that because of a conflict — stop the running scan first', nl: 'de service weigerde dat vanwege een conflict — stop eerst de lopende scan', de: 'der Dienst lehnte das wegen eines Konflikts ab — stoppen Sie zuerst den laufenden Scan', fr: 'le service a refusé en raison d’un conflit — arrêtez d’abord l’analyse en cours', es: 'el servicio lo rechazó por un conflicto — detén primero el análisis en curso' },
@@ -728,9 +728,12 @@
     'copy-path-done': { en: 'Copied path to clipboard', nl: 'Pad naar klembord gekopieerd', de: 'Pfad in die Zwischenablage kopiert', fr: 'Chemin copié dans le presse-papiers', es: 'Ruta copiada al portapapeles' },
     'err-timeout': { en: 'request timed out — is `volundex serve` still running?', nl: 'verzoek verlopen — draait `volundex serve` nog?', de: 'Zeitüberschreitung — läuft `volundex serve` noch?', fr: 'délai dépassé — `volundex serve` est-il encore lancé ?', es: 'tiempo agotado: ¿sigue en ejecución `volundex serve`?' },
     'err-unreachable': { en: 'cannot reach the local service — start it with `volundex serve`', nl: 'kan de lokale service niet bereiken — start deze met `volundex serve`', de: 'lokaler Dienst nicht erreichbar — mit `volundex serve` starten', fr: 'service local injoignable — démarrez-le avec `volundex serve`', es: 'no se puede contactar con el servicio local: inícielo con `volundex serve`' },
-    'banner-token-401': { en: 'The token is wrong or missing — reopen the exact http://127.0.0.1/…?token=… link that `volundex serve` printed. Each restart generates a new one.', nl: 'Het token is onjuist of ontbreekt — open de exacte link http://127.0.0.1/…?token=… die `volundex serve` heeft getoond opnieuw. Elke herstart maakt een nieuw token.', de: 'Das Token ist falsch oder fehlt — den genauen Link http://127.0.0.1/…?token=… erneut öffnen, den `volundex serve` ausgegeben hat. Jeder Neustart erzeugt ein neues.', fr: 'Le jeton est incorrect ou manquant — rouvrez le lien exact http://127.0.0.1/…?token=… affiché par `volundex serve`. Chaque redémarrage en génère un nouveau.', es: 'El token es incorrecto o falta: vuelva a abrir el enlace exacto http://127.0.0.1/…?token=… que imprimió `volundex serve`. Cada reinicio genera uno nuevo.' },
-    'tip-token-copy': { en: 'Copy the serve URL — it ends with ?token=… — from the terminal and open that.', nl: 'Kopieer de serve-URL — deze eindigt op ?token=… — uit de terminal en open die.', de: 'Die Serve-URL — sie endet mit ?token=… — aus dem Terminal kopieren und öffnen.', fr: 'Copiez l’URL du serveur — elle se termine par ?token=… — depuis le terminal et ouvrez-la.', es: 'Copie la URL del servidor —termina en ?token=…— desde la terminal y ábrala.' },
-    'tip-token-fresh': { en: 'Every `volundex serve` start prints a fresh token; an old bookmark is stale.', nl: 'Elke start van `volundex serve` toont een nieuw token; een oude bladwijzer is verouderd.', de: 'Jeder Start von `volundex serve` gibt ein neues Token aus; ein altes Lesezeichen ist veraltet.', fr: 'Chaque démarrage de `volundex serve` affiche un nouveau jeton ; un ancien signet est périmé.', es: 'Cada inicio de `volundex serve` imprime un token nuevo; un marcador antiguo está caducado.' },
+    'banner-token-401': { en: 'You are not signed in. A sign-in link works once and only for ten minutes. Enter the access token below, or start Volundex again.', nl: 'U bent niet aangemeld. Een aanmeldlink werkt één keer en maar tien minuten. Voer hieronder het toegangstoken in, of start Volundex opnieuw.', de: 'Sie sind nicht angemeldet. Ein Anmeldelink funktioniert einmal und nur zehn Minuten lang. Geben Sie unten das Zugriffstoken ein oder starten Sie Volundex neu.', fr: 'Vous n’êtes pas connecté. Un lien de connexion fonctionne une seule fois, pendant dix minutes. Saisissez le jeton d’accès ci-dessous ou redémarrez Volundex.', es: 'No ha iniciado sesión. Un enlace de acceso funciona una sola vez y durante diez minutos. Introduzca abajo el token de acceso o vuelva a iniciar Volundex.' },
+    'tip-token-copy': { en: 'The terminal where you started `volundex serve` shows the access token.', nl: 'De terminal waarin u `volundex serve` startte, toont het toegangstoken.', de: 'Das Terminal, in dem Sie `volundex serve` gestartet haben, zeigt das Zugriffstoken.', fr: 'Le terminal où vous avez lancé `volundex serve` affiche le jeton d’accès.', es: 'La terminal donde inició `volundex serve` muestra el token de acceso.' },
+    'tip-token-fresh': { en: 'Every start makes a new token, unless you chose your own.', nl: 'Elke start maakt een nieuw token, tenzij u zelf een token koos.', de: 'Jeder Start erzeugt ein neues Token, außer Sie haben selbst eines gewählt.', fr: 'Chaque démarrage crée un nouveau jeton, sauf si vous avez choisi le vôtre.', es: 'Cada inicio crea un token nuevo, salvo que haya elegido el suyo.' },
+    'signin-label': { en: 'Access token', nl: 'Toegangstoken', de: 'Zugriffstoken', fr: 'Jeton d’accès', es: 'Token de acceso' },
+    'signin-button': { en: 'Sign in', nl: 'Aanmelden', de: 'Anmelden', fr: 'Se connecter', es: 'Iniciar sesión' },
+    'signin-wrong': { en: 'That token is not right. Check it and try again.', nl: 'Dat token klopt niet. Controleer het en probeer het opnieuw.', de: 'Dieses Token stimmt nicht. Prüfen Sie es und versuchen Sie es erneut.', fr: 'Ce jeton n’est pas correct. Vérifiez-le et réessayez.', es: 'Ese token no es correcto. Compruébelo e inténtelo de nuevo.' },
     'banner-unreachable': { en: 'Cannot reach the Volundex service: {0}', nl: 'Kan de Volundex-service niet bereiken: {0}', de: 'Volundex-Dienst nicht erreichbar: {0}', fr: 'Service Volundex injoignable : {0}', es: 'No se puede contactar con el servicio Volundex: {0}' },
     'tip-start-serve': { en: 'Start the service with `volundex serve` from a terminal.', nl: 'Start de service met `volundex serve` vanuit een terminal.', de: 'Den Dienst mit `volundex serve` in einem Terminal starten.', fr: 'Démarrez le service avec `volundex serve` dans un terminal.', es: 'Inicie el servicio con `volundex serve` desde una terminal.' },
     'tip-loopback-only': { en: 'The UI talks only to 127.0.0.1 on the origin that served it.', nl: 'De interface praat alleen met 127.0.0.1 op de oorsprong die deze heeft geserveerd.', de: 'Die Oberfläche spricht nur mit 127.0.0.1 auf dem Ursprung, der sie ausgeliefert hat.', fr: 'L’interface ne parle qu’à 127.0.0.1 sur l’origine qui l’a servie.', es: 'La interfaz solo habla con 127.0.0.1 en el origen que la sirvió.' },
@@ -1592,7 +1595,7 @@
   function httpHint(status) {
     switch (status) {
       case 400: return xlate('http-400', 'check the value you entered (path, size or query) and try again');
-      case 401: return xlate('http-401', 'the token is wrong or missing — reopen the exact ?token= link that `volundex serve` printed');
+      case 401: return xlate('http-401', 'not signed in — enter the access token or start Volundex again');
       case 403: return xlate('http-403', 'the page origin was refused — open the UI through the http://127.0.0.1 link from `volundex serve`, not localhost or a different port');
       case 404: return xlate('http-404', 'that scan or view is gone — start a new scan or pick another one from the Scans list');
       case 409: return xlate('http-409', 'the service refused that because of a conflict — stop the running scan first');
@@ -2297,6 +2300,38 @@
     if (ver) ver.textContent = 'Volundex ' + (m.version || '') + ' · ' + (m.host || xlate('local-host', 'local'));
   }
 
+  // A sign-in link works once. After that the token itself opens the door: it
+  // goes in a header, never in an address, and comes back as a cookie that no
+  // script can read.
+  function showSignIn() {
+    S.signIn = true;
+    updateEmptyTips();
+    document.querySelectorAll('.welcome-paths, #drives, #empty-body').forEach(function (n) { n.hidden = true; });
+    $('signin').hidden = false;
+    $('signin-token').focus();
+  }
+  function signIn(ev) {
+    ev.preventDefault();
+    var token = $('signin-token').value.trim();
+    var say = function (text) { $('signin-wrong').textContent = text; };
+    var wrong = function () {
+      say(xlate('signin-wrong', 'That token is not right. Check it and try again.'));
+      $('signin-token').select();
+    };
+    say('');
+    if (!/^[\x21-\x7e]+$/.test(token)) { wrong(); return; }
+    fetch(API + '/session', {
+      method: 'POST', cache: 'no-store', credentials: 'same-origin', body: '{}',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+    }).then(function (res) {
+      if (res.ok) location.replace(location.pathname);
+      else if (res.status === 401) wrong();
+      else say('HTTP ' + res.status);
+    }, function () {
+      say(xlate('err-unreachable', 'cannot reach the local service — start it with `volundex serve`'));
+    });
+  }
+
   function loadMeta() {
     apiGet('/meta').then(function (m) {
       S.meta = m;
@@ -2318,16 +2353,14 @@
       var tips = $('empty-tips');
       if (tips) tips.textContent = '';
       if (e.status === 401) {
-        // First call, bad or missing token: say so plainly, with the remedy.
+        // Not signed in: say so plainly, with the remedy.
         showBanner(function () {
           return xlate('banner-token-401',
-            'The token is wrong or missing — reopen the exact http://127.0.0.1/…?token=… ' +
-            'link that `volundex serve` printed. Each restart generates a new one.');
+            'You are not signed in. A sign-in link works once and only for ten minutes. ' +
+            'Enter the access token below, or start Volundex again.');
         }, true);
-        if (tips) {
-          tips.appendChild(el('li', null, xlate('tip-token-copy', 'Copy the serve URL — it ends with ?token=… — from the terminal and open that.')));
-          tips.appendChild(el('li', null, xlate('tip-token-fresh', 'Every `volundex serve` start prints a fresh token; an old bookmark is stale.')));
-        }
+        showSignIn();
+        return;
       } else {
         showBanner(function () {
           return xlatef('banner-unreachable', [friendlyError(e)], 'Cannot reach the Volundex service: {0}');
@@ -9031,9 +9064,12 @@
     var ul = $('empty-tips');
     if (!ul) return;
     ul.textContent = '';
-    [
+    (S.signIn ? [
+      xlate('tip-token-copy', 'The terminal where you started `volundex serve` shows the access token.'),
+      xlate('tip-token-fresh', 'Every start makes a new token, unless you chose your own.')
+    ] : [
       xlate('tip-mft', 'Run Volundex as administrator to read a whole drive in seconds, protected folders included.')
-    ].forEach(function (t) { ul.appendChild(el('li', null, t)); });
+    ]).forEach(function (t) { ul.appendChild(el('li', null, t)); });
   }
 
   // ------------------------------------------------- welcome shortcuts + reset
@@ -9742,6 +9778,7 @@
       hideBanner();
       if (S.scanId) openScan(S.scanId); else loadMeta();
     });
+    $('signin').addEventListener('submit', signIn);
     $('empty-retry').addEventListener('click', function () { loadMeta(); loadRecent(); });
 
     Array.prototype.forEach.call(document.querySelectorAll('.chipbtn[data-path]'), function (b) {
@@ -10536,6 +10573,8 @@
     scheduleTreemap();
     showWelcome(true);
     setConn('busy', 'connecting');
+    // A spent sign-in key has no business staying in the address bar.
+    if (/[?&](key|token)=/.test(location.search)) history.replaceState(null, '', location.pathname);
     loadMeta();
     loadDrives();
     loadRecent();

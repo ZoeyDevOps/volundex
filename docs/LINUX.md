@@ -172,7 +172,7 @@ Windows feature set; none of it is changed by the Linux build.
 ## systemd unit
 
 `volundex.service` is installed to `/usr/lib/systemd/system/volundex.service` but is
-not enabled. It runs `volundex serve --port 8742` with `DynamicUser=yes`,
+not enabled. It runs `volundex serve --port 8742 --token-file /var/lib/volundex/token` with `DynamicUser=yes`,
 `NoNewPrivileges=yes`, `ProtectSystem=strict`, a `StateDirectory=volundex`
 (`/var/lib/volundex`, the only writable path) and `Restart=on-failure`. It is
 meant for a machine that should always have the UI available; a desktop user can
@@ -181,16 +181,16 @@ just run `volundex serve` in a terminal.
 ```sh
 sudo systemctl enable --now volundex
 systemctl status volundex
-journalctl -u volundex -n 20          # URL and access token are printed here
+sudo cat /var/lib/volundex/token       # the access token
 ```
 
 The service listens on `127.0.0.1:8742` only. To reach it from another machine,
 use an SSH tunnel (`ssh -L 8742:127.0.0.1:8742 host`). A reverse proxy must add TLS
 and pass `Host: 127.0.0.1:8742`, because the API refuses any other name. `--bind` with
 another address is refused unless `/etc/volundex/policy.json` sets `"allow-bind": true`,
-and still needs a token. Open the tokenised URL the unit prints the first
-time; each restart prints a new token unless `--no-token` is added to
-`ExecStart`, which makes any local process able to call the API.
+and still needs a token. The first start makes the token file, readable by
+the service only, and later starts keep it. Open `http://127.0.0.1:8742/` and enter the
+token there. The journal holds the address and never the token.
 
 ## Self-test
 

@@ -91,8 +91,13 @@ Show the sizes recorded by earlier scans of a folder.
 Create and check scan profiles; show, import, export and reset settings.
 .TP
 .B serve
-Start the HTTP API and web UI on loopback. Prints the URL and a fresh
-access token; pass
+Start the HTTP API and web UI on loopback. A terminal shows a sign-in link that
+works once, for ten minutes, and a fresh access token. Output that goes to a file
+or a journal holds neither. Pass
+.B \-\-token\-file
+.I FILE
+to use the token in the first line of FILE; a file that does not exist yet is made
+with a new token that only its owner can read. Pass
 .B \-\-port
 .I N
 to choose the port,

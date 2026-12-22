@@ -226,6 +226,13 @@ jobs:
           python tools/check_ui.py --exe build\volundex.exe -v
           if ($LASTEXITCODE -ne 0) { throw "check_ui failed (exit $LASTEXITCODE)" }
 
+      # The sign-in link works once, and neither it nor the token reaches a log.
+      - name: Check signing in
+        shell: pwsh
+        run: |
+          python tools/check_sign_in.py build\volundex.exe
+          if ($LASTEXITCODE -ne 0) { throw "check_sign_in failed (exit $LASTEXITCODE)" }
+
       - name: Record the SHA-256 of the executable
         shell: pwsh
         run: |
@@ -284,6 +291,7 @@ jobs:
       - name: Run the self-test suite
         run: |
           rc=0
+          python3 tools/check_sign_in.py build-linux/volundex
           ./build-linux/volundex selftest > selftest.log 2>&1 || rc=$?
           cat selftest.log
           passed=$(grep -c '^PASS ' selftest.log || true)

@@ -182,7 +182,8 @@ def run(a) -> int:
         folder = make_folder(base)
         env = dict(os.environ, LOCALAPPDATA=str(base / "data"), VOLUNDEX_DATA_DIR=str(base / "data"))
         (base / "data").mkdir()
-        server = subprocess.Popen([str(exe), "serve", "--port", "0", "--token", os.urandom(24).hex(), "--no-open", "--no-history"], env=env,
+        token = os.urandom(24).hex()
+        server = subprocess.Popen([str(exe), "serve", "--port", "0", "--token", token, "--no-open", "--no-history"], env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         url = None
         for _ in range(20):
@@ -218,9 +219,39 @@ def run(a) -> int:
                 time.sleep(0.05)
             page.js(HELPERS + "0")
 
-        page.size(1440, 900)
+        def sign_in(text):
+            page.js(f"document.querySelector('#signin-token').value={json.dumps(text)};document.querySelector('#signin button').click()")
+
+        # Without a sign-in link the page asks for the token, and says so when it is wrong.
+        page.size(320, 640)
+        url = url.split("?")[0]
         load()
         page.js("localStorage.clear()")
+        url += "?key=spent"
+        load()
+        for _ in range(100):
+            if page.js("!document.querySelector('#signin').hidden"):
+                break
+            time.sleep(0.05)
+        check("sign-in box shown and focused", page.js("T.seen(document.querySelector('#signin-token')) && document.activeElement.id === 'signin-token'"))
+        check("sign-in box fits a narrow window", page.js("document.documentElement.scrollWidth<=innerWidth && "
+              "document.querySelector('#signin button').getBoundingClientRect().right<=innerWidth"))
+        check("spent key leaves the address", page.js("location.search === ''"))
+        sign_in("wrong")
+        for _ in range(100):
+            if page.js("document.querySelector('#signin-wrong').textContent"):
+                break
+            time.sleep(0.05)
+        check("wrong token is explained", page.js("document.querySelector('#signin-wrong').textContent.length > 10 && !document.querySelector('#signin').hidden"))
+        sign_in(token)
+        for _ in range(100):
+            if page.js("document.readyState === 'complete' && !!document.getElementById('signin') && document.getElementById('signin').hidden && !!document.querySelector('.conn[data-state=ok]')"):
+                break
+            time.sleep(0.05)
+        check("token signs in", page.js("document.getElementById('signin').hidden && !!document.querySelector('.conn[data-state=ok]')"))
+        check("token stays out of page storage", page.js(f"!JSON.stringify([document.cookie, localStorage, sessionStorage, location.href]).includes({json.dumps(token)})"))
+        url = url.split("?")[0]
+        page.size(1440, 900)
         load()
         page.js(f"(()=>{{const p=document.getElementById('scan-path');p.value={json.dumps(str(folder))};"
                 "p.dispatchEvent(new Event('input',{bubbles:true}));p.closest('form').requestSubmit()})()")

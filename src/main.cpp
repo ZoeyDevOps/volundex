@@ -16,7 +16,7 @@ const char* const kKnownOptions[] = {
     "older-than", "only-archive-bit", "only-created", "only-ext", "only-newer", "only-owner", "open",
     "out", "outline", "path", "paths-file", "pause", "port", "print-only", "priority", "profile", "query", "quiet",
     "remote", "remove", "repeat", "rescan", "search", "sheets", "snapshot", "svg", "targets", "targets-file", "threads",
-    "time", "token", "top", "usn", "vhd", "view", "weekly",
+    "time", "token", "token-file", "top", "usn", "vhd", "view", "weekly",
     // Chart export image size (--size WxH).
     "size",
     // These normally arrive as the leading _flag, but are accepted after a
@@ -350,6 +350,7 @@ void usage() {
         "                           closed (what VolundexApp.exe and a double-click run);\n"
         "                           --start FOLDER scans that folder right away\n"
         "  --browser                open in the default browser, not an app window\n"
+        "  --token-file FILE        read the API token from the first line of FILE\n"
         "  --no-token               disable the auto-generated API token (any local\n"
         "                           process could then call the API; not recommended)\n"
         "  --pause                  wait for a key before exiting, when a console is\n"

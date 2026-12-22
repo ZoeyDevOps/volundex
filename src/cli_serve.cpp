@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cli.h"
 
+#include <io.h>
+
 namespace volundex::cli {
 
 int cmd_doctor(const Args& a) {
@@ -473,15 +475,23 @@ int cmd_serve(const Args& a) {
     std::string token = a.get("token");
     // Loopback is not per-user isolation on Windows: any local account can
     // connect to 127.0.0.1. Generating a session token by default means the API
-    // answers only requests that already hold it (the UI gets it via the URL the
-    // launcher opens, then a cookie). --no-token restores the old behaviour.
+    // answers only requests that already hold it (the UI gets it as a cookie, in
+    // exchange for a key that works once). --no-token turns it off.
     const bool no_token = a.has("no-token");
+    if (a.has("token-file")) {
+        std::string why = "--token-file cannot be combined with --token or --no-token";
+        if (a.has("token") || no_token || !token_from_file(a.get("token-file"), token, why)) {
+            fprintf(stderr, "error: %s\n", why.c_str());
+            return 2;
+        }
+    }
     if (a.has("token") && !token_text_ok(token)) {
         fprintf(stderr, "error: --token must be 1 to 1024 printable characters without spaces, quotes, "
                         "commas, semicolons or backslashes\n");
         return 2;
     }
-    if (token.empty() && !no_token) token = random_key();
+    const bool made = token.empty() && !no_token;
+    if (made) token = random_key();
     // Enterprise default: loopback only. A routable bind is an admin decision:
     // machine policy must explicitly set allow-bind=true, or it is refused
     // naming the policy key (default deny), and it still requires a token.
@@ -579,16 +589,12 @@ int cmd_serve(const Args& a) {
     log_info("serve: listening on " + bind + ":" + std::to_string(port) +
              " (log-level " + log_level_name(log_get_level()) + ")");
     const std::string base = serve_base_url(bind, port);
-    const std::string url = token.empty() ? base : base + "?token=" + url_escape(token);
+    const bool terminal = _isatty(_fileno(stdout)) != 0;
     banner();
-    printf("  serving %s\n", url.c_str());
+    fputs(serve_greeting(base, token, made, terminal, a.has("open") || as_app, *app.open_key).c_str(), stdout);
     if (requested == 0)
         printf("  port %d was chosen by the OS; each session gets its own, so users on\n"
                "  RDS/AVD/Citrix hosts do not collide (pass --port N to pin one)\n", port);
-    if (!token.empty() && a.get("token").empty())
-        printf("  access token %s (a new one at every start)\n", token.c_str());
-    else if (token.empty())
-        printf("  WARNING: --no-token - any local process can call this API\n");
     printf("  press Ctrl+C to stop\n");
     fflush(stdout);
     if (a.has("open") || as_app) {
@@ -604,7 +610,8 @@ int cmd_serve(const Args& a) {
             serve_stop_bounded(std::move(srv_owner), kServeStopGraceMs);
             return 1;
         } else {
-            printf("  could not open a window - browse to %s\n", url.c_str());
+            printf("  could not open a window - browse to %s\n",
+                   (terminal && !token.empty() ? sign_in_link(base, *app.open_key) : base).c_str());
         }
     }
     if (as_app) {

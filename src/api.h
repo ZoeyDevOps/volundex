@@ -121,10 +121,12 @@ bool resolve_confined_for_selftest(const std::string& raw, const std::string& ba
 // A command line can be read by other programs, on Linux by other users too,
 // and an address ends up in the browser's history. So the browser is started
 // with a key that is good for one page load within two minutes; the page
-// answers with the cookie that carries the real token.
+// answers with the cookie that carries the real token. The sign-in link that
+// `serve` prints in a terminal carries such a key too, good for ten minutes.
 class OpenKey {
 public:
-    std::string issue();                    // a new key; the one before it stops working
+    // A new key; the one before it stops working.
+    std::string issue(uint64_t good_for_ms = 120000);
     bool take(const std::string& key);      // true once
 private:
     std::mutex mu_;
@@ -142,9 +144,20 @@ std::string random_key();
 // A token travels in a header, a cookie and an address: printable ASCII without
 // spaces, quotes, commas, semicolons and backslashes, at most 1024 characters.
 bool token_text_ok(const std::string& token);
-std::string url_escape(const std::string& s);
+// --token-file: the token in the first line of `path`, so that it is on no
+// command line, where other programs can read it. On Linux a file that does
+// not exist yet is made with a new token, for its owner only, and one that
+// other users can read is refused.
+bool token_from_file(const std::string& path, std::string& token, std::string& err);
 // "http://127.0.0.1:8080/" for the address `serve` listens on.
 std::string serve_base_url(const std::string& bind, int port);
+// The address with a key that signs a browser in once, within ten minutes.
+std::string sign_in_link(const std::string& base, OpenKey& key);
+// What `serve` prints about getting in. Output that is not a terminal ends up
+// in log files, so it gets the plain address: no key and no token. `made` says
+// that this start made the token itself, `opening` that a browser follows.
+std::string serve_greeting(const std::string& base, const std::string& token, bool made,
+                           bool terminal, bool opening, OpenKey& key);
 void register_api(class HttpServer& srv, const std::string& token,
                   const std::string& data_dir = {}, bool eventlog_on = false,
                   const AppOptions& app = {});

@@ -503,6 +503,14 @@
               <button class="chipbtn" type="button" id="chip-last" data-path="" data-i18n="chip-last" data-i18n-title="chip-last-title" title="One click — scan the folder you scanned last time" hidden>Last scan</button>
             </div>
             <p class="welcome-note welcome-extra" id="empty-token" data-i18n="token-note" hidden>Use the link printed by volundex serve. Keep it private.</p>
+            <form class="signin" id="signin" hidden>
+              <label for="signin-token" data-i18n="signin-label">Access token</label>
+              <span class="signin-row">
+                <input class="input" id="signin-token" type="password" autocomplete="off" spellcheck="false" aria-describedby="signin-wrong">
+                <button class="btn primary" type="submit" data-i18n="signin-button">Sign in</button>
+              </span>
+              <span class="signin-wrong" id="signin-wrong" role="alert"></span>
+            </form>
             <ul class="welcome-tips welcome-extra" id="empty-tips"></ul>
             <button class="btn small resume-btn" id="empty-resume" type="button" hidden><span class="resume-text"><span class="resume-label" data-i18n="reopen-last">Reopen last scan</span><span class="resume-sep" aria-hidden="true"> — </span><span class="resume-path"></span><span class="resume-state"></span></span></button>
             <button class="btn small" id="empty-retry" type="button" hidden data-i18n="retry-connection">Retry connection</button>

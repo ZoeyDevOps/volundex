@@ -123,7 +123,7 @@ meaning — but they clear the non-text minimum anyway.
 
 ## How to reproduce
 
-1. `volundex serve --port 8850 --token ui`, open `http://127.0.0.1:8850/?token=ui`.
+1. `volundex serve --port 8850 --token ui`, open `http://127.0.0.1:8850/` and sign in with `ui`.
 2. In the page console, set `document.documentElement.dataset.theme = 'dark'`
    (then `'light'`), wait one frame, and read `getComputedStyle(el).color` plus
    the composited ancestor background for any row above.
