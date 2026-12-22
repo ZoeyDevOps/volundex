@@ -29,7 +29,7 @@
 
 .PARAMETER Sign
     Authenticode-sign everything the packages carry, in the only order that
-    works (review O55-02): volundex.exe (-BinPath, in place) and volundex-path.exe
+    works: volundex.exe (-BinPath, in place) and volundex-path.exe
     before staging, uninstall.exe inside makensis (!uninstfinalize), the setup
     after makensis, and the MSI last (after strip-arnomodify rewrote it).
     Every signature is checked with `signtool verify /pa`. Refused while
@@ -189,7 +189,7 @@ Write-Host "    clang++  : $(if ($clang) { $clang } else { '<not found>' })"
 Write-Host "    python   : $(if ($python) { $python } else { '<not found>' })"
 
 # ---------------------------------------------------------------------------
-# Publisher URL: installer\publisher.json is the one place it is set (O55-01)
+# Publisher URL: installer\publisher.json is the one place it is set
 # ---------------------------------------------------------------------------
 
 $publisherFile = Join-Path $InstallerDir 'publisher.json'
@@ -212,7 +212,7 @@ Write-Host "    url      : $PublisherUrl$placeholderNote"
 $UpgradeCode = '{F707E891-D18F-4C33-803E-E0BF16A31C2E}'
 
 # ---------------------------------------------------------------------------
-# Code signing (optional, -Sign; review O55-02)
+# Code signing (optional, -Sign)
 # ---------------------------------------------------------------------------
 
 $signCmd = $null

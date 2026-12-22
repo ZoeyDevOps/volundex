@@ -125,6 +125,16 @@ window.T = {
               return { w: Math.round(r.width), h: Math.round(r.height) }; },
   seen: e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e);
                return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && !e.closest('.sr-only,[hidden]'); },
+  // Controls and headings whose text is cut off, sideways or at the bottom.
+  cut: () => [...document.querySelectorAll('button,summary,label,h1,h2,h3,[role=tab],.lbl,option:checked')]
+    .filter(e => T.seen(e) && e.textContent.trim() && !e.closest('table,[role=row],[role=treegrid]') && getComputedStyle(e).overflow !== 'visible'
+      && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1))
+    .map(e => `${T.name(e)} "${e.textContent.trim().slice(0, 24)}" ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`),
+  // null: the focus left the page. '': some of the focused element can be seen. Else its name.
+  focus: () => { const e = document.activeElement; if (!e || e === document.body) return null;
+    const r = e.getBoundingClientRect(), xs = [.1, .5, .9].map(f => r.left + r.width * f), ys = [.1, .5, .9].map(f => r.top + r.height * f);
+    for (const x of xs) for (const y of ys) { const hit = document.elementFromPoint(x, y); if (hit && (hit === e || e.contains(hit) || hit.contains(e) && getComputedStyle(e).opacity === '0')) return ''; }
+    return `${T.name(e)} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`; },
   name: e => e.id || (e.className && String(e.className).split(' ')[0]) || e.tagName.toLowerCase(),
   // Pointer targets under 24 x 24 px (WCAG 2.5.8). Dividers move by 12 px
   // tracks along their whole length and by keyboard.
@@ -458,9 +468,35 @@ def run(a) -> int:
             time.sleep(.1)
         check("reload restores open tabs and active scan", len(saved)==2 and page.js(tab_ids)==saved)
         check("no path saved with tab ids", page.js("!sessionStorage.getItem('volundex.openTabs').includes('one file')"))
+        check("the map names the scanned folder, not its whole path", page.js("document.querySelector('.cseg.last').textContent") == "one file")
         page.js("document.querySelector('#recent-btn').click()")
         check("recent scan singular", page.js("!document.querySelector('#recent-list').textContent.includes(' 1 files')"))
         page.key("Escape",27)
+        page.js(HELPERS)   # the reload above took them away
+        # WCAG 1.4.12: wider text must not cut a word off or hide a control.
+        page.js("(()=>{const s=document.createElement('style');s.id='wide-text';s.textContent="
+                "'*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}';"
+                "document.head.append(s)})()")
+        for w, h in ((1440, 900), (1024, 700), (320, 640)):
+            page.size(w, h)
+            check(f"{w}x{h} wider text spacing cuts nothing off", not (cut := page.js("T.cut()")), "; ".join(cut[:8]))
+        page.js("document.getElementById('wide-text').remove()")
+        # WCAG 2.4.11: whatever has the keyboard focus can be seen, on every stop of Tab.
+        for w, h in ((1440, 900), (640, 400), (320, 640)):
+            page.size(w, h)
+            page.js("scrollTo(0,0);document.querySelector('.skip-link').focus()")
+            stops, hidden = 0, []
+            for _ in range(150):
+                page.call("Input.dispatchKeyEvent", type="rawKeyDown", key="Tab", code="Tab", windowsVirtualKeyCode=9)
+                page.call("Input.dispatchKeyEvent", type="keyUp", key="Tab", code="Tab", windowsVirtualKeyCode=9)
+                at = page.js("T.focus()")
+                if at is None:
+                    break
+                stops += 1
+                if at:
+                    hidden.append(at)
+            check(f"{w}x{h} the focus is never hidden ({stops} stops)", stops > 20 and not hidden, "; ".join(hidden[:8]))
+        page.size(1440, 900)
         # Last, because the message stays on the page.
         page.js("(()=>{const p=document.getElementById('scan-path');p.value='Q:\\\\no such folder';p.dispatchEvent(new Event('input',{bubbles:true}));p.closest('form').requestSubmit()})()")
         time.sleep(0.6)

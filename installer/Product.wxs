@@ -111,11 +111,11 @@
     <Property Id="ARPPRODUCTICON" Value="VolundexIcon.ico" />
     <!-- Help/About links in Settings > Apps: from installer/publisher.json via
          build-installers.ps1, the one place the public URL is set
-         (tools/publisher_url.py; review O55-01). -->
+         (tools/publisher_url.py). -->
     <Property Id="ARPHELPLINK" Value="$(var.PublisherUrl)" />
     <Property Id="ARPURLINFOABOUT" Value="$(var.PublisherUrl)" />
 
-    <!-- Never install on top of the NSIS setup (review O55-04). Both packages
+    <!-- Never install on top of the NSIS setup. Both packages
          register under one ARP key; stacked, uninstalling either one deletes
          the other's Settings entry (and the setup's uninstaller deletes the
          files and the HKLM\Software\TheVolundexAuthors\Volundex key the MSI's

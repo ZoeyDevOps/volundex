@@ -13,7 +13,8 @@
 #      --vss-create with the VSS service as found (normally stopped, it is
 #      demand-started) and again with it running, through a junction, with a
 #      full-path exclusion, duplicates of a file that is locked on the live volume,
-#      --vss-keep, and clean-up.
+#      --vss-keep, and clean-up. Before that, a saved scan is brought up to date
+#      from the NTFS change journal (volundex refresh) and compared with a new scan.
 #   4. The same content read from the detached image files: the VHDX above (MBR)
 #      and a dynamic VHD (GPT), both written by Windows.
 # A FAIL is a measured product result, not a script error.
@@ -23,7 +24,7 @@
 # live on it and go with it, so the system volume's own shadow copies are never
 # at risk) and temp files. Event log entries it writes stay in the log.
 # Log: %TEMP%\volundex-elevated-measure.log, with PACKAGE-HEADER and RESULT lines.
-# Results per package set: docs/RELEASE-RUN.md, section 7.
+# Results for the current packages: docs/RELEASE-RUN.md.
 param([string]$Exe = '', [switch]$SkipEventLog, [switch]$SkipMft, [switch]$SkipBench, [switch]$SkipVss)
 $ErrorActionPreference = 'Continue'
 $root    = Split-Path -Parent $PSScriptRoot
@@ -320,6 +321,40 @@ if (-not $SkipVss) {
         $row = TruthRow $csv $truth
         Check "$eng engine keeps a file whose first name is excluded ($($t.exFiles) files, $($t.exSize) bytes, 141 extra names)" ($x.rc -eq 0 -and $row -and [int64]$row.size -eq $t.exSize -and [int]$row.files -eq $t.exFiles -and [int]$row.folders -eq $t.exFolders -and (Links $x.out) -eq $t.exLinks) ("rc=$($x.rc) files=$($row.files) folders=$($row.folders) size=$($row.size) links=$(Links $x.out)")
       }
+
+      Say ''; Say '== change journal (volundex refresh)'
+      # A saved scan plus the journal must list the same names as a new scan.
+      $u = "${R}:\journal"; New-Item -ItemType Directory -Path "$u\old" -Force | Out-Null
+      foreach ($n in 'stays.txt', 'goes.txt', 'renamed-from.txt', 'moves.txt') { [IO.File]::WriteAllText("$u\$n", "content of $n") }
+      & fsutil.exe usn createjournal m=33554432 a=4194304 "${R}:" 2>&1 | Out-Null
+      Write-VolumeCache -DriveLetter $R
+      $snap = Join-Path $work 'journal.volundex'
+      function JournalNames([string]$file) {
+        $csv = Join-Path $work 'journal.csv'
+        $x = Volundex @('export', $file, '--format', 'csv', '--out', $csv)
+        if ($x.rc -ne 0) { return @("export rc=$($x.rc)") }
+        @(Import-Csv -LiteralPath $csv | Where-Object { $_.path -like "$u*" } | ForEach-Object { "$($_.type) $($_.path)" } | Sort-Object)
+      }
+      $x = Volundex (@('scan', "${R}:\", '--engine', 'mft', '--usn', '--snapshot', $snap) + $base)
+      $first = JournalNames $snap
+      Check 'a scan with --usn saves a point in the journal' ($x.rc -eq 0 -and $first.Count -eq 6) ("rc=$($x.rc) names=$($first.Count) " + $(if ($x.rc) { Short $x.out }))
+      $x = Volundex @('refresh', $snap)
+      Check 'refresh without changes leaves the list as it was' ($x.rc -eq 0 -and ((JournalNames $snap) -join '|') -eq ($first -join '|')) (Short $x.out)
+      [IO.File]::WriteAllText("$u\new.txt", 'new'); New-Item -ItemType Directory -Path "$u\new-folder" | Out-Null
+      [IO.File]::WriteAllText("$u\new-folder\inside.txt", 'inside'); Remove-Item -LiteralPath "$u\goes.txt"
+      Rename-Item -LiteralPath "$u\renamed-from.txt" -NewName 'renamed-to.txt'; Move-Item -LiteralPath "$u\moves.txt" -Destination "$u\old\moves.txt"
+      Write-VolumeCache -DriveLetter $R
+      $x = Volundex @('refresh', $snap)
+      $got = JournalNames $snap
+      $new = Join-Path $work 'journal-new.volundex'
+      $y = Volundex (@('scan', "${R}:\", '--engine', 'mft', '--snapshot', $new) + $base)
+      $expect = JournalNames $new
+      $differ = @(Compare-Object $expect $got | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+      Check 'refresh after new, deleted, renamed and moved items equals a new scan' ($x.rc -eq 0 -and $y.rc -eq 0 -and $expect.Count -eq 8 -and $differ.Count -eq 0) ("rc=$($x.rc) names=$($got.Count) of $($expect.Count) " + ($differ -join '; ') + ' ' + (Short $x.out))
+      & fsutil.exe usn deletejournal /d "${R}:" 2>&1 | Out-Null
+      & fsutil.exe usn createjournal m=33554432 a=4194304 "${R}:" 2>&1 | Out-Null
+      $x = Volundex @('refresh', $snap)
+      Check 'refresh refuses a journal that was replaced' ($x.rc -eq 2 -and $x.out -match 'full scan') ("rc=$($x.rc) " + (Short $x.out))
 
       Say ''; Say '== VSS (on the temporary disk)'
       # Read the service state before anything here queries shadow copies: the

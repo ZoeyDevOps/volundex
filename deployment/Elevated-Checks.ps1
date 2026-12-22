@@ -2,16 +2,16 @@
 # Volundex installer and service acceptance.
 # Run elevated, after deployment\Installer-Battery3.ps1. It needs a real install,
 # Windows Installer and the SCM, which no unelevated selftest can reach:
-#   1. MSI installed -> the NSIS setup refuses with 1638 and changes nothing (O55-04)
-#   2. setup installed -> the MSI's launch condition refuses and changes nothing (O55-04)
-#   3. `volundex service install` refuses an exe a non-admin could replace (O55-07),
+#   1. MSI installed -> the NSIS setup refuses with 1638 and changes nothing
+#   2. setup installed -> the MSI's launch condition refuses and changes nothing
+#   3. `volundex service install` refuses an exe a non-admin could replace,
 #      and the real service lifecycle from %ProgramFiles%\Volundex works: install
 #      with a known --token FILE, protected service-key DACL, start, loopback
 #      /healthz, 401 without the token and 200 with the install token,
 #      `service status`, a Stop-Service that itself succeeds, uninstall.
 #      A second start/stop cycle must behave the same, and a stop must also
 #      succeed while a client holds a half-sent request open.
-# Results per package set: docs/RELEASE-RUN.md, section 7.
+# Results for the current packages: docs/RELEASE-RUN.md.
 # Ends in the battery's handover state: the MSI installed, no Volundex service.
 # Log: %TEMP%\volundex-elevated-checks.log, with PACKAGE-HEADER hashes and a RESULT line.
 param([switch]$AclSelftest)
@@ -137,7 +137,7 @@ $gone = WaitGone (Join-Path $pf 'volundex.exe') 30
 for ($i = 0; $i -lt 30 -and ((Arp) -or (SetupMarker)); $i++) { Start-Sleep 1 }
 Check 'setup uninstalls cleanly' ($p.ExitCode -eq 0 -and $gone -and -not (Arp) -and -not (SetupMarker)) ("rc=" + $p.ExitCode)
 
-# ---- 3. service location guard and lifecycle (O55-07) -----------------------
+# ---- 3. service location guard and lifecycle -----------------------
 $tmpDir = Join-Path $env:TEMP ('volundex-svc-guard-' + $PID)
 New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
 $tmpExe = Join-Path $tmpDir 'volundex.exe'

@@ -370,7 +370,7 @@ foreach ($file in 'volundex.exe', 'VolundexApp.exe', 'LICENSE', 'NOTICE', 'READM
 }
 $recompileDir = Join-Path $workDir 'nsis-recompile'
 New-Item -ItemType Directory -Path $recompileDir -Force | Out-Null
-# APP_URL and APP_UPGRADE_CODE as build-installers.ps1 passes them (O55-01/-04).
+# APP_URL and APP_UPGRADE_CODE as build-installers.ps1 passes them.
 $publisherUrl = "$((Get-Content -LiteralPath (Join-Path $repoRoot 'installer\publisher.json') -Raw | ConvertFrom-Json).repository_url)".Trim()
 Push-Location (Join-Path $repoRoot 'installer')
 try {

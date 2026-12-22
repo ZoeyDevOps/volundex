@@ -1,4 +1,4 @@
 {
   "repository_url": "https://github.com/ZoeyDevOps/volundex",
-  "note": "Single source for the publisher URL. installer/build-installers.ps1 passes repository_url to both installers (MSI ARPHELPLINK/ARPURLINFOABOUT, NSIS URLInfoAbout/HelpLink). Set the real URL with `python tools/publisher_url.py --set https://github.com/OWNER/volundex`, which also rewrites README.md, CHANGELOG.md and SECURITY.md. deployment/Release.ps1 -Sign refuses to run while the placeholder remains (review O55-01)."
+  "note": "Single source for the publisher URL. installer/build-installers.ps1 passes repository_url to both installers (MSI ARPHELPLINK/ARPURLINFOABOUT, NSIS URLInfoAbout/HelpLink). Set the real URL with `python tools/publisher_url.py --set https://github.com/OWNER/volundex`, which also rewrites README.md, CHANGELOG.md and SECURITY.md. deployment/Release.ps1 -Sign refuses to run while the placeholder remains."
 }

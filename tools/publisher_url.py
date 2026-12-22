@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check or set Volundex's public repository URL (review O55-01).
+"""Check or set Volundex's public repository URL.
 
 Until the project has a public home, its publisher-facing files carry the
 placeholder ``https://github.com/<owner>/volundex``. Signing a release with that

@@ -378,3 +378,42 @@ jobs:
             version.txt
           if-no-files-found: warn
           retention-days: 14
+
+  # Damaged and hostile input for every reader that Windows and Linux share
+  # (tools/fuzz.py). A crash, a read outside a buffer or a hang fails the job.
+  fuzz:
+    name: damaged-input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-rt-18-dev cmake ninja-build
+
+      - name: Build with the address and undefined-behaviour checks
+        run: |
+          cmake -S linux -B build-fuzz -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DVOLUNDEX_FUZZ=ON
+          cmake --build build-fuzz --parallel --target volundex fuzz_readers
+
+      - name: Feed damaged input to the readers
+        run: |
+          python3 tools/fuzz.py --bin build-fuzz/fuzz_readers --exe build-fuzz/volundex \
+              --seconds 60 --work fuzz-work
+
+      - name: Keep the input that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: volundex-fuzz
+          path: |
+            fuzz-work/*.log
+            fuzz-work/crash
+          if-no-files-found: ignore
+          retention-days: 14

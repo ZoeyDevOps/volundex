@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify what the built installers actually carry (R6-06).
+"""Verify what the built installers actually carry.
 
 The release gate used to hash the staged payload README (build/installer-payload)
 rather than the copy inside the shipped MSI / NSIS setup. This tool opens both

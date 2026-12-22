@@ -15,8 +15,7 @@
 ; one ARP key, and uninstalling one would drop the other's Settings entry and
 ; files), so each refuses to install over the other: .onInit below exits 1638
 ; when Windows Installer reports any Volundex MSI (by UpgradeCode), and the MSI's
-; launch condition refuses while this setup's InstallDir value exists
-; (review O55-04).
+; launch condition refuses while this setup's InstallDir value exists.
 ;
 ; Scriptable:
 ;   volundex-setup-<v>.exe /S             silent install to the default directory
@@ -63,7 +62,7 @@ Unicode true
 !define APP_VERSION4    "${APP_VERSION}.0"
 !define APP_PUBLISHER   "The Volundex Authors"
 ; APP_URL comes from installer\publisher.json via build-installers.ps1, the one
-; place the public URL is set (tools\publisher_url.py; review O55-01).
+; place the public URL is set (tools\publisher_url.py).
 !ifndef APP_URL
   !error "APP_URL is undefined: pass /DAPP_URL=https://... (installer\build-installers.ps1 reads it from installer\publisher.json)."
 !endif
@@ -115,7 +114,7 @@ Name "${APP_NAME} ${APP_VERSION}"
 BrandingText "${APP_NAME} ${APP_VERSION}"
 OutFile "${DIST}\volundex-setup-${APP_VERSION}.exe"
 
-; Code signing (review O55-02). When build-installers.ps1 signs, it passes
+; Code signing. When build-installers.ps1 signs, it passes
 ; SIGN_CMD (a generated sign-file.cmd that runs signtool on its argument), and
 ; the uninstaller is signed here, right after makensis writes it and before it
 ; is embedded: the only point where uninstall.exe can be signed at all. The
@@ -236,7 +235,7 @@ Function .onInit
   ${LogWrite} "volundex setup ${APP_VERSION} starting (machine scope)"
   ${LogWrite} "default install dir: $PROGRAMFILES64\Volundex"
 
-  ; Refuse to install on top of an MSI install of Volundex (review O55-04). Both
+  ; Refuse to install on top of an MSI install of Volundex. Both
   ; packages register under one ARP key: stacked, uninstalling this setup would
   ; delete the MSI's Settings entry and files while Windows Installer (and an
   ; Intune ProductCode rule) still reports the product installed.
@@ -566,7 +565,7 @@ SectionEnd
 Section /o "un.Delete my saved snapshots" SEC_UN_SNAP
   ; The Uninstall section switched to the all-users context for the Start Menu;
   ; in that context $LOCALAPPDATA is the all-users folder (ProgramData), not the
-  ; profile the snapshots live in. Switch back first (review O55-09). With an
+  ; profile the snapshots live in. Switch back first. With an
   ; over-the-shoulder UAC prompt the uninstaller runs as the approving admin,
   ; so this is that account's profile - the description below says so.
   SetShellVarContext current

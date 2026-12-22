@@ -101,17 +101,13 @@ The README embedded in both packages is staged from the repository root `README.
 by `deployment\Release.ps1` (step 3) into `build\installer-payload`; it is regenerated
 on every release run, so rerun `deployment\Release.ps1` after editing `README.md` or the
 installed copy will lag the repository. The same release run regenerates both SBOMs
-and calls `tools/pin_release.py`, which updates the pinned hashes/sizes below (and in
-the other active docs) from `tools/pins.json` and fails the release unless
-`tools/check_docs_truth.py` is clean. Treat the literals below as release outputs,
-not hand-maintained values.
+and calls `tools/pin_release.py`, which updates the hashes and sizes in the
+test report from `tools/pins.json` and fails the release unless
+`tools/check_docs_truth.py` is clean.
 
-Test results and open items for the current packages are in [RELEASE-RUN.md](../docs/RELEASE-RUN.md).
-`selftest` is **1428 PASS / 0 FAIL**, exit 0. Payload
-`build2/volundex.exe` is 6,240,256 B, SHA-256 `d07a07d5…` (identical to `build-cli`);
-`dist/volundex-1.0.0.msi` is 3,080,192 B `2fbe2519…`, `dist/volundex-setup-1.0.0.exe` is
-2,217,928 B `e9762453…`, and `tools/sbom.py --verify` passes on both SBOM copies. The
-pending checks and the 1.0.1 upgrade result are in [the current run](../docs/RELEASE-RUN.md). Switches: `-BinPath <path-to-volundex.exe>` (default
+Results, sizes and hashes of the current packages are in the [test report](../docs/RELEASE-RUN.md).
+
+Switches: `-BinPath <path-to-volundex.exe>` (default
 `build2\volundex.exe`, then `build\volundex.exe`) and `-SkipHelper`.
 
 ## Prerequisites
@@ -136,13 +132,12 @@ The current 1.0.0 artefacts are unsigned. A signed release is built by the
 pipeline itself, never by signing `dist\` afterwards. Signing only the two
 packages would leave the program that actually runs (`volundex.exe`), the PATH
 helper and the NSIS uninstaller unsigned inside signed wrappers, and
-WDAC/AppLocker publisher rules would not match (independent review O55-02).
+WDAC/AppLocker publisher rules would not match.
 
 Before the first signed build:
 
 1. Check the configured publisher URL in `installer\publisher.json` with
-   `python tools\publisher_url.py --check`. Run 27 used
-   `https://github.com/ZoeyDevOps/volundex`. The repository is private.
+   `python tools\publisher_url.py --check`.
    Confirm that the intended audience has access to Help and About before release.
 
 2. Put the code-signing certificate where signtool can select it without a

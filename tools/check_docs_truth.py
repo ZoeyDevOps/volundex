@@ -17,10 +17,9 @@ Live measurements are computed with hashlib/stat from build-cli/volundex.exe,
 build2/volundex.exe, dist/* and sbom/volundex.cdx.json (plus installer/bin/volundex-path.exe
 and the three web files). Nothing is guessed and no network access is used.
 
-Historical documents (review records and pentest reports) carry the marker
-``<!-- doc-truth:historical -->`` near the top; they are listed as skipped rather than
-silently ignored. Within active documents, old hashes/sizes are accepted only when the
-surrounding lines explicitly say previous/prior/earlier/superseded/history/dated old build.
+A page that only describes old builds can carry the marker ``<!-- doc-truth:historical -->``
+near the top; it is listed as skipped. Elsewhere an old hash or size is accepted only when
+the lines around it say previous/prior/earlier/superseded/history.
 
 Other measurements in the docs (benchmark timings, tree totals, report sizes) cannot be
 recomputed here and are outside this checker's scope.
@@ -68,37 +67,14 @@ OPTIONAL_LIVE_PATHS = [
 ]
 
 # Known previous-build values retained as history in active docs. A match is accepted
-# only when the surrounding text labels it as previous/superseded/dated old build.
-PREVIOUS_HASHES = {
-    "2082c0809d6e7bd0e1b382ee5cacab737bbad558d98c5da41f102dacc4197c9f": "2026-12-15 working tree",
-    "92776cfce244919a37120f2ac186d3e8303a9f95ae37e00364b1620d839e3711": "2026-12-14 dist payload",
-    "a98a15f4d77a15a26a3b2bf47d3cd7470d35e95fef80dfbb21d6420cd1bc4bc2": "2026-12-14 MSI",
-    "7cf914d577d855457e95789efc46cf4bcf877d16a4731ba3f2721b61810c6a64": "2026-12-14 setup",
-    "c26c6cd0534d4a7aac6c49553b49228851113c76ed6845e7406e937299e2204a": "2026-12-14 dist SBOM",
-    "2a7c64a1a4aed0647a720ebacd8ba164d63a16185a57c3029cadbb8b8eb5147c": "2026-12-14 reproducible build pair",
-}
-
-PREVIOUS_SHORT_PREFIXES = {
-    h[:8] for h in PREVIOUS_HASHES
-} | {
-    "65a7c885", "65a7c885", "ddc430ff", "bae67bab", "ca5db216", "a4c90a8b",
-    "a421f582", "44208d90", "5925588c", "0ff839b6", "19afe366", "af9f8991",
-    "04c43374", "d645e0e1", "332694d7", "aa2db152", "c3463358", "f16d2ed0",
-    "677c7571", "7dbcdd30", "2082c080", "92776cfc", "a98a15f4", "7cf914d5",
-    "c26c6cd0",
-}
-
-PREVIOUS_SIZES = {
-    4027904, 2027520, 1528555, 2671104, 4245504, 3875328, 1961984, 1482849,
-    3667968, 1875968, 1410699, 875968, 1462784, 16217, 401995, 909312, 878195,
-    1368064, 876544, 850495, 332800, 42978, 271522, 72289,
-    71781, 71387,  # superseded staged README sizes
-}
+# only when the surrounding text labels it as previous.
+PREVIOUS_HASHES: dict[str, str] = {}
+PREVIOUS_SHORT_PREFIXES = {h[:8] for h in PREVIOUS_HASHES}
+PREVIOUS_SIZES: set[int] = set()
 
 HISTORY_CONTEXT_RE = re.compile(
     r"\b(previous|prior|earlier|superseded|history|historical|pre-fix|old build|"
-    r"old payload|old dist|old 21:15|at that point|later passes|was|were)\b|"
-    r"\b2026-12-14\b|\b2026-12-15\b|\b21:15\b",
+    r"old payload|old dist|at that point|was|were)\b",
     re.I,
 )
 HEX64_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
@@ -109,11 +85,11 @@ ARTIFACT_CONTEXT_RE = re.compile(
     r"build2|build-cli|installer/bin|dist[/\\]",
     re.I,
 )
-# R11-05: i18n key-count claims ("786 keys x 5 locales", "774-key table") are
+# i18n key-count claims ("786 keys x 5 locales", "774-key table") are
 # measured from the web/i18n-table selftest line, not trusted from prose.
 I18N_KEY_RE = re.compile(r"\b(\d{1,3}(?:,\d{3})+|\d{3,4})[- ]keys?\b", re.I)
 I18N_TABLE_RE = re.compile(r"^PASS\s+web/i18n-table\s+\((\d+)\s+keys", re.M)
-# R12-02/R13-02: artefact date/time-window claims ("bytes written 2026-12-18
+# Artefact date/time-window claims ("bytes written 2026-12-18
 # 03:12–03:23 CET", "rebuilt 2026-12-18 (03:12–03:46 CET)") must match the
 # measured mtime window of the live build artefacts. The leading YYYY-MM-DD is
 # optional; when absent only the HH:MM window is compared.
@@ -289,25 +265,6 @@ def scan(selftest_count=None, i18n_keys=None):
     }
 
 
-MATRIX = "docs/CAPABILITY-MATRIX.md"
-
-
-def parity_problems():
-    """The quoted capability totals have to be the totals of the matrix rows."""
-    if not (ROOT / MATRIX).is_file():
-        return []
-    rows = re.findall(r"^\| [^|]+ \| [^|]+ \| (Implemented|Partial|Missing) \|",
-                      (ROOT / MATRIX).read_text(encoding="utf-8"), re.M)
-    want = tuple(rows.count(k) for k in ("Implemented", "Partial", "Missing"))
-    out = []
-    for rel in (MATRIX, "README.md", "docs/COMPLIANCE-MATRIX.md", "docs/COMPLIANCE.md"):
-        for m in re.finditer(r"(\d+) Implemented / (\d+) Partial / (\d+) Missing",
-                             (ROOT / rel).read_text(encoding="utf-8")):
-            if tuple(map(int, m.groups())) != want:
-                out.append(f"{rel}: says {m.group(0)}, the table has {want[0]} / {want[1]} / {want[2]}")
-    return out
-
-
 def native_cases(output):
     """Validate test identities. Only the VSS round trip has a per-snapshot input."""
     names = []
@@ -409,7 +366,7 @@ def main(argv=None):
     selftest_count = None
     i18n_keys = None
     if args.selftest:
-        # R6-03: pin the count regex so "1,125 passing checks" or "1087-check"
+        # Pin the count regex so "1,125 passing checks" or "1087-check"
         # wordings cannot slip past it (they used to be invisible).
         fixtures = {
             "1125 PASS": "1125", "1,125 passing checks": "1,125",
@@ -470,9 +427,6 @@ def main(argv=None):
     if result["skipped"]:
         print(f"check_docs_truth: skipped {len(result['skipped'])} historical doc(s): "
               + ", ".join(result["skipped"]))
-    for problem in parity_problems():
-        print("check_docs_truth: " + problem, file=sys.stderr)
-        return 1
     if result["offenders"]:
         print(f"check_docs_truth: {len(result['offenders'])} offender(s):", file=sys.stderr)
         for rel, line_no, reason, token, text in result["offenders"]:

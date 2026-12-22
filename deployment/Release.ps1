@@ -8,7 +8,7 @@
 # the paths selftest's own "target does not exist" line. Native steps are
 # judged by $LASTEXITCODE / $? instead, which every Check below does.
 #
-# Signed release (review O55-02):
+# Signed release:
 #   deployment\Release.ps1 -Sign -SignArgs '/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256','/sha1','<thumbprint>'
 # passes -Sign/-SignTool/-SignArgs to installer\build-installers.ps1, which signs
 # volundex.exe, volundex-path.exe, uninstall.exe, the setup and the MSI in that
@@ -106,7 +106,7 @@ foreach ($f in @('README.md', 'LICENSE', 'NOTICE')) { Copy-Item (Join-Path $Repo
 Check 'payload exe matches build2' ((Get-FileHash (Join-Path $payload 'volundex.exe')).Hash -eq (Get-FileHash $Exe).Hash) ''
 
 Step '4/6 build both installers (this runs strip-arnomodify and the ARP assertions)'
-# Publisher URL (review O55-01): a signed release must not carry the
+# Publisher URL: a signed release must not carry the
 # github.com/<owner> placeholder in Settings > Apps, the README or SECURITY.md.
 $urlOut = & python3 (Join-Path $Repo 'tools\publisher_url.py') --check 2>&1
 $urlOk = ($LASTEXITCODE -eq 0)
@@ -177,7 +177,7 @@ $admxOk = ($LASTEXITCODE -eq 0)
 $admxOut | ForEach-Object { Write-Host "  $_" }
 Check 'Group Policy template matches the code' $admxOk 'tools\check_admx.py'
 
-# Pin convergence (R5-01 / R4-03). pin_release.py at step 5 can rewrite the
+# Pin convergence. pin_release.py at step 5 can rewrite the
 # repo README after step 4 already packaged the previous copy, so the installed
 # README would misstate the payload. If the staged README no longer matches
 # the repo README, re-stage, rebuild both installers, regenerate the SBOMs and
@@ -205,7 +205,7 @@ if (-not (& $readmeMatch)) {
 }
 Check 'packaged README matches repo README' (& $readmeMatch) ''
 
-# R6-06: the staged payload is not the shipped article. Open both packages and
+# The staged payload is not the shipped article. Open both packages and
 # hash the README + volundex.exe they embed (MSI via dark.exe, NSIS via 7z).
 $pkgOut = & python3 (Join-Path $Repo 'tools\verify_packaged.py') 2>&1
 $pkgOut | ForEach-Object { Write-Host "  $_" }

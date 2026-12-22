@@ -122,6 +122,20 @@ jobs:
           cmake --build build2 --parallel --target volundex volundex_app
           if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
 
+      # Damaged disk images and journal records. These two readers exist only on
+      # Windows; CI gives the others damaged input on Linux, on every push.
+      - name: Feed damaged input to the Windows readers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S . -B build-fuzz -G Ninja -DCMAKE_CXX_COMPILER="$env:CLANGXX" -DVOLUNDEX_FUZZ=ON
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed (exit $LASTEXITCODE)" }
+          cmake --build build-fuzz --parallel --target fuzz_readers
+          if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
+          python tools/fuzz.py --bin build-fuzz/fuzz_readers.exe --exe build2/volundex.exe `
+              --targets image,usn --seconds 180
+          if ($LASTEXITCODE -ne 0) { throw 'a reader failed on damaged input' }
+
       # The build is reproducible: this machine must make the very program that
       # was tested and recorded in tools/pins.json. A difference is only reported
       # here, so new source can be tried; tools/draft_release.py refuses it.
@@ -322,5 +336,74 @@ jobs:
         with:
           name: volundex-release
           path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  # A second, clean computer: install the finished packages, use them as an
+  # administrator and remove them again. The scripts are the same ones that
+  # deployment/README.md describes for a test computer of your own.
+  acceptance:
+    name: install and use the packages
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the packages of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: volundex-release
+          path: release
+
+      - name: Check the checksums and lay out the files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($line in Get-Content -LiteralPath 'release\SHA256SUMS') {
+              $want, $name = $line -split '  ', 2
+              $got = (Get-FileHash -LiteralPath "release\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($got -ne $want) { throw "$name does not match SHA256SUMS" }
+              Write-Host "OK  $name"
+          }
+          New-Item -ItemType Directory -Force -Path build2, dist | Out-Null
+          Expand-Archive -Path 'release\volundex-*-win-x64.zip' -DestinationPath build2
+          Copy-Item -Path 'release\*.msi', 'release\*.exe' -Destination dist
+          foreach ($bom in Get-ChildItem 'release\*.cdx.json') {
+              Copy-Item -LiteralPath $bom.FullName -Destination ('dist\' + $bom.Name.Replace('.cdx.json', '.sbom.json'))
+          }
+
+      - name: Run the administrator tests
+        shell: pwsh
+        run: |
+          # Every script runs, also after a failure, so that one run shows everything.
+          $rows = foreach ($name in 'Elevated-Measure', 'Installer-Battery3', 'Elevated-Checks', 'Elevated-AppInUse', 'Elevated-Policy') {
+              Write-Host "::group::$name"
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              powershell.exe -NoProfile -ExecutionPolicy Bypass -File "deployment\$name.ps1" 2>&1 | Tee-Object -FilePath "acceptance-$name.log" | Out-Host
+              $code = $LASTEXITCODE
+              Write-Host '::endgroup::'
+              $log = Get-Content -LiteralPath "acceptance-$name.log"
+              $bad = @($log | Where-Object { $_ -cmatch '^FAIL ' })
+              $bad | ForEach-Object { Write-Host "::error title=$name::$_" }
+              [pscustomobject]@{ Name = $name; Passed = @($log | Where-Object { $_ -cmatch '^PASS ' }).Count; Failed = $bad.Count; Exit = $code; Seconds = [int]$clock.Elapsed.TotalSeconds }
+          }
+          $table = @('## Administrator tests on a clean computer', '', '| Script | Passed | Failed | Exit code | Seconds |', '|---|---:|---:|---:|---:|')
+          $table += $rows | ForEach-Object { "| $($_.Name) | $($_.Passed) | $($_.Failed) | $($_.Exit) | $($_.Seconds) |" }
+          $table -join "`n" | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+          $rows | Format-Table | Out-String | Write-Host
+          if ($rows | Where-Object { $_.Failed -gt 0 -or $_.Exit -ne 0 -or $_.Passed -eq 0 }) { exit 1 }
+          exit 0
+
+      - name: Keep the logs with this run
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: volundex-acceptance
+          path: acceptance-*.log
           if-no-files-found: error
           retention-days: 14

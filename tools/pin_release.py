@@ -62,7 +62,7 @@ ARTIFACTS = [
 # must not be re-pinned when it is not accompanied by a current pin hash.
 STRICT_HISTORY_RE = re.compile(
     r"\b(previous|prior|earlier|superseded|history|historical|pre-fix|"
-    r"old build|old payload|old dist|at that point)\b|\b2026-12-14\b|\b2026-12-15\b",
+    r"old build|old payload|old dist|at that point)\b",
     re.I,
 )
 HISTORY_WINDOW = 35
