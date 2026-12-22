@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Release candidate · 22 December 2026
 
-- The release workflow is started by hand, makes drafts only and never replaces a file. Windows CI now passes with the Microsoft compiler and clang-cl.
+- The release workflow is started by hand and only builds and tests. `tools/draft_release.py` turns its files into a draft and never replaces a file. The PATH helper no longer carries its build time, so every program in the packages is reproducible. Windows CI now passes with the Microsoft compiler and clang-cl.
 - Windows scans distinguish access-denied opens from other unreadable entries. CLI reports, paths-file results, live scan jobs, exports and Prometheus expose the count. The browser labels inaccessible folders, translates root failures and reflows keyboard help on narrow screens.
 - Scan targets longer than 259 characters now use the extended path form where required. Benchmark stability includes logical bytes. Shadow-copy acceptance reads structured totals and verifies cleanup by snapshot ID.
 - NSIS upgrades check the previous installation and retire its old registration. The removal refused every real entry, so an upgrade ended with an error and two entries in Settings > Apps; it now leaves one. `tools/check_setup_upgrade.py` tests this on every release build. Deployment scripts check for a complete payload and use both registration names for inventory.

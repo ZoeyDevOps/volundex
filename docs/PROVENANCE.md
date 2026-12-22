@@ -177,7 +177,7 @@ Volundex interoperates with Windows: it reads NTFS metadata through documented A
 | Control | State |
 |---|---|
 | CI build | GitHub Actions, `windows-latest` with MSVC and clang-cl, and Ubuntu 24.04. Each runs `selftest` and a real scan; both Windows builds also check the app page in a browser (`.github/workflows/ci.yml`). |
-| Release build | `.github/workflows/release.yml` builds the packages with the toolchain in §2 and checks that the program is byte-identical to the tested one in `tools/pins.json`. It is started by hand, makes drafts only and signs nothing. |
+| Release build | `.github/workflows/release.yml` builds the packages with the toolchain in §2 and checks that the program is byte-identical to the tested one in `tools/pins.json`. It is started by hand, has read access only and signs nothing. `tools/draft_release.py` turns its files into a draft. |
 | Actions used | Pinned to full commit SHAs, with the version next to each one. Downloaded tools are checked against a SHA-256; NSIS comes from Chocolatey at a fixed version. |
 | Release build host | The published `dist/` artefacts are built by the maintainer on a Windows workstation with the toolchain in §2, not on a hardened build service. |
 | Commit policy | DCO sign-off required (`git commit -s`); no CLA (`CONTRIBUTING.md`). |

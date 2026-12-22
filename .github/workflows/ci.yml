@@ -149,6 +149,8 @@ jobs:
         run: |
           python tools/test_native_cases.py
           if ($LASTEXITCODE -ne 0) { throw 'Native result parser regression' }
+          python tools/test_draft_release.py
+          if ($LASTEXITCODE -ne 0) { throw 'Draft release check regression' }
           python tools/check_scan_errors.py --exe build/volundex.exe
           if ($LASTEXITCODE -ne 0) { throw 'Windows scan diagnostics check failed' }
           python tools/check_walk_contention.py --exe build/volundex.exe

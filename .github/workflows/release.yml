@@ -1,12 +1,9 @@
 # Builds a complete release from the source: portable zip, MSI, setup, parts list
 # (SBOM) and checksums. Start it by hand: Actions > Release > Run workflow.
 #
-# It never publishes anything by itself, and it never replaces a file:
-#   - A normal run only builds and tests. The files are kept with the run.
-#   - With "draft" switched on, it also makes a draft release. Only maintainers
-#     see a draft. Test those exact files, then press Publish.
-#   - It stops when a release or tag for this version exists already. A file
-#     that people may have downloaded must stay the same file.
+# It publishes nothing and has read access only. The files stay with the run.
+# tools/draft_release.py turns them into a draft release, under the name of the
+# maintainer who runs it, and refuses to replace anything.
 #
 # Tools, each at a fixed version and checked before use:
 #   clang++ (llvm-mingw)  builds the program and installer/path-helper.cpp
@@ -19,13 +16,7 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      draft:
-        description: Also make a draft release (visible to maintainers only)
-        type: boolean
-        default: false
 
-# Read-only. Only the small draft job below may write, and it runs no build.
 permissions:
   contents: read
 
@@ -48,8 +39,6 @@ jobs:
     name: build and test the packages
     runs-on: windows-latest
     timeout-minutes: 60
-    outputs:
-      version: ${{ steps.version.outputs.version }}
 
     steps:
       - name: Check out
@@ -61,7 +50,6 @@ jobs:
         uses: ./.github/actions/build-tools
 
       - name: Read the version and check the public address
-        id: version
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -74,7 +62,6 @@ jobs:
           $version = $parts -join '.'
           Write-Host "version: $version"
           "VERSION=$version" | Add-Content -Path $env:GITHUB_ENV
-          "version=$version" | Add-Content -Path $env:GITHUB_OUTPUT
           python tools/publisher_url.py --check
           if ($LASTEXITCODE -ne 0) { throw 'the public address is not set' }
 
@@ -136,12 +123,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
 
       # The build is reproducible: this machine must make the very program that
-      # was tested and recorded in tools/pins.json. A test run only reports a
-      # difference; a draft release is refused.
+      # was tested and recorded in tools/pins.json. A difference is only reported
+      # here, so new source can be tried; tools/draft_release.py refuses it.
       - name: Compare with the tested program
         shell: pwsh
-        env:
-          DRAFT: ${{ inputs.draft }}
         run: |
           $ErrorActionPreference = 'Stop'
           $pins = (Get-Content -LiteralPath 'tools\pins.json' -Raw | ConvertFrom-Json).current
@@ -152,7 +137,6 @@ jobs:
               if ($got -ne $item[1]) { $same = $false }
           }
           if ($same) { Write-Host 'Identical to the tested program.' }
-          elseif ($env:DRAFT -eq 'true') { throw 'This is not the tested program. Test it and update tools/pins.json first.' }
           else { Write-Host '::warning::This build differs from the tested program in tools/pins.json.' }
 
       # Nothing gets packaged unless the suite passes on the exact program that
@@ -340,46 +324,3 @@ jobs:
           path: release/
           if-no-files-found: error
           retention-days: 14
-
-  draft:
-    name: make the draft release
-    needs: build
-    if: inputs.draft
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      VERSION: ${{ needs.build.outputs.version }}
-
-    steps:
-      - name: Get the release notes
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github
-
-      - name: Get the files
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: volundex-release
-          path: release
-
-      - name: Make the draft, or stop if this version exists
-        run: |
-          set -euo pipefail
-          (cd release && sha256sum -c SHA256SUMS)
-          tag="v$VERSION"
-          if gh release list --limit 200 --json tagName -q '.[].tagName' | grep -qxF "$tag"; then
-              echo "::error::There is already a release or draft for $tag. Nothing was changed."
-              exit 1
-          fi
-          if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
-              echo "::error::The tag $tag exists already. Nothing was changed."
-              exit 1
-          fi
-          sed "s/VERSION/$VERSION/g" .github/release-notes.md > notes.md
-          gh release create "$tag" release/* --draft --target "$GITHUB_SHA" --title "Volundex $VERSION" --notes-file notes.md
-          echo "Draft made. Test these files, then publish it by hand." >> "$GITHUB_STEP_SUMMARY"

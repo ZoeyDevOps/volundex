@@ -126,7 +126,7 @@ This adds `Signed-off-by: Your Name <you@example.com>` and certifies that you wr
 A release is made in three steps. Nothing becomes public until a maintainer presses Publish.
 
 1. **Build.** On GitHub, open Actions > Release > Run workflow. [`release.yml`](.github/workflows/release.yml) builds the program, runs its tests, checks that the setup replaces an older version, builds both packages and opens them again to compare what is inside. The files stay with that run for 14 days.
-2. **Draft.** Run it again with **draft** switched on. This makes a draft release that only maintainers can see. It is refused when the program differs from the tested one in `tools/pins.json`, or when a release, draft or tag for this version exists.
+2. **Draft.** Run `python tools/draft_release.py` in a clean copy of main. It downloads the files of that run and checks them. With `--create` it also makes a draft release that only maintainers can see. It stops when a program differs from the tested one in `tools/pins.json`, or when a release, draft or tag for this version exists.
 3. **Test and publish.** Test the files of the draft, then publish it by hand. A published file is never replaced: a fix gets a new version number.
 
 The runner uses these tools. Downloads are checked against a SHA-256 before use.

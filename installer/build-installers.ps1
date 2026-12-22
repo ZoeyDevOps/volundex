@@ -325,7 +325,8 @@ volundex-path.exe must be rebuilt but clang++ was not found.
   $ToolsRoot\re\toolchain\llvm-mingw-20261104-ucrt-x86_64\bin\clang++.exe
 "@
     }
-    & $clang -target x86_64-w64-windows-gnu -static -O2 -s -municode -o $helperExe $helperSrc
+    # No build time inside, so the same source always gives the same file.
+    & $clang -target x86_64-w64-windows-gnu -static -O2 -s -municode '-Wl,--no-insert-timestamp' -o $helperExe $helperSrc
     if ($LASTEXITCODE -ne 0) { Fail "clang++ failed to build volundex-path.exe (exit $LASTEXITCODE)." }
 }
 Write-Host "    helper   : $helperExe"
