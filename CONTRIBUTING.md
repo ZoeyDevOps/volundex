@@ -123,19 +123,23 @@ This adds `Signed-off-by: Your Name <you@example.com>` and certifies that you wr
 
 ## Releases
 
-Releases are cut from a `v*` tag by [`.github/workflows/release.yml`](.github/workflows/release.yml). The tag must equal `v` plus the version in `src/volundex_version.h`, and the workflow refuses to publish if they disagree — the version is bumped in the release commit, then the tag is pushed.
+A release is made in three steps. Nothing becomes public until a maintainer presses Publish.
 
-The runner installs these, at pinned versions:
+1. **Build.** On GitHub, open Actions > Release > Run workflow. [`release.yml`](.github/workflows/release.yml) builds the program, runs its tests, checks that the setup replaces an older version, builds both packages and opens them again to compare what is inside. The files stay with that run for 14 days.
+2. **Draft.** Run it again with **draft** switched on. This makes a draft release that only maintainers can see. It is refused when the program differs from the tested one in `tools/pins.json`, or when a release, draft or tag for this version exists.
+3. **Test and publish.** Test the files of the draft, then publish it by hand. A published file is never replaced: a fix gets a new version number.
 
-| Tool | Source | Used for |
+The runner uses these tools. Downloads are checked against a SHA-256 before use.
+
+| Tool | Version | Used for |
 |---|---|---|
-| clang++ (llvm-mingw, UCRT) | `mstorsjo/llvm-mingw` release, pinned by `LLVM_MINGW_RELEASE` | The product binary, and `installer/path-helper.cpp` for the `x86_64-w64-windows-gnu` target |
+| clang++ (llvm-mingw, UCRT) | `LLVM_MINGW_RELEASE` | The program, and `installer/path-helper.cpp` |
 | CMake + Ninja | `.github/actions/build-tools` | Configure and build |
-| WiX v3 (`candle`/`light`) | `wix314-binaries.zip` from `wixtoolset/wix3` | The MSI |
-| NSIS (`makensis` 3.10+) | Chocolatey | The setup executable |
-| Python 3 | runner image | `tools/sbom.py` |
+| WiX v3 (`candle`, `light`, `dark`) | `WIX_RELEASE` | The MSI, and reading it back |
+| NSIS (`makensis`) | `NSIS_VERSION`, from Chocolatey | The setup program |
+| Python 3 | runner image | The checks and the parts list |
 
-It then runs `volundex selftest` on the binary that is about to ship, builds both installers with `installer/build-installers.ps1` — which reads the version from the binary's VERSIONINFO rather than from a constant — generates the CycloneDX SBOM, and attaches the exe, MSI, setup, SBOM and `SHA256SUMS` to the release. Nothing is code-signed; verification is by checksum and by the SBOM, as described in [`docs/PROVENANCE.md`](docs/PROVENANCE.md). See [`installer/README.md`](installer/README.md) for the manual paths and for what to do if the toolchains need pinning differently.
+The draft holds a portable zip, the MSI, the setup, the parts list (SBOM) and `SHA256SUMS`. The files are not code-signed yet; see [`docs/SIGNING.md`](docs/SIGNING.md) and [`docs/PROVENANCE.md`](docs/PROVENANCE.md). See [`installer/README.md`](installer/README.md) for building the packages on your own computer.
 
 ## Review
 

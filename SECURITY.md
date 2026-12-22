@@ -140,7 +140,7 @@ CVEs are requested for issues that affect a released version and are judged expl
 
 - **SBOM:** [`sbom/volundex.cdx.json`](sbom/volundex.cdx.json), CycloneDX 1.5, regenerated per release by `python3 tools/sbom.py`.
 - **Third-party code:** none in the source. Compiled into the programs are parts of the compiler's standard libraries (LLVM's libc++, libc++abi, libunwind and compiler-rt, and the mingw-w64 runtime), and the installers contain the NSIS engine and the WiX dialogs. The SBOM lists each with its version, licence and the file that holds it; [`NOTICE`](NOTICE) has the texts. A flaw in one of them is fixed by a new Volundex release.
-- **Build provenance:** [`docs/PROVENANCE.md`](docs/PROVENANCE.md) — toolchain versions, build commands, checksum verification, signing status. Releases are built from their tag by [`.github/workflows/release.yml`](.github/workflows/release.yml), which runs `volundex selftest` on the binary that ships and publishes `SHA256SUMS` next to the artefacts.
+- **Build provenance:** [`docs/PROVENANCE.md`](docs/PROVENANCE.md) — toolchain versions, build commands, checksum verification, signing status. [`.github/workflows/release.yml`](.github/workflows/release.yml) builds and tests the packages, compares the program with the tested one and publishes `SHA256SUMS` next to the files. It only makes drafts, and it never replaces a published file.
 - **Consequence for vulnerability reports:** a CVE in a JavaScript framework, an HTTP parser library or a compression library cannot affect Volundex, because none is present. A report that turns out to assume one will be answered with that fact rather than a patch.
 
 ### Known gaps against the CRA

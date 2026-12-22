@@ -176,9 +176,9 @@ Volundex interoperates with Windows: it reads NTFS metadata through documented A
 
 | Control | State |
 |---|---|
-| CI build | GitHub Actions, `windows-latest`, matrix of MSVC and clang-cl; runs `selftest`, scans the checkout and asserts the JSON has a non-zero file count (`.github/workflows/ci.yml`). |
-| CI scope | Builds and tests `build/volundex.exe` only. **It does not produce, sign or publish the installers.** |
-| Actions used | `actions/checkout@v4`, `actions/upload-artifact@v4`, `ilammy/msvc-dev-cmd@v1` — pinned to major tags, not to commit SHAs. |
+| CI build | GitHub Actions, `windows-latest` with MSVC and clang-cl, and Ubuntu 24.04. Each runs `selftest` and a real scan; both Windows builds also check the app page in a browser (`.github/workflows/ci.yml`). |
+| Release build | `.github/workflows/release.yml` builds the packages with the toolchain in §2 and checks that the program is byte-identical to the tested one in `tools/pins.json`. It is started by hand, makes drafts only and signs nothing. |
+| Actions used | Pinned to full commit SHAs, with the version next to each one. Downloaded tools are checked against a SHA-256; NSIS comes from Chocolatey at a fixed version. |
 | Release build host | The published `dist/` artefacts are built by the maintainer on a Windows workstation with the toolchain in §2, not on a hardened build service. |
 | Commit policy | DCO sign-off required (`git commit -s`); no CLA (`CONTRIBUTING.md`). |
 | Runtime egress | None: no update check, no telemetry, no DNS lookup. The only socket is the loopback listener for `serve`. |
