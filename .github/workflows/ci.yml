@@ -1,0 +1,370 @@
+# Windows CI: two compilers, one suite.
+#
+# Both legs build Release with Ninja and then run `volundex.exe selftest`. The
+# test suite is compiled into the product, so CI exercises exactly the binary a
+# user downloads. A leg fails if any check prints FAIL, if the process exits
+# non-zero, if the suite stops printing its pass line, or if it runs far fewer
+# checks than the suite contains — a green run has to mean "the suite ran", not
+# "the suite was skipped".
+#
+# Nothing here needs a secret, so pull requests from forks run the full matrix.
+name: CI
+
+on:
+  push:
+    # Both names are listed so a repository whose default branch is still
+    # `master` gets push CI too; a PR runs regardless.
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only token. Neither job writes to the repository, and a fork PR cannot
+# reach anything this token can.
+permissions:
+  contents: read
+
+# Superseded pushes to a PR cancel their predecessor instead of queueing.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Windows cannot silently lose a suite. Linux sets its own minimum below.
+  # Allow for differences in VSS coverage on elevated runners.
+  MIN_SELFTEST_CHECKS: "1420"
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # llvm-mingw clang is the reference toolchain, but MSVC and clang-cl
+          # are supported alternatives (CONTRIBUTING.md) and are what most
+          # contributors and enterprise builders actually have installed.
+          #
+          # The mingw leg is deliberately not in PR CI: it needs a ~300 MB
+          # toolchain download per run, and .github/workflows/release.yml runs
+          # the suite on the mingw-built binary before anything is published.
+          - name: windows-msvc-x64
+            cxx: cl
+          - name: windows-clang-cl-x64
+            cxx: clang-cl
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          # The build never pushes. Leaving the token in .git/config only gives
+          # a compromised build step something worth stealing.
+          persist-credentials: false
+
+      - name: Install pinned CMake and Ninja
+        uses: ./.github/actions/build-tools
+
+      # cl.exe, the Windows SDK, INCLUDE/LIB and the x64 import libraries.
+      # clang-cl needs the same environment: it replaces the front end and uses
+      # the MSVC headers, CRT and linker.
+      - name: Enter the MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Make clang-cl reachable
+        if: matrix.cxx == 'clang-cl'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $existing = Get-Command clang-cl -CommandType Application -ErrorAction SilentlyContinue
+          if ($existing) {
+              Write-Host "clang-cl: $($existing.Source)"
+              exit 0
+          }
+          # Some runner images keep LLVM out of PATH.
+          $llvm = Join-Path $env:ProgramFiles 'LLVM\bin'
+          if (-not (Test-Path -LiteralPath (Join-Path $llvm 'clang-cl.exe'))) {
+              throw "clang-cl was not found on PATH or in '$llvm'; the clang-cl leg cannot run on this image."
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $llvm
+          Write-Host "added $llvm to PATH"
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # CMAKE_CXX_COMPILER only: the project declares CXX and RC, not C.
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed (exit $LASTEXITCODE)" }
+          Select-String -LiteralPath 'build\CMakeCache.txt' -Pattern '^CMAKE_(CXX|RC)_COMPILER:' |
+              ForEach-Object { Write-Host $_.Line }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --build build --parallel
+          if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
+
+      # CMakeLists.txt generates the VERSIONINFO resource from
+      # src/volundex_version.h. Both supported compilers must produce the same
+      # version, because the installers read it from the binary.
+      - name: Check the version resource
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $header = Get-Content -LiteralPath 'src\volundex_version.h' -Raw
+
+          function Get-VersionPart {
+              param([string]$Part)
+              $match = [regex]::Match($header, "#define\s+VOLUNDEX_VERSION_$Part\s+(\d+)")
+              if (-not $match.Success) { throw "src\volundex_version.h has no VOLUNDEX_VERSION_$Part" }
+              return [int]$match.Groups[1].Value
+          }
+
+          $expected = '{0}.{1}.{2}' -f (Get-VersionPart 'MAJOR'), (Get-VersionPart 'MINOR'), (Get-VersionPart 'PATCH')
+          $info = (Get-Item -LiteralPath 'build\volundex.exe').VersionInfo
+          Write-Host "src/volundex_version.h: $expected"
+          Write-Host "ProductVersion:       $($info.ProductVersion)"
+          Write-Host "FileVersion:          $($info.FileVersion)"
+
+          if ($info.ProductVersion -ne $expected) {
+              throw "ProductVersion '$($info.ProductVersion)' does not match src/volundex_version.h '$expected'"
+          }
+          if (-not $info.FileVersion.StartsWith($expected)) {
+              throw "FileVersion '$($info.FileVersion)' does not start with '$expected'"
+          }
+
+          $banner = (& .\build\volundex.exe --version) -join ''
+          Write-Host "volundex --version:     $banner"
+          if ($banner.Trim() -ne "Volundex $expected") {
+              throw "volundex --version printed '$banner'; expected 'Volundex $expected'"
+          }
+
+      - name: Check walker concurrency and benchmark evidence
+        shell: pwsh
+        run: |
+          python tools/test_native_cases.py
+          if ($LASTEXITCODE -ne 0) { throw 'Native result parser regression' }
+          python tools/check_scan_errors.py --exe build/volundex.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows scan diagnostics check failed' }
+          python tools/check_walk_contention.py --exe build/volundex.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Concurrent walker check failed' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-mft.ps1 -Selftest
+          if ($LASTEXITCODE -ne 0) { throw 'Benchmark evidence check failed' }
+
+      - name: Run the self-test suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path -LiteralPath 'build\volundex.exe').ProviderPath
+          $cwd = (Get-Location).Path
+          $stdout = Join-Path $cwd 'selftest.stdout.log'
+          $stderr = Join-Path $cwd 'selftest.stderr.log'
+
+          $proc = Start-Process -FilePath $exe -ArgumentList 'selftest' -NoNewWindow -Wait -PassThru `
+              -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+          $out = if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Raw } else { '' }
+          $err = if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Raw } else { '' }
+          $log = "$out$err"
+          Set-Content -LiteralPath 'selftest.log' -Value $log -Encoding utf8NoBOM
+          Write-Host $log
+
+          # Includes a separate identity for each enumerated VSS snapshot.
+          $passed = $log | python tools/check_docs_truth.py --native-ids
+          if ($LASTEXITCODE -ne 0) { throw 'Duplicate native test ID or malformed VSS evidence' }
+          $passed = [int]$passed
+          $failed = ([regex]::Matches($log, '(?m)^FAIL ')).Count
+          Write-Host "selftest: $passed passed, $failed failed, exit code $($proc.ExitCode)"
+
+          if ($failed -gt 0) { throw "$failed self-test check(s) reported FAIL" }
+          if ($proc.ExitCode -ne 0) { throw "volundex.exe selftest exited $($proc.ExitCode)" }
+          if ($log -notmatch 'ALL TESTS PASSED') { throw 'selftest exited 0 but did not report ALL TESTS PASSED' }
+          if ($passed -lt [int]$env:MIN_SELFTEST_CHECKS) {
+              throw "only $passed checks ran; expected at least $env:MIN_SELFTEST_CHECKS"
+          }
+
+      # The suite covers the parsers. This covers the end-to-end path a user
+      # takes: scan a real directory with the walker and read the JSON back.
+      - name: Scan the checkout and validate the JSON
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\build\volundex.exe scan . --engine walk --json scan.json --quiet
+          if ($LASTEXITCODE -ne 0) { throw "volundex scan failed (exit $LASTEXITCODE)" }
+          if (-not (Test-Path -LiteralPath 'scan.json')) { throw 'scan.json was not written' }
+
+          try {
+              $doc = Get-Content -LiteralPath 'scan.json' -Raw | ConvertFrom-Json
+          }
+          catch {
+              throw "scan.json is not valid JSON: $($_.Exception.Message)"
+          }
+
+          # The counter lives under .totals; the fallbacks keep this working if
+          # a schema change moves it rather than failing for the wrong reason.
+          $files = $doc.totals.files
+          if ($null -eq $files) { $files = $doc.files }
+          if ($null -eq $files -and $doc.stats) { $files = $doc.stats.files }
+          if ($null -eq $files) { throw 'scan.json has no file counter under .totals, .files or .stats.files' }
+          if ([int64]$files -le 0) { throw "scan reported $files files; expected a non-zero count" }
+          if (-not $doc.version) { throw 'scan.json has no version field' }
+
+          Write-Host "walk engine reported $([int64]$files) files under $($doc.root)"
+
+      # Opens the page in the Edge of the runner and measures it: layout at eight
+      # window sizes, target sizes, keyboard, contrast themes and five languages.
+      - name: Measure the page in a browser
+        shell: pwsh
+        run: |
+          python tools/check_ui.py --exe build\volundex.exe -v
+          if ($LASTEXITCODE -ne 0) { throw "check_ui failed (exit $LASTEXITCODE)" }
+
+      - name: Record the SHA-256 of the executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hash = (Get-FileHash -LiteralPath 'build\volundex.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath 'volundex.exe.sha256' -Value "$hash  volundex.exe" -Encoding utf8NoBOM
+          Get-Content -LiteralPath 'volundex.exe.sha256'
+
+      - name: Upload the executable, its hash and the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: volundex-${{ matrix.name }}
+          path: |
+            build/volundex.exe
+            volundex.exe.sha256
+            selftest.log
+            scan.json
+          # A failed build has nothing to upload; the build step is the error
+          # that matters, not an empty-artefact second one.
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Linux: the portable core + POSIX shim, built on Ubuntu 24.04 (noble) with
+  # the distribution's g++ 13, CMake 3.28 and Ninja. Same contract as the
+  # Windows legs — the suite is compiled into the binary, a run that stops
+  # early or reports FAIL fails the job — and the .deb and .tar.gz are built
+  # here so the packaging cannot rot between releases. See docs/LINUX.md.
+  linux:
+    name: linux-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MIN_SELFTEST_CHECKS: "970"   # 977 measured 2026-12-21 in ubuntu:24.04; a lost suite must fail here
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          # The build never pushes, so the job token has no reason to stay in
+          # .git/config where a build step could read it.
+          persist-credentials: false
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build dpkg-dev
+
+      - name: Configure and build
+        run: |
+          cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-linux --parallel
+          ./build-linux/volundex --version | tee version.txt
+          grep -qx 'Volundex 1.0.0' version.txt
+
+      - name: Run the self-test suite
+        run: |
+          rc=0
+          ./build-linux/volundex selftest > selftest.log 2>&1 || rc=$?
+          cat selftest.log
+          passed=$(grep -c '^PASS ' selftest.log || true)
+          failed=$(grep -c '^FAIL ' selftest.log || true)
+          echo "selftest: $passed passed, $failed failed, exit code $rc"
+
+          if [ "$failed" -gt 0 ]; then
+              echo "::error::$failed self-test check(s) reported FAIL"
+              exit 1
+          fi
+          if [ "$rc" -ne 0 ]; then
+              echo "::error::volundex selftest exited $rc"
+              exit 1
+          fi
+          if ! grep -q 'ALL TESTS PASSED' selftest.log; then
+              echo "::error::selftest exited 0 but did not report ALL TESTS PASSED"
+              exit 1
+          fi
+          if [ "$(awk '/^PASS / {print $2}' selftest.log | sort -u | wc -l)" -ne "$passed" ]; then
+              echo "::error::duplicate Linux test ID"
+              exit 1
+          fi
+          if [ "$passed" -lt "${MIN_SELFTEST_CHECKS}" ]; then
+              echo "::error::only $passed checks ran; expected at least ${MIN_SELFTEST_CHECKS}"
+              exit 1
+          fi
+
+      # The suite covers the parsers. This covers the path a user takes:
+      # scan a real directory with the walker and read the JSON back.
+      - name: Scan the checkout and validate the JSON
+        run: |
+          ./build-linux/volundex scan . --engine walk --json scan.json --quiet
+          python3 - <<'PY'
+          import json
+          with open("scan.json", "r", encoding="utf-8") as fh:
+              doc = json.load(fh)
+          totals = doc.get("totals") or {}
+          files = totals.get("files")
+          if files is None:
+              files = doc.get("files")
+          if files is None:
+              files = (doc.get("stats") or {}).get("files")
+          if files is None:
+              raise SystemExit("scan.json has no file counter under .totals, .files or .stats.files")
+          if int(files) <= 0:
+              raise SystemExit(f"scan reported {files} files; expected a non-zero count")
+          if not doc.get("version"):
+              raise SystemExit("scan.json has no version field")
+          print(f"walk engine reported {int(files)} files under {doc.get('root')}")
+          PY
+
+      - name: Build the .deb and the .tar.gz
+        run: |
+          bash linux/build-in-docker.sh --in-container --package-only
+          sha256sum linux/dist/volundex_1.0.0_amd64.deb linux/dist/volundex-1.0.0-linux-x86_64.tar.gz \
+              > volundex-linux.sha256
+          cat volundex-linux.sha256
+
+      # Install the package the way a user does and run the installed binary,
+      # not the build tree copy, so the .deb's paths and dependencies are
+      # exercised on the distribution it targets.
+      - name: Install the .deb and run the installed binary
+        run: |
+          sudo apt-get install -y ./linux/dist/volundex_1.0.0_amd64.deb
+          test -x /usr/bin/volundex
+          test -f /usr/lib/systemd/system/volundex.service
+          test -f /usr/share/man/man1/volundex.1
+          /usr/bin/volundex --version | grep -qx 'Volundex 1.0.0'
+          /usr/bin/volundex selftest > installed-selftest.log 2>&1
+          tail -n 3 installed-selftest.log
+
+      - name: Upload the package, the hash and the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: volundex-linux-x86_64
+          path: |
+            linux/dist/volundex_1.0.0_amd64.deb
+            linux/dist/volundex-1.0.0-linux-x86_64.tar.gz
+            volundex-linux.sha256
+            selftest.log
+            installed-selftest.log
+            scan.json
+            version.txt
+          if-no-files-found: warn
+          retention-days: 14

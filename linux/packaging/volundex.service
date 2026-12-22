@@ -1,0 +1,39 @@
+# Volundex - systemd unit for the local web UI + HTTP API.
+#
+# OPTIONAL. The .deb installs this file but does not enable or start it.
+# `volundex serve` is a per-user, loopback-only service (it binds 127.0.0.1 and
+# prints a fresh access token unless --no-token is given), so most desktop
+# users should simply run `volundex serve` in a terminal. Installations that
+# want it at boot can enable it:
+#
+#   sudo systemctl enable --now volundex
+#   journalctl -u volundex -n 20      # the token and the URL are printed here
+#   sudo systemctl status volundex
+#
+# DynamicUser gives the service a throw-away uid; StateDirectory creates
+# /var/lib/volundex, owned by that uid, which is the only path it may write.
+[Unit]
+Description=Volundex disk-space analysis service (local web UI + HTTP API)
+Documentation=man:volundex(1)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/volundex serve --port 8742
+Restart=on-failure
+RestartSec=2
+DynamicUser=yes
+StateDirectory=volundex
+Environment=HOME=/var/lib/volundex
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/volundex
+
+[Install]
+WantedBy=multi-user.target

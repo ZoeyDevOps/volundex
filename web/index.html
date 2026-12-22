@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto" data-density="comfortable" data-complexity="normal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#120F1A">
+<title>Volundex</title>
+<link rel="icon" href="./favicon.ico" sizes="any">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+<meta name="volundex-ui" content="">
+<script src="./app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#ct-grid" data-i18n="skip-link">Skip to scan results</a>
+
+<div class="app">
+
+  <!-- ================================================================ top -->
+  <header class="topbar">
+    <button class="brand" id="home-btn" type="button" data-i18n-title="home-title" data-i18n-aria="home-title" title="Start page" aria-label="Start page">
+      <span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="mk-a" d="M4 8.5L27.59 52.86A5 5 0 0 0 36.41 52.86L60 8.5H51.62L33.94 41.74A2.2 2.2 0 0 1 30.06 41.74L12.38 8.5Z"/><path class="mk-a" d="M16.46 8.5L29.7 33.41A2.6 2.6 0 0 0 34.3 33.41L47.54 8.5H42.22L32.88 26.06A1 1 0 0 1 31.12 26.06L21.78 8.5Z"/><path class="mk-p" d="M25.29 8.5L30.94 19.12A1.2 1.2 0 0 0 33.06 19.12L38.71 8.5Z"/></svg></span>
+      <span class="brand-word"><svg viewBox="0 0 211.6 54" aria-hidden="true"><path d="M1 20.4H6.7L13.2 39.4L19.7 20.4H25.4L16 47.6H10.4Z" fill="currentColor"/><circle cx="40" cy="34" r="11" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M60.6 8V47.6" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M71.4 20.4V35.8A9.2 9.2 0 0 0 89.8 35.8" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M89.8 20.4V47.6" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M100.6 20.4V47.6" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M100.6 32.2A9.2 9.2 0 0 1 119 32.2V47.6" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><circle cx="139.4" cy="34" r="11" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M150.4 8V47.6" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M159.8 34H181.8A11 11 0 1 0 178.6 41.8" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt"/><path d="M186 20.4H192.4L198.2 29.3L204 20.4H210.4L201.4 33.9L210.6 47.6H204.2L198.2 38.5L192.2 47.6H185.8L195 33.9Z" fill="currentColor"/></svg></span>
+    </button>
+
+    <form class="scanbar" id="scan-form" autocomplete="off" aria-label="New scan" data-i18n-aria="new-scan">
+      <div class="scanfield">
+      <div class="pathwrap">
+        <label class="sr-only" for="scan-path" data-i18n="scan-path-label">Folder or volume to scan</label>
+        <input class="input path-input" id="scan-path" name="path" type="text" value="C:\"
+               spellcheck="false" placeholder="C:\ or D:\Projects" required
+               data-i18n-ph="scan-path-label"
+               aria-label="Folder or volume to scan" data-i18n-aria="scan-path-label"
+               data-i18n-title="scan-path-title"
+               title="Folder or volume root to scan">
+        <!-- Inputs cannot render text-overflow:ellipsis, so when the value is
+             wider than the field a mirror paints the same text with a real
+             ellipsis (hidden while focused, when the input is editable). -->
+        <span class="path-mirror" id="scan-path-mirror" aria-hidden="true"></span>
+      </div>
+        <button class="btn primary" id="scan-submit" type="submit"
+              data-i18n="scan-btn" data-i18n-title="scan-btn-title"
+              title="Start scanning the path above">Scan</button>
+        <button class="btn danger" id="stop-btn" type="button" hidden
+              data-i18n="stop-btn" data-i18n-title="stop-btn-title"
+              title="Cancel the running scan">Stop</button>
+      </div>
+      <button class="btn ghost c-norm" id="adv-toggle" type="button" aria-expanded="false" aria-controls="advanced"
+              data-i18n="options-btn" data-i18n-title="options-btn-title"
+              title="Threads, excludes, reparse points and NTFS metafiles">Options</button>
+      <button class="btn ghost" id="recent-btn" type="button" aria-expanded="false" aria-controls="recent-pop"
+              data-i18n="scans-btn" data-i18n-title="scans-btn-title"
+              title="Scans held in memory for this session">Scans</button>
+    </form>
+
+    <div class="topactions">
+      <span class="conn" id="status-conn" data-state="idle">
+        <i class="dot" aria-hidden="true"></i><span id="conn-text" data-i18n="conn-connecting">connecting</span>
+      </span>
+      <button class="ibtn icon-only" id="theme-btn" type="button" data-mode="auto"
+              data-i18n-title="theme-title" data-i18n-aria="theme-aria-auto"
+              title="Theme: follow the system — click for dark" aria-label="Colour theme: Auto (follow system)"><svg class="th-i th-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 4v16a8 8 0 0 0 0-16Z" fill="currentColor"></path></svg><svg class="th-i th-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4 8 8 0 1 0 20 14.2Z"></path></svg><svg class="th-i th-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"></path></svg></button>
+      <button class="ibtn" id="help-btn" type="button" aria-haspopup="dialog"
+              data-i18n-aria="help-btn" data-i18n-title="help-btn-title"
+              title="About Volundex — what it does, what it never does, and the keyboard shortcuts"
+              aria-label="Help"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M9.6 9.4a2.5 2.5 0 1 1 3.5 2.5c-.8.4-1.1.9-1.1 1.7M12 16.6v.1"></path></svg><span class="txt" data-i18n="help-btn">Help</span></button>
+      <button class="ibtn" id="more-btn" type="button"
+              aria-haspopup="dialog" aria-expanded="false" aria-controls="more-menu"
+              data-i18n-aria="more-btn" data-i18n-title="more-btn-title"
+              title="Theme, detail, language and layout"
+              aria-label="Settings"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg><span class="txt" data-i18n="more-btn">Settings</span></button>
+    </div>
+
+    <!-- Preferences: a native modal dialog, the same at every window width. -->
+    <dialog class="topbar-more-menu" id="more-menu" aria-label="Settings" data-i18n-aria="more-btn">
+      <div class="topbar-more-hd">
+        <span class="topbar-more-k" data-i18n="more-btn">Settings</span>
+        <button class="ibtn topbar-more-close" id="more-close" type="button"
+                aria-label="Dismiss" data-i18n-aria="dismiss" data-i18n-title="dismiss" title="Dismiss">×</button>
+      </div>
+      <div class="topbar-more-slot" id="more-slot">
+        <div class="set-row">
+          <span class="set-k" id="set-theme-k" data-i18n="set-theme">Appearance</span>
+          <span class="seg" id="theme-seg" role="group" aria-labelledby="set-theme-k">
+            <button class="seg-btn" type="button" data-theme-set="auto" aria-pressed="true" data-i18n="theme-auto">Auto</button>
+            <button class="seg-btn" type="button" data-theme-set="light" aria-pressed="false" data-i18n="theme-light">Light</button>
+            <button class="seg-btn" type="button" data-theme-set="dark" aria-pressed="false" data-i18n="theme-dark">Dark</button>
+          </span>
+        </div>
+        <div class="set-row">
+          <span class="set-k" data-i18n="set-detail">How much detail to show</span>
+          <span class="seg cplx" id="cplx-seg" role="group" aria-label="Interface complexity" data-i18n-aria="complexity-aria">
+          <button class="seg-btn" type="button" data-level="simple" aria-pressed="false"
+                  data-i18n="cplx-simple" data-i18n-title="cplx-simple-title"
+                  title="Simple — folders, sizes and the chart; advanced panels and columns hidden">Simple</button>
+          <button class="seg-btn" type="button" data-level="normal" aria-pressed="true"
+                  data-i18n="cplx-normal" data-i18n-title="cplx-normal-title"
+                  title="Normal — every table column and analysis view">Normal</button>
+          <button class="seg-btn" type="button" data-level="expert" aria-pressed="false"
+                  data-i18n="cplx-expert" data-i18n-title="cplx-expert-title"
+                  title="Expert — adds engine, threads, priority and raw flag values">Expert</button>
+        </span>
+        </div>
+        <div class="set-row">
+          <span class="set-k" data-i18n="set-rows">Row height</span>
+          <button class="btn" id="density-btn" type="button" aria-pressed="false"
+                data-i18n="density-comfortable" data-i18n-title="density-title"
+                data-i18n-aria="density-title"
+                title="Row density: comfortable (30 px rows) — switch to compact"
+                aria-label="Row density: comfortable">Comfortable</button>
+        </div>
+        <div class="set-row">
+          <label class="set-k" for="lang-select" data-i18n="language">Language</label>
+          <select class="input lang-select" id="lang-select" aria-label="Language"
+                  data-i18n-aria="language" data-i18n-title="language-title"
+                  title="Interface language">
+            <option value="en" lang="en">English</option>
+            <option value="nl" lang="nl">Nederlands</option>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="es" lang="es">Español</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <button class="btn" id="reset-view-btn" type="button"
+                data-i18n="reset-view" data-i18n-aria="reset-view-aria"
+                data-i18n-title="reset-view-title"
+                title="Put the panes, dock and table columns back to their default sizes"
+                aria-label="Reset view layout to defaults">Reset view</button>
+        </div>
+      </div>
+    </dialog>
+  </header>
+
+  <!-- Open scans: one tab per scan held in the service's ScanRegistry. The
+       page keeps only ids and names; switching reloads the scan from the API.
+       The tabpanel is the scan workspace wrapping main + dock below. -->
+  <div class="scan-tabs-bar" id="scan-tabs-bar" hidden>
+    <span class="scan-tabs-k" id="scan-tabs-k" data-i18n="open-scans">Open scans</span>
+    <div class="scan-tabs" id="scan-tabs" role="tablist" aria-labelledby="scan-tabs-k" aria-orientation="horizontal"></div>
+  </div>
+
+  <!-- ============================================================ options -->
+  <section class="advanced c-norm" id="advanced" hidden aria-label="Scan options" data-i18n-aria="scan-options">
+    <label class="fld"><span data-i18n="scan-engine">Scan engine</span>
+        <select class="input select" id="scan-engine"
+                data-i18n-title="scan-engine-title"
+                title="auto picks MFT when elevated, otherwise the filesystem walker">
+          <option value="auto" selected>auto</option>
+          <option value="mft">mft</option>
+          <option value="walk">walk</option>
+        </select>
+    </label>
+    <label class="fld narrow"><span data-i18n="opt-threads">Threads</span>
+      <input class="input num" id="scan-threads" type="number" min="0" max="128" step="1" value="0"
+             inputmode="numeric" data-i18n-title="opt-threads-title" title="0 uses every available core">
+    </label>
+    <label class="chk"><input type="checkbox" id="scan-reparse"><span data-i18n="opt-reparse">Follow reparse points</span></label>
+    <label class="chk"><input type="checkbox" id="scan-meta"><span data-i18n="opt-metafiles">Include NTFS metafiles</span></label>
+    <label class="fld grow"><span data-i18n="opt-excludes">Excludes — one glob per line</span>
+      <textarea class="input" id="scan-excludes" rows="2" spellcheck="false"
+                placeholder="*.iso&#10;C:\Windows\WinSxS"></textarea>
+    </label>
+    <p class="opt-note unit" id="size-hint" data-i18n="size-input-title">Sizes accept 1.5 G or 1,5 G.</p>
+  </section>
+
+  <!-- =========================================================== progress -->
+  <div class="progress" id="progress" hidden role="progressbar" aria-label="Scan progress" data-i18n-aria="scan-progress"
+       aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="progress-fill" id="progress-fill"></div>
+    <span class="progress-text" id="progress-text"></span>
+  </div>
+  <!-- Polite status mirror of the scan counters: progressbar values are read
+       on demand, so a screen reader needs a live region for phase and count
+       changes (announced at most once per second while a scan runs). -->
+  <div class="sr-only" id="scan-status" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="field-err banner" id="scan-path-err" role="alert" hidden></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <div class="banner" id="banner" role="alert" hidden>
+    <span class="banner-msg" id="banner-msg"></span>
+    <button class="btn small" id="banner-retry" type="button" hidden data-i18n="retry">Retry</button>
+    <button class="btn ghost small" id="banner-dismiss" type="button" data-i18n="dismiss">Dismiss</button>
+  </div>
+
+  <!-- ============================================================ summary -->
+  <!-- The answer first: how much, in how many files, and how old it is. The
+       age strip is buttons; each opens the Ages view. -->
+  <section class="core" id="core" role="group" aria-label="Scan telemetry" data-i18n-aria="live-telemetry" hidden>
+    <div class="core-total"><b class="v" id="st-size">—</b><span class="k" data-i18n="core-total">in total</span></div>
+    <div class="core-facts">
+      <span class="live-item li-files"><b class="v" id="st-files">—</b><span class="k" data-i18n="k-files">Files</span></span>
+      <span class="live-item li-dirs"><b class="v" id="st-dirs">—</b><span class="k" data-i18n="k-folders">Folders</span></span>
+      <span class="live-item li-rate c-norm"><b class="v" id="st-rate">—</b><span class="k" data-i18n="k-rate">Files/s</span></span>
+      <span class="live-item li-engine c-norm"><b class="v" id="st-engine">—</b><span class="k" data-i18n="k-engine">Engine</span></span>
+      <span class="live-item li-elapsed"><b class="v" id="st-elapsed">—</b><span class="k" data-i18n="k-elapsed">Elapsed</span></span>
+    </div>
+    <div class="core-sample" id="core-sample" hidden>
+      <span class="k" id="core-age-k" data-i18n="core-age">Last changed</span>
+      <div class="cs-bar" id="cs-bar" aria-hidden="true"></div>
+      <div class="cs-key" id="cs-key" role="group" aria-labelledby="core-age-k"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================== work -->
+  <div class="workspace" id="scan-panel" role="tabpanel" tabindex="-1" aria-label="Scan workspace" data-i18n-aria="scan-workspace">
+  <main class="work">
+    <div class="split" id="split">
+
+      <!-- ------------------------------------------------------- folders -->
+      <section class="pane pane-tree" id="pane-tree" aria-labelledby="tree-h">
+        <header class="pane-hd">
+          <h2 id="tree-h" data-i18n="pane-folders">Folders</h2>
+          <span class="count num" id="tree-count"></span>
+          <span class="grow"></span>
+          <button class="ibtn c-norm" id="tree-expand" type="button" aria-expanded="false"
+                  aria-controls="expand-bar" aria-haspopup="true"
+                  data-i18n="tree-expand" data-i18n-title="tree-expand-title"
+                  title="Expand folders by level, or every folder above a size">Expand…</button>
+          <button class="ibtn" id="tree-collapse" type="button"
+                  data-i18n="tree-collapse" data-i18n-title="tree-collapse-title"
+                  title="Collapse every expanded folder except the current one">Collapse</button>
+        </header>
+        <!-- Expand by level or by size threshold. This is a real bar in the
+             flex column rather than a floating popover, so nothing is clipped
+             when the pane is at its 180 px minimum. -->
+        <div class="expandbar" id="expand-bar" hidden role="group" aria-label="Expand folders" data-i18n-aria="expand-aria">
+          <div class="xb-row">
+            <label class="xb-k" for="xp-levels" data-i18n="expand-levels">Levels</label>
+            <input class="input tiny num" id="xp-levels" type="number" min="1" max="6" step="1"
+                   value="2" inputmode="numeric" aria-label="Number of levels to expand" data-i18n-aria="expand-levels-aria">
+            <button class="btn small" id="xp-levels-go" type="button"
+                    data-i18n="expand-btn" data-i18n-title="expand-levels-title"
+                    title="Expand this many levels below the scan root">Expand</button>
+          </div>
+          <div class="xb-row">
+            <label class="xb-k" for="xp-minsize" data-i18n="expand-folders-ge">Folders ≥</label>
+            <input class="input tiny num" id="xp-minsize" type="text" placeholder="1G"
+                   spellcheck="false" aria-label="Expand every folder at least this large" data-i18n-aria="expand-size-aria"
+                   aria-describedby="size-hint" data-i18n-title="size-input-title"
+                   title="Accepts 1.5 G or 1,5 G (dot or comma decimal separator)">
+            <button class="btn small" id="xp-size-go" type="button"
+                    data-i18n="expand-btn" data-i18n-title="expand-size-title"
+                    title="Expand every folder at or above this size">Expand</button>
+          </div>
+          <div class="xb-note" id="xp-status" role="status" aria-live="polite" data-i18n="expand-note"
+               data-i18n-title="expand-note" title="Loads branches as needed; the DOM stays virtual.">Loads branches as needed; the DOM stays virtual.</div>
+        </div>
+        <div class="tree" id="tree-grid" role="treegrid" tabindex="0"
+             aria-label="Folder tree" data-i18n-aria="tree-aria" aria-colcount="3" aria-rowcount="1">
+          <div class="tree-head" role="row">
+            <div class="th c-name" role="columnheader" data-i18n="th-name">Name</div>
+            <div class="th num" role="columnheader" data-i18n="th-size">Size</div>
+            <div class="th num" role="columnheader" data-i18n="th-share">Share</div>
+          </div>
+          <div class="tree-scroll" id="tree-scroll">
+            <div class="tree-canvas" id="tree-canvas">
+              <div class="tree-rows" id="tree-rows" role="presentation"></div>
+            </div>
+            <div class="tree-empty" id="tree-empty" data-i18n="empty-no-scan">No scan yet</div>
+          </div>
+        </div>
+        <footer class="pane-ft" id="tree-foot"><span class="ft-text" data-i18n="foot-select-folder">Select a folder to inspect it</span></footer>
+      </section>
+
+      <div class="gutter" id="gutter-l" role="separator" tabindex="0" aria-orientation="vertical"
+           aria-label="Resize folder pane" data-i18n-aria="resize-folder-pane" aria-valuemin="180" aria-valuemax="760" aria-valuenow="300"></div>
+
+      <!-- ------------------------------------------------------ contents -->
+      <section class="pane pane-centre" aria-labelledby="ct-h">
+        <header class="pane-hd">
+          <h2 id="ct-h" data-i18n="pane-contents">Contents</h2>
+          <span class="pane-toggles" role="group" aria-label="Side panes" data-i18n-aria="side-panes">
+            <button class="ibtn ptag" id="pane-left-toggle" type="button"
+                    aria-controls="pane-tree" aria-expanded="true" aria-pressed="true"
+                    aria-label="Folders: show or hide the folder tree" data-i18n="pane-folders"
+                    data-i18n-aria="pane-folders-aria" data-i18n-title="pane-folders-title"
+                    title="Show or hide the folder pane">Folders</button>
+            <button class="ibtn ptag" id="pane-right-toggle" type="button"
+                    aria-controls="pane-right" aria-expanded="true" aria-pressed="true"
+                    aria-label="Map: show or hide the treemap and inspector" data-i18n="pane-map"
+                    data-i18n-aria="pane-map-aria" data-i18n-title="pane-map-title"
+                    title="Show or hide the treemap and inspector">Map</button>
+          </span>
+          <nav class="crumb" id="crumb" aria-label="Current folder" data-i18n-aria="current-folder"></nav>
+          <span class="grow"></span>
+          <span class="count num" id="ct-count"></span>
+          <button class="ibtn" id="col-btn" type="button" aria-expanded="false"
+                    aria-controls="col-bar" data-i18n="columns-btn" data-i18n-title="columns-btn-title"
+                    title="Show or hide table columns">Columns</button>
+          <span class="ctcopy">
+            <button class="ibtn" id="ct-copy" type="button" aria-keyshortcuts="Control+C" disabled
+                    data-i18n="copy-btn" data-i18n-title="copy-btn-title"
+                    title="Copy this view as TSV (path, size, allocated, files, folders, modified) — Ctrl+C copies the selected row">Copy</button>
+          </span>
+          <details class="exports" id="exports">
+            <summary class="ibtn" data-i18n="export">Export</summary>
+            <div class="exp-pop" role="group" aria-label="Export" data-i18n-aria="export">
+              <a class="xbtn" id="exp-csv" href="#" download
+               data-i18n-title="export-title-generic" title="Download the whole scan"
+               data-i18n-aria="export-aria-generic" aria-label="Export the whole scan"><b>CSV</b><span data-i18n="exp-csv">Table, opens in Excel</span></a>
+              <a class="xbtn" id="exp-xlsx" href="#" download
+               data-i18n-title="export-title-generic" title="Download the whole scan"
+               data-i18n-aria="export-aria-generic" aria-label="Export the whole scan"><b>XLSX</b><span data-i18n="exp-xlsx">Excel workbook</span></a>
+              <a class="xbtn" id="exp-pdf" href="#" download
+               data-i18n-title="export-title-generic" title="Download the whole scan"
+               data-i18n-aria="export-aria-generic" aria-label="Export the whole scan"><b>PDF</b><span data-i18n="exp-pdf">Report to print</span></a>
+              <a class="xbtn" id="exp-xml" href="#" download
+               data-i18n-title="export-title-generic" title="Download the whole scan"
+               data-i18n-aria="export-aria-generic" aria-label="Export the whole scan"><b>XML</b><span data-i18n="exp-xml">For other programs</span></a>
+              <a class="xbtn" id="exp-html" href="#" download
+               data-i18n-title="export-title-generic" title="Download the whole scan"
+               data-i18n-aria="export-aria-generic" aria-label="Export the whole scan"><b>HTML</b><span data-i18n="exp-html">Web page</span></a>
+              <a class="xbtn" id="exp-json" href="#" download
+               data-i18n-title="export-title-generic" title="Download the whole scan"
+               data-i18n-aria="export-aria-generic" aria-label="Export the whole scan"><b>JSON</b><span data-i18n="exp-json">For scripts</span></a>
+            </div>
+          </details>
+        </header>
+
+        <div class="toolbar" role="group" aria-label="Search and view controls" data-i18n-aria="search-view-aria">
+          <div class="findwrap">
+            <input class="input find" id="find-q" type="search" spellcheck="false" autocomplete="off"
+                   placeholder="Find by name" aria-label="Find by name"
+                   aria-keyshortcuts="/"
+                   data-i18n-ph="search-placeholder" data-i18n-aria="search-aria"
+                   data-i18n-title="find-q-title"
+                   aria-controls="find-hist"
+                   title="Search the whole scan by name; * and ? are wildcards. Press / to focus this field (can be turned off in Help). Down arrow or the History button shows pinned and past searches">
+            <span class="find-status num" id="find-hint" role="status" aria-live="polite" aria-atomic="true"></span>
+            <div class="find-pop" id="find-hist" hidden role="listbox"
+                 aria-label="Pinned and recent searches" data-i18n-aria="search-pop-aria"></div>
+          </div>
+          <button class="ibtn hist-btn" id="find-hist-btn" type="button" aria-expanded="false"
+                  aria-controls="find-hist" aria-haspopup="true"
+                  data-i18n-title="search-history-aria" data-i18n-aria="search-history-aria"
+                  title="Search history and pinned favourites" aria-label="Search history and pinned favourites">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z"></path></svg>
+          </button>
+          <button class="ibtn c-norm" id="flt-btn" type="button" aria-expanded="false" aria-controls="flt-bar"
+                  data-i18n="filters" data-i18n-title="filters-title"
+                  title="Filter by age, type and size, highlight rows, choose columns">Filters</button>
+          <span class="grow"></span>
+          <div class="seg" role="group" aria-label="Table scope" data-i18n-aria="table-scope-aria">
+            <button class="seg-btn" id="view-children" type="button" aria-pressed="true" data-i18n="folder">Folder</button>
+            <button class="seg-btn" id="view-flat" type="button" aria-pressed="false"
+                    data-i18n="view-descendants" data-i18n-title="view-descendants-title"
+                    title="Largest descendants up to 12 levels deep, 64 per folder">Descendants</button>
+          </div>
+        </div>
+
+        <!-- Second toolbar row: client-side view filters and the cost rate. All
+             of it is applied to the rendered rows, so virtual scrolling and
+             aria-rowcount keep describing exactly what is on screen. -->
+        <div class="toolbar tb2 c-norm" id="flt-bar" hidden role="group" aria-label="View filters and cost" data-i18n-aria="filters-cost-aria">
+          <select class="input tiny" id="find-age" aria-label="Older than" data-i18n-aria="find-age-aria">
+            <option value="0" data-i18n="opt-any-age">any age</option>
+            <option value="30" data-i18n="opt-30d">30 days</option>
+            <option value="90" data-i18n="opt-90d">90 days</option>
+            <option value="365" data-i18n="opt-1y">1 year</option>
+            <option value="730" data-i18n="opt-2y">2 years</option>
+          </select>
+          <select class="input tiny" id="find-kind" aria-label="Entry kind" data-i18n-aria="find-kind-aria">
+            <option value="all" data-i18n="opt-files-folders">files+folders</option>
+            <option value="files" data-i18n="opt-files">files</option>
+            <option value="dirs" data-i18n="opt-folders">folders</option>
+          </select>
+          <label class="flt">
+            <span class="flt-k" data-i18n="flt-type">Type</span>
+            <select class="input tiny flt-group" id="flt-group" aria-label="Filter contents by file-type group" data-i18n-aria="flt-group-aria">
+              <option value="" data-i18n="flt-all-types">all types</option>
+            </select>
+          </label>
+          <label class="chk tight" title="Hide folders that contain no files at all" data-i18n-title="flt-hideempty-title">
+            <input type="checkbox" id="flt-hideempty"><span data-i18n="flt-hideempty">hide empty folders</span>
+          </label>
+          <label class="flt" title="Hide rows smaller than this; accepts 10M, 1.5G, 900K" data-i18n-title="flt-minsize-title">
+            <span class="flt-k" data-i18n="flt-minsize">Min size</span>
+            <input class="input tiny num flt-min" id="flt-minsize" type="text" inputmode="decimal"
+                   spellcheck="false" placeholder="none" aria-label="Hide rows under this size"
+                   data-i18n-ph="flt-minsize-ph" data-i18n-aria="flt-minsize-aria"
+                   aria-describedby="size-hint" data-i18n-title="size-input-title"
+                   title="Accepts 10M, 1.5 G or 1,5 G">
+          </label>
+          <input class="input tiny num c-expert" id="find-min" type="text" inputmode="decimal"
+                 placeholder="min size" aria-label="Minimum size, for example 10M"
+                 data-i18n-ph="find-min-ph" data-i18n-aria="find-min-aria"
+                 aria-describedby="size-hint" data-i18n-title="find-min-title"
+                 title="Minimum size — accepts 10M, 1.5 G or 1,5 G">
+          <label class="chk tight" title="Also search file contents through /grep (bounded read budget)"
+                 data-i18n-title="find-content-title">
+            <input type="checkbox" id="find-content"><span data-i18n="find-content">contents</span>
+          </label>
+          <button class="btn ghost small" id="flt-clear" type="button" hidden data-i18n="flt-clear">Clear filters</button>
+          <span class="grow"></span>
+          <!-- Display options. None of these changes the row set: the
+               highlight rules paint, the column chooser reshapes the table and
+               Δ Size swaps the Size column for a change column. -->
+          <div class="viewopts" role="group" aria-label="Display options" data-i18n-aria="display-options-aria">
+            <button class="ibtn" id="hl-btn" type="button" aria-expanded="false"
+                    aria-controls="hl-bar" data-i18n="highlight" data-i18n-title="highlight-title"
+                    title="Highlight rules and their legend">Highlight</button>
+
+            <button class="ibtn" id="delta-btn" type="button" aria-pressed="false"
+                    data-i18n="delta-btn" data-i18n-title="delta-btn-title"
+                    title="Show size changes since the previous scan of this folder instead of absolute sizes">Δ Size</button>
+          </div>
+          <span class="num muted flt-summary" id="delta-note" role="status" aria-live="polite"></span>
+          <label class="flt c-expert" title="Cost is an estimate: price × allocated bytes ÷ 1,000,000,000 (1 GB = 10⁹ bytes)" data-i18n-title="price-gb-title">
+            <span class="flt-k" data-i18n="price-gb">Price / GB</span>
+            <input class="input tiny num cost-rate" id="cost-rate" type="text" inputmode="decimal"
+                   spellcheck="false" placeholder="0.00" aria-label="Price per GB for the cost estimate" data-i18n-aria="price-gb-aria">
+          </label>
+          <label class="flt c-expert" title="Currency symbol used in front of the estimate" data-i18n-title="cost-cur-title">
+            <span class="flt-k" data-i18n="cost-cur">Cur</span>
+            <input class="input tiny num cost-cur" id="cost-cur" type="text" maxlength="3"
+                   spellcheck="false" aria-label="Currency symbol" data-i18n-aria="cost-cur-aria">
+          </label>
+          <span class="num muted flt-summary" id="flt-summary" role="status" aria-live="polite"></span>
+        </div>
+
+        <!-- Highlight legend. Each rule is a pressed-state button whose swatch
+             shows exactly how the rule paints a row, so the legend is both the
+             documentation and the switch. -->
+        <div class="viewbar c-norm" id="hl-bar" hidden role="group" aria-label="Highlight rules" data-i18n-aria="highlight-title">
+          <span class="vb-k" data-i18n="highlight">Highlight</span>
+          <button class="hl-chip" id="hl-big" type="button" aria-pressed="true"
+                  data-i18n-title="hl-big-title"
+                  title="Bold rows at or above the size threshold">
+            <i class="hl-sw hl-sw-big" aria-hidden="true">Aa</i><span><span data-i18n="hl-bold">Bold ≥</span> <b id="hl-thresh-val">1 GiB</b></span>
+          </button>
+          <label class="vb-thr" title="Size threshold for the bold rule; accepts 10M, 1.5G, 900K" data-i18n-title="hl-big-title">
+            <span class="sr-only" data-i18n="hl-threshold-sr">Highlight size threshold</span>
+            <input class="input tiny num" id="hl-threshold" type="text" spellcheck="false"
+                   inputmode="decimal" value="1 GiB" aria-label="Highlight size threshold" data-i18n-aria="hl-threshold-sr"
+                   aria-describedby="size-hint" data-i18n-title="size-input-title"
+                   title="Accepts 10M, 1.5 G or 1,5 G">
+          </label>
+          <button class="hl-chip" id="hl-compress" type="button" aria-pressed="true"
+                  data-i18n-title="hl-compress-title"
+                  title="Compressed and sparse files — the API's flag, or allocated smaller than logical">
+            <i class="hl-sw hl-sw-compress" aria-hidden="true">Aa</i><span data-i18n="hl-compress">Compressed / sparse</span>
+          </button>
+          <button class="hl-chip" id="hl-long" type="button" aria-pressed="true"
+                  data-i18n-title="hl-long-title"
+                  title="Paths longer than 260 characters — the pre-long-path Windows limit">
+            <i class="hl-sw hl-sw-long" aria-hidden="true">Aa</i><span data-i18n="hl-long">Path &gt; 260 chars</span>
+          </button>
+          <span class="vb-note" id="hl-note" data-i18n="hl-note-initial">Display only — no row is hidden.</span>
+        </div>
+
+        <!-- Column chooser. Name is not offered: a row without a name is not a
+             row. Everything else can go, and the grid's aria-colcount follows. -->
+        <div class="viewbar c-norm" id="col-bar" hidden role="group" aria-label="Table columns" data-i18n-aria="table-columns-aria">
+          <span class="vb-k" data-i18n="columns-btn">Columns</span>
+          <span class="vb-cols" id="col-list"></span>
+          <button class="ibtn" id="col-reset" type="button" title="Show every column again" data-i18n="col-all" data-i18n-title="col-all-title">All columns</button>
+          <span class="vb-note" id="col-note"></span>
+        </div>
+
+
+        <!-- Per-root comparison strip: only rendered when the scan merged more
+             than one root (the API's "(multi)" virtual root). Sortable, and
+             every row jumps to that root in the tree. -->
+        <section class="multi-strip c-norm" id="multi-strip" hidden aria-label="Scan roots comparison" data-i18n-aria="multi-strip">
+          <div class="ms-head" id="multi-strip-head" role="row" aria-label="Sort the root comparison" data-i18n-aria="multi-sort-head-aria">
+            <button class="ms-sort ms-k ms-name-k" type="button" data-msort="name" data-i18n="multi-root" data-i18n-title="multi-sort-name-title" title="Sort by root name">Root</button>
+            <button class="ms-sort ms-k" type="button" data-msort="size" data-i18n="th-size" data-i18n-title="multi-sort-size-title" title="Sort by size">Size</button>
+            <button class="ms-sort ms-k" type="button" data-msort="files" data-i18n="k-files" data-i18n-title="multi-sort-files-title" title="Sort by file count">Files</button>
+            <button class="ms-sort ms-k" type="button" data-msort="pct" data-i18n="th-share" data-i18n-title="multi-sort-pct-title" title="Sort by share of the scan">Share</button>
+            <span class="ms-bar ms-k" aria-hidden="true"></span>
+            <span class="ms-count num" id="multi-strip-count"></span>
+          </div>
+          <div class="ms-rows" id="multi-strip-rows" role="presentation"></div>
+        </section>
+
+        <div class="dt" id="ct-grid" role="grid" tabindex="0" aria-label="Folder contents" data-i18n-aria="folder-contents-aria"
+             aria-colcount="8" aria-rowcount="0">
+          <div class="dt-headwrap" id="ct-headwrap">
+            <div class="dt-head" id="ct-head" role="row"></div>
+          </div>
+          <div class="dt-scroll" id="ct-scroll">
+            <div class="dt-canvas" id="ct-canvas">
+              <div class="dt-rows" id="ct-rows" role="presentation"></div>
+            </div>
+          </div>
+          <div class="dt-empty" id="ct-empty" hidden role="status" aria-live="polite" aria-atomic="true"></div>
+        </div>
+
+        <div class="welcome" id="empty">
+          <div class="welcome-in">
+            <div class="welcome-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="mk-a" d="M4 8.5L27.59 52.86A5 5 0 0 0 36.41 52.86L60 8.5H51.62L33.94 41.74A2.2 2.2 0 0 1 30.06 41.74L12.38 8.5Z"/><path class="mk-a" d="M16.46 8.5L29.7 33.41A2.6 2.6 0 0 0 34.3 33.41L47.54 8.5H42.22L32.88 26.06A1 1 0 0 1 31.12 26.06L21.78 8.5Z"/><path class="mk-p" d="M25.29 8.5L30.94 19.12A1.2 1.2 0 0 0 33.06 19.12L38.71 8.5Z"/></svg></div>
+            <h1 id="empty-title" data-i18n="welcome-title">See what fills your disk.</h1>
+            <p id="empty-body" class="welcome-short" data-i18n="welcome-body">Choose a drive, or type a folder above. Volundex only reads: it never deletes, moves or sends anything.</p>
+            <div class="drives" id="drives" role="group" aria-label="Drives" data-i18n-aria="drives-aria"></div>
+            <div class="welcome-paths" role="group" aria-label="Suggested targets — one click starts the scan" data-i18n-aria="welcome-paths-aria">
+              <button class="chipbtn" type="button" data-path="C:\" data-i18n-title="chip-c-title" title="One click — scan the system volume">C:\</button>
+              <button class="chipbtn" type="button" data-path="C:\Users" data-i18n-title="chip-users-title" title="One click — scan every user profile">C:\Users</button>
+              <button class="chipbtn" type="button" data-path="C:\Windows" data-i18n-title="chip-windows-title" title="One click — scan the Windows installation">C:\Windows</button>
+              <button class="chipbtn" type="button" data-path="C:\ProgramData" data-i18n-title="chip-programdata-title" title="One click — scan installed program data">C:\ProgramData</button>
+              <button class="chipbtn" type="button" id="chip-home" data-path="" data-i18n="chip-home" data-i18n-title="chip-home-title" title="One click — scan this user's home folder" hidden>Home</button>
+              <button class="chipbtn" type="button" id="chip-last" data-path="" data-i18n="chip-last" data-i18n-title="chip-last-title" title="One click — scan the folder you scanned last time" hidden>Last scan</button>
+            </div>
+            <p class="welcome-note welcome-extra" id="empty-token" data-i18n="token-note" hidden>Use the link printed by volundex serve. Keep it private.</p>
+            <ul class="welcome-tips welcome-extra" id="empty-tips"></ul>
+            <button class="btn small resume-btn" id="empty-resume" type="button" hidden><span class="resume-text"><span class="resume-label" data-i18n="reopen-last">Reopen last scan</span><span class="resume-sep" aria-hidden="true"> — </span><span class="resume-path"></span><span class="resume-state"></span></span></button>
+            <button class="btn small" id="empty-retry" type="button" hidden data-i18n="retry-connection">Retry connection</button>
+          </div>
+        </div>
+
+        <footer class="pane-ft" id="ct-foot"><span class="ft-text" data-i18n="foot-no-scan">No scan loaded</span></footer>
+      </section>
+
+      <div class="gutter" id="gutter-r" role="separator" tabindex="0" aria-orientation="vertical"
+           aria-label="Resize analysis pane" data-i18n-aria="resize-analysis-pane" aria-valuemin="300" aria-valuemax="820" aria-valuenow="440"></div>
+
+      <!-- ------------------------------------------------------- analysis -->
+      <section class="pane pane-right" id="pane-right" aria-labelledby="tm-h">
+        <div class="tm-panel">
+          <header class="pane-hd">
+            <h2 id="tm-h" data-i18n="pane-map">Map</h2>
+            <nav class="mini-crumb" id="tm-crumb" aria-label="Treemap path" data-i18n-aria="tm-path-aria"></nav>
+            <span class="grow"></span>
+            <span class="count num" id="tm-meta"></span>
+            <div class="seg tm-seg" role="group" aria-label="Treemap view mode" data-i18n-aria="tm-view-mode-aria">
+              <button class="seg-btn" id="tm-mode-rings" type="button" aria-pressed="true"
+                      data-i18n="tm-rings" data-i18n-title="tm-rings-title"
+                      title="Rings — this folder in the middle, every ring outwards is one level deeper">Rings</button>
+              <button class="seg-btn" id="tm-mode-flat" type="button" aria-pressed="false"
+                      data-i18n="tm-blocks" data-i18n-title="tm-blocks-title"
+                      title="Flat squarified blocks">Blocks</button>
+              <button class="seg-btn" id="tm-mode-iso" type="button" aria-pressed="false"
+                      data-i18n="tm-iso" data-i18n-title="tm-iso-title"
+                      title="Isometric blocks — block height follows size">Iso</button>
+              <button class="seg-btn" id="tm-mode-cushion" type="button" aria-pressed="false"
+                      data-i18n="tm-cushion" data-i18n-title="tm-cushion-title"
+                      title="Cushion blocks — each tile shaded as a pillow lit from the top-left; nested tiles get a shallower bevel">Cushion</button>
+              <button class="seg-btn" id="tm-mode-pie" type="button" aria-pressed="false"
+                      data-i18n="tm-pie" data-i18n-title="tm-pie-title"
+                      title="Pie of this folder; a bar list when there are more than 12 children">Pie</button>
+            </div>
+            <button class="ibtn insp-toggle" id="insp-show" type="button" aria-controls="insp"
+                    data-i18n="btn-details" data-i18n-title="btn-details-title"
+                    title="Show the details of the selected item instead of the map">Details</button>
+            <button class="ibtn" id="tm-up" type="button" title="Parent folder"
+                    data-i18n="tm-up" data-i18n-aria="tm-up-aria" data-i18n-title="tm-up-title-parent"
+                    aria-label="Treemap: up one level">Up</button>
+            <button class="tm-export" id="tm-export" type="button" hidden
+                    data-i18n-title="tm-export-title" data-i18n-aria="tm-export-aria"
+                    title="Download this chart as a PNG at 2× — the filename follows the scanned folder"
+                    aria-label="Export the treemap as a PNG image"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14"></path></svg></button>
+          </header>
+          <!-- The keyboard-interactive treemap is a focusable group; the canvas
+               inside is only the drawing surface (role="img") with a stable
+               view-level alternative. The wrapper carries the interactive
+               label, the shortcuts and the description. -->
+          <div class="tm-wrap" id="tm-wrap" role="group" tabindex="0"
+               aria-label="Treemap of disk usage" data-i18n-aria="tm-canvas-aria"
+               aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape"
+               aria-describedby="tm-desc tm-alt">
+            <canvas id="treemap" role="img" aria-label="Treemap of disk usage"
+                    data-i18n-aria="tm-canvas-aria"
+                    aria-describedby="tm-desc tm-alt"></canvas>
+            <div class="tm-empty" id="tm-empty" data-i18n="tm-empty-wait">Treemap appears when the scan finishes</div>
+          </div>
+          <!-- Colour legend: the eight hues cycle by size rank inside each
+               folder, grey tiles group entries too small to draw, and the two
+               shaded modes carry their own one-line meaning. -->
+          <div class="tm-legend" id="tm-legend" hidden role="group" aria-label="Treemap colour legend" data-i18n-aria="tm-legend-aria">
+            <span class="tml-k" data-i18n="tm-colour">Colour</span>
+            <span class="tml-swatches" id="tml-swatches"></span>
+            <span class="tml-note" id="tml-note"></span>
+          </div>
+          <div class="sr-only" id="tm-desc" role="status" aria-live="polite" aria-atomic="true" data-i18n="tm-desc-empty">No treemap yet. When a folder is shown, press Tab to reach the treemap, use the arrow keys to move between blocks, Enter to zoom into a folder, Space to select it and Escape to zoom out.</div>
+          <ol class="sr-only" id="tm-alt" aria-label="Treemap tiles as a list" data-i18n-aria="tm-alt-aria" aria-live="polite"></ol>
+        </div>
+
+        <div class="gutter h" id="gutter-rv" role="separator" tabindex="0" aria-orientation="horizontal"
+             aria-label="Resize inspector" data-i18n-aria="resize-inspector" aria-valuemin="140" aria-valuemax="620" aria-valuenow="270"></div>
+
+        <div class="insp" id="insp">
+          <header class="pane-hd">
+            <h2 data-i18n="pane-inspector">Inspector</h2>
+            <span class="grow"></span>
+            <button class="ibtn insp-toggle" id="insp-hide" type="button" aria-controls="insp"
+                    data-i18n="pane-map" data-i18n-title="btn-map-back-title" title="Back to the map">Map</button>
+            <button class="ibtn" id="insp-open" type="button" disabled data-i18n="insp-show-contents">Show contents</button>
+            <button class="ibtn" id="insp-up" type="button" disabled data-i18n="insp-parent">Parent</button>
+            <button class="ibtn" id="copy-path" type="button" data-i18n="insp-copy-path" data-i18n-title="insp-copy-path-title" title="Copy the selected item's full path to the clipboard">Copy path</button>
+          </header>
+          <div class="insp-body" id="insp-body">
+            <div class="insp-scroll" id="insp-scroll">
+              <div class="insp-kind" id="insp-kind" data-i18n="insp-no-selection">No selection</div>
+              <div class="insp-path" id="insp-path">—</div>
+              <dl class="kv">
+                <div><dt data-i18n="th-size">Size</dt><dd class="num" id="insp-size">—</dd></div>
+                <div><dt data-i18n="insp-alloc">Allocated</dt><dd class="num" id="insp-alloc">—</dd></div>
+                <div><dt data-i18n="insp-share">Share of scan</dt><dd class="num" id="insp-share">—</dd></div>
+                <div><dt data-i18n="k-files">Files</dt><dd class="num" id="insp-files">—</dd></div>
+                <div><dt data-i18n="pane-folders">Folders</dt><dd class="num" id="insp-dirs">—</dd></div>
+                <div><dt data-i18n="insp-modified">Modified</dt><dd class="num" id="insp-mtime">—</dd></div>
+                <div id="insp-newest-row" hidden><dt data-i18n="insp-newest">Newest file</dt><dd class="num" id="insp-newest">—</dd></div>
+              </dl>
+              <div class="insp-flags" id="insp-flags"></div>
+              <!-- Expert level: how the scan ran and the raw flag word. Hidden by
+                   CSS at Simple and Normal, so no layout shift is scripted. -->
+              <div class="insp-diag c-expert" id="insp-diag">
+                <div class="idg-h" data-i18n="scan-engine">Scan engine</div>
+                <dl class="kv">
+                  <div><dt data-i18n="insp-requested">Requested</dt><dd class="num" id="diag-engine">—</dd></div>
+                  <div><dt data-i18n="opt-threads">Threads</dt><dd class="num" id="diag-threads">—</dd></div>
+                  <div><dt data-i18n="insp-priority">Priority</dt><dd class="num" id="diag-prio">—</dd></div>
+                  <div><dt data-i18n="insp-rawflags">Raw flags</dt><dd class="num" id="diag-flags">—</dd></div>
+                </dl>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- =============================================================== dock -->
+  <section class="dock c-norm" id="dock" aria-label="Analysis" data-i18n-aria="analysis">
+    <div class="dock-gutter" id="dock-gutter" role="separator" tabindex="0" aria-orientation="horizontal"
+         aria-label="Resize analysis dock" data-i18n-aria="resize-dock" aria-valuemin="90" aria-valuemax="520" aria-valuenow="196"></div>
+    <div class="dock-bar">
+      <span class="dock-title" data-i18n="analysis">Analysis</span>
+      <div class="tabs" role="tablist" aria-label="Analysis views" data-i18n-aria="dock-views-aria" aria-orientation="horizontal">
+        <button class="tab" id="tab-extensions" role="tab" type="button" aria-selected="true"
+                aria-controls="panel-extensions" tabindex="0" data-i18n="tab-extensions"
+                data-i18n-title="dock-title-extensions"
+                title="Extensions — space by file extension">Extensions</button>
+        <button class="tab" id="tab-groups" role="tab" type="button" aria-selected="false"
+                aria-controls="panel-groups" tabindex="-1" data-i18n="tab-groups"
+                data-i18n-title="dock-title-groups"
+                title="Groups — space by file-type group">Groups</button>
+        <button class="tab" id="tab-owners" role="tab" type="button" aria-selected="false"
+                aria-controls="panel-owners" tabindex="-1" data-i18n="tab-owners"
+                data-i18n-title="dock-title-owners"
+                title="Owners — space by file owner">Owners</button>
+        <button class="tab" id="tab-ages" role="tab" type="button" aria-selected="false"
+                aria-controls="panel-ages" tabindex="-1" data-i18n="tab-ages"
+                data-i18n-title="dock-title-ages"
+                title="Ages — files grouped by last-write age">Ages</button>
+        <button class="tab" id="tab-top" role="tab" type="button" aria-selected="false"
+                aria-controls="panel-top" tabindex="-1" data-i18n="tab-top"
+                data-i18n-title="dock-title-top"
+                title="Top files — the largest individual files">Top files</button>
+        <button class="tab" id="tab-dupes" role="tab" type="button" aria-selected="false"
+                aria-controls="panel-dupes" tabindex="-1" data-i18n="tab-dupes"
+                data-i18n-title="dock-title-dupes"
+                title="Duplicates — duplicate groups, hashed on demand">Duplicates</button>
+        <button class="tab" id="tab-diff" role="tab" type="button" aria-selected="false"
+                aria-controls="panel-diff" tabindex="-1" data-i18n="tab-diff"
+                data-i18n-title="dock-title-diff"
+                title="Diff — compare two snapshots of the same folder">Diff</button>
+        <button class="tab" id="tab-history" role="tab" type="button" aria-selected="false"
+                aria-controls="panel-history" tabindex="-1" data-i18n="tab-history"
+                data-i18n-title="dock-title-history"
+                title="History — scan history and saved schedules">History</button>
+      </div>
+      <span class="grow"></span>
+      <span class="dock-meta num" id="dock-meta"></span>
+      <button class="ibtn" id="dock-toggle" type="button" aria-expanded="true" data-i18n="dock-hide" data-i18n-title="dock-hide-title" title="Collapse the dock">Hide</button>
+    </div>
+    <div class="dock-body" id="dock-body" role="group" aria-labelledby="tab-extensions">
+
+      <section class="dpanel" id="panel-extensions" role="tabpanel" aria-labelledby="tab-extensions">
+        <table class="mini">
+          <thead><tr><th scope="col" data-i18n="col-extension">Extension</th><th scope="col" class="num" data-i18n="th-size">Size</th><th scope="col" class="barcol" data-i18n="th-share">Share</th><th scope="col" class="num" data-i18n="k-files">Files</th></tr></thead>
+          <tbody id="ext-body"></tbody>
+        </table>
+        <div class="dstate" id="ext-state" data-i18n="dstate-ext">Available when the scan finishes.</div>
+      </section>
+
+      <section class="dpanel" id="panel-groups" role="tabpanel" aria-labelledby="tab-groups" hidden>
+        <div class="dcontrols">
+          <button class="btn ghost small" id="grp-edit" type="button" aria-expanded="false"
+                  aria-controls="grp-editor" data-i18n="grp-edit" data-i18n-title="grp-edit-title"
+                  title="Move extensions between the seven buckets">Edit groups</button>
+          <span class="num muted" id="grp-summary"></span>
+          <span class="grow"></span>
+          <span class="unit" id="grp-hint" data-i18n="grp-hint">Click a row to filter the contents table</span>
+        </div>
+        <table class="mini gtable">
+          <caption class="sr-only" data-i18n="grp-caption">File-type groups. Each row is also a filter for the contents table.</caption>
+          <thead><tr><th scope="col" data-i18n="grp-th-group">Group</th><th scope="col" class="num" data-i18n="th-size">Size</th><th scope="col" class="num" data-i18n="grp-pct-total">% of total</th><th scope="col" class="barcol" data-i18n="th-share">Share</th><th scope="col" class="num" data-i18n="k-files">Files</th><th scope="col" class="num" data-i18n="grp-th-exts">Exts</th></tr></thead>
+          <tbody id="grp-body"></tbody>
+        </table>
+        <div class="geditor" id="grp-editor" hidden>
+          <p class="geditor-hint" id="grp-edit-hint" data-i18n="grp-editor-hint">One extension per comma, space or line. An extension belongs to one
+            group only — the last group that lists it wins. Anything unlisted, and every name without a suffix,
+            counts as Other.</p>
+          <div class="gfields" id="grp-fields"></div>
+          <div class="gfoot">
+            <button class="btn small" id="grp-apply" type="button" data-i18n="grp-apply">Apply groups</button>
+            <button class="btn ghost small" id="grp-reset" type="button" data-i18n="grp-reset">Reset to defaults</button>
+            <span class="num muted" id="grp-edit-state"></span>
+          </div>
+        </div>
+        <div class="dstate" id="grp-state" data-i18n="dstate-grp">Available when the scan finishes.</div>
+      </section>
+
+      <section class="dpanel" id="panel-owners" role="tabpanel" aria-labelledby="tab-owners" hidden>
+        <div class="dcontrols">
+          <span class="unit" id="own-scope">—</span>
+          <button class="btn ghost small" id="own-refresh" type="button"
+                  data-i18n="own-refresh" data-i18n-title="own-refresh-title"
+                  title="Ask the API for owner names again">Refresh owners</button>
+          <span class="grow"></span>
+          <span class="num muted" id="own-summary"></span>
+        </div>
+        <table class="mini">
+          <caption class="sr-only" data-i18n="own-caption">Space grouped by the owner of each item in the current folder.</caption>
+          <thead><tr><th scope="col" data-i18n="own-th-owner">Owner</th><th scope="col" class="num" data-i18n="th-size">Size</th><th scope="col" class="num" data-i18n="col-pct">% of parent</th><th scope="col" class="barcol" data-i18n="th-share">Share</th><th scope="col" class="num" data-i18n="k-files">Files</th><th scope="col" class="num" data-i18n="pane-folders">Folders</th></tr></thead>
+          <tbody id="own-body"></tbody>
+        </table>
+        <div class="dstate" id="own-state" data-i18n="dstate-own">Owner names arrive from the API when it can resolve them; a file with no
+          owner of its own is counted against the folder that holds it.</div>
+      </section>
+
+      <section class="dpanel" id="panel-ages" role="tabpanel" aria-labelledby="tab-ages" hidden>
+        <div class="dcontrols ages-ctl">
+          <span class="ages-k" data-i18n="ages-cuts">Cut points</span>
+          <label class="ages-f"><span class="sr-only" data-i18n="ages-first">First age cut point in days</span>
+            <input class="input tiny num" id="age-b1" type="number" min="1" max="365000" step="1" inputmode="numeric"></label>
+          <label class="ages-f"><span class="sr-only" data-i18n="ages-second">Second age cut point in days</span>
+            <input class="input tiny num" id="age-b2" type="number" min="1" max="365000" step="1" inputmode="numeric"></label>
+          <label class="ages-f"><span class="sr-only" data-i18n="ages-third">Third age cut point in days</span>
+            <input class="input tiny num" id="age-b3" type="number" min="1" max="365000" step="1" inputmode="numeric"></label>
+          <label class="ages-f"><span class="sr-only" data-i18n="ages-fourth">Fourth age cut point in days</span>
+            <input class="input tiny num" id="age-b4" type="number" min="1" max="365000" step="1" inputmode="numeric"></label>
+          <span class="unit" data-i18n="ages-days">days</span>
+          <button class="btn ghost small" id="age-reset" type="button"
+                  data-i18n="ages-reset" data-i18n-title="ages-reset-title"
+                  title="Back to 30 days, 1 year, 3 years, 5 years">Reset</button>
+          <span class="grow"></span>
+          <span class="num muted" id="age-hint"></span>
+        </div>
+        <table class="mini">
+          <thead><tr><th scope="col" data-i18n="th-age">Age</th><th scope="col" class="num" data-i18n="th-size">Size</th><th scope="col" class="barcol" data-i18n="th-share">Share</th><th scope="col" class="num" data-i18n="k-files">Files</th></tr></thead>
+          <tbody id="age-body"></tbody>
+        </table>
+        <div class="dstate" id="age-state" data-i18n="dstate-age">Available when the scan finishes.</div>
+      </section>
+
+      <section class="dpanel" id="panel-top" role="tabpanel" aria-labelledby="tab-top" hidden>
+        <table class="mini">
+          <thead><tr><th scope="col" class="num">#</th><th scope="col" data-i18n="th-path">Path</th><th scope="col" class="num" data-i18n="th-size">Size</th><th scope="col" class="barcol" data-i18n="th-share">Share</th><th scope="col" data-i18n="insp-modified">Modified</th></tr></thead>
+          <tbody id="top-body"></tbody>
+        </table>
+        <div class="dstate" id="top-state" data-i18n="dstate-top">Available when the scan finishes.</div>
+      </section>
+
+      <section class="dpanel" id="panel-dupes" role="tabpanel" aria-labelledby="tab-dupes" hidden>
+        <div class="dcontrols">
+          <label class="chk tight" for="dup-min" data-i18n="dup-min">Minimum size</label>
+          <input class="input tiny num" id="dup-min" type="number" min="0" step="1" value="1" inputmode="numeric">
+          <span class="unit">MiB</span>
+          <button class="btn small" id="dup-find" type="button" data-i18n="dup-find">Find duplicates</button>
+          <span class="num muted" id="dup-summary"></span>
+        </div>
+        <table class="mini">
+          <thead><tr><th scope="col" data-i18n="dup-th-group">Group / path</th><th scope="col" class="num" data-i18n="th-size">Size</th><th scope="col" class="barcol" data-i18n="dup-th-wasted">Wasted</th><th scope="col" class="num" data-i18n="insp-modified">Modified</th></tr></thead>
+          <tbody id="dup-body"></tbody>
+        </table>
+        <div class="dstate" id="dup-state" data-i18n="dstate-dup">Hashes same-size candidates on demand; nothing is read until you ask.</div>
+      </section>
+
+      <section class="dpanel" id="panel-diff" role="tabpanel" aria-labelledby="tab-diff" hidden>
+        <div class="dcontrols">
+          <label class="chk tight" for="diff-a" data-i18n="diff-from">From</label>
+          <select class="input tiny" id="diff-a"></select>
+          <label class="chk tight" for="diff-b" data-i18n="diff-to">to</label>
+          <select class="input tiny" id="diff-b"></select>
+          <button class="btn small" id="diff-compare" type="button" data-i18n="diff-compare">Compare</button>
+          <button class="btn ghost small" id="diff-snapshot" type="button" data-i18n="diff-snapshot">Snapshot now</button>
+          <button class="btn ghost small" id="diff-refresh" type="button" data-i18n="diff-refresh">Refresh</button>
+          <span class="num muted" id="diff-summary"></span>
+        </div>
+        <table class="mini">
+          <thead><tr><th scope="col" data-i18n="th-path">Path</th><th scope="col" class="num" data-i18n="diff-from">From</th><th scope="col" class="num" data-i18n="diff-to">To</th><th scope="col" class="num" data-i18n="diff-th-delta">Delta</th></tr></thead>
+          <tbody id="diff-body"></tbody>
+        </table>
+        <div class="dstate" id="diff-state" data-i18n="dstate-diff">Snapshots record per-folder totals so two points in time can be compared.</div>
+      </section>
+
+      <!-- Read-only History and Schedules (UX review P1-6). Both lists are
+           loaded from GET /api/v1/schedules and GET /api/v1/history; edits to
+           schedules still happen in the CLI. -->
+      <section class="dpanel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <div class="hs-wrap">
+          <section class="hs-section" aria-labelledby="hs-sched-h">
+            <div class="dcontrols hs-head">
+              <h3 class="hs-h" id="hs-sched-h" data-i18n="hs-schedules-title">Schedules</h3>
+              <span class="unit hs-note" data-i18n="hs-schedules-note">Edit schedules from the CLI: volundex schedule …</span>
+              <span class="grow"></span>
+              <button class="btn ghost small" id="hs-refresh" type="button"
+                      data-i18n="hs-refresh" data-i18n-title="hs-refresh-title"
+                      title="Reload scan history and saved schedules">Refresh</button>
+            </div>
+            <table class="mini hs-table hs-sched-table">
+              <caption class="sr-only" data-i18n="hs-schedules-title">Schedules</caption>
+              <thead><tr>
+                <th scope="col" data-i18n="hs-th-name">Name</th>
+                <th scope="col" data-i18n="th-path">Path</th>
+                <th scope="col" data-i18n="hs-th-cadence">Cadence</th>
+              </tr></thead>
+              <tbody id="hs-sched-body"></tbody>
+            </table>
+            <div class="dstate" id="hs-sched-state" data-i18n="hs-loading">Loading…</div>
+          </section>
+          <section class="hs-section" aria-labelledby="hs-hist-h">
+            <div class="dcontrols hs-head">
+              <h3 class="hs-h" id="hs-hist-h" data-i18n="hs-history-title">History</h3>
+              <span class="grow"></span>
+              <span class="num muted" id="hs-hist-meta"></span>
+            </div>
+            <table class="mini hs-table hs-hist-table">
+              <caption class="sr-only" data-i18n="hs-history-title">History</caption>
+              <thead><tr>
+                <th scope="col" data-i18n="hs-th-time">Time</th>
+                <th scope="col" data-i18n="th-path">Path</th>
+                <th scope="col" class="num" data-i18n="th-size">Size</th>
+                <th scope="col" class="num" data-i18n="k-files">Files</th>
+              </tr></thead>
+              <tbody id="hs-hist-body"></tbody>
+            </table>
+            <div class="dstate" id="hs-hist-state" data-i18n="hs-loading">Loading…</div>
+          </section>
+        </div>
+      </section>
+
+    </div>
+  </section>
+  </div>
+
+  <!-- ========================================================== statusbar -->
+  <footer class="statusbar">
+    <span class="sb" id="st-scope" title="Scan target" data-i18n-title="st-scope-title" data-i18n="status-no-scan">No scan</span>
+    <span class="sb-sep" aria-hidden="true"></span>
+    <span class="sb"><span data-i18n="status-total">Total</span> <b class="num" id="st-total">—</b></span>
+    <span class="sb sb-opt" title="The HTTP API does not expose volume free space" data-i18n-title="status-free-title"><span data-i18n="status-free">Free</span> <b class="num" id="st-free">—</b></span>
+    <span class="sb sb-opt" title="Space shared by hard links. Volundex counts it once." data-i18n-title="status-hardlinks-title"><span data-i18n="status-hardlinks">Hardlinks</span> <b class="num" id="st-links">—</b></span>
+    <span class="grow"></span>
+    <span class="sb sel" id="status-sel" data-i18n="status-nothing-selected">Nothing selected</span>
+    <span class="sb-sep" aria-hidden="true"></span>
+    <span class="sb" id="status-engine" data-i18n="status-engine-idle">engine —</span>
+    <span class="sb" id="status-elapsed">—</span>
+    <span class="sb" id="status-errors" data-i18n="status-errors-zero">0 errors</span>
+    <span class="sb" id="brand-ver" data-i18n="brand-tagline">disk analyser</span>
+  </footer>
+</div>
+
+<div class="recent" id="recent-pop" hidden role="region" aria-label="Recent scans" data-i18n-aria="recent-aria">
+  <div class="recent-hd"><span data-i18n="recent-title">Scans in memory</span> <button class="ibtn" id="recent-refresh" type="button" data-i18n="diff-refresh">Refresh</button></div>
+  <ul class="recent-list" id="recent-list"></ul>
+</div>
+
+<!-- About / help: version from /api/v1/meta, the privacy posture in one
+     sentence, and the keyboard shortcuts. A real modal: focus moves in, Tab
+     stays inside, Escape returns it to the Help button. -->
+<div class="modal-back" id="help-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-keyshortcuts="Escape" aria-labelledby="help-title" aria-describedby="help-intro">
+    <header class="modal-hd">
+      <h2 id="help-title">About Volundex</h2>
+      <button class="ibtn" id="help-close" type="button" aria-label="Close the About panel" data-i18n="close" data-i18n-aria="help-close-aria">Close</button>
+    </header>
+    <div class="modal-body" tabindex="0" role="region" aria-labelledby="help-title">
+      <p class="help-ver"><b id="help-ver">Volundex</b><span id="help-meta" data-i18n="help-reading"> — reading the local service…</span></p>
+      <h3 data-i18n="help-h-does">What this page does</h3>
+      <p id="help-intro" data-i18n="help-intro">Reads the folders you choose and shows what takes up the space: as a list, as a chart, by file type, by age and by duplicates, and compared with an earlier scan. Results stay in memory; nothing is written unless you export or save a snapshot.</p>
+      <h3 data-i18n="help-h-never">What it never does</h3>
+      <ul class="help-list">
+        <li data-i18n="help-n1">It sends nothing: no usage data, no statistics, no crash reports.</li>
+        <li data-i18n="help-n2">It does not use the internet: the page talks only to the program on this computer.</li>
+        <li data-i18n="help-n3">It loads no fonts, scripts or images from elsewhere.</li>
+        <li data-i18n="help-n4">It never deletes, moves or renames a file; it only reads them.</li>
+      </ul>
+      <h3 data-i18n="help-h-keys">Keyboard</h3>
+      <label class="chk tight help-shortcuts"><input type="checkbox" id="opt-shortcuts" checked>
+        <span data-i18n="shortcuts-toggle">Enable / to focus search</span></label>
+      <table class="help-keys">
+        <tbody>
+          <tr><th scope="row">Enter</th><td data-i18n="help-k-enter">Start the scan from the path field; open the folder in the tree or the list</td></tr>
+          <tr><th scope="row">Escape</th><td data-i18n="help-k-esc">Close this window, a menu, a tooltip or a message</td></tr>
+          <tr><th scope="row">/</th><td data-i18n="help-key-slash">Focus the search field when you are not typing in a field (can be turned off above)</td></tr>
+          <tr><th scope="row">Ctrl+C</th><td data-i18n="help-k-copy">Copy the selected row for a spreadsheet</td></tr>
+          <tr><th scope="row" data-i18n="help-key-arrows">Arrow keys</th><td data-i18n="help-k-arrows">Move through the tree, the list and the pieces of the map</td></tr>
+          <tr><th scope="row">Home / End</th><td data-i18n="help-k-home">Go to the first or last row, piece or tab</td></tr>
+          <tr><th scope="row" data-i18n="help-key-space">Space</th><td data-i18n="help-k-space">Open or close the folder in the tree; select the piece of the map</td></tr>
+          <tr><th scope="row" data-i18n="help-key-arrows-tabs">Arrow keys on tabs</th><td data-i18n="help-k-tabs">Move between scans at the top or views at the bottom; Delete closes the scan</td></tr>
+          <tr><th scope="row" data-i18n="help-key-back">Backspace, or Escape on the map</th><td data-i18n="help-k-up">Go up one folder</td></tr>
+          <tr><th scope="row" data-i18n="help-key-letter">A letter in the tree</th><td data-i18n="help-k-type">Jump to the next folder that starts with it</td></tr>
+        </tbody>
+      </table>
+      <h3 data-i18n="help-h-key">The key in the address</h3>
+      <p data-i18n="help-key-why">Started from a command line, the program prints an address with a key in it. Only someone with that address can open this page, so do not share it. Opening it once is enough, and the key is a new one at every start.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Rich tooltip: one shared element for tree rows, contents rows and treemap
+     tiles. Positioned fixed and clamped to the viewport by the script; emptied
+     when hidden so nothing stale is read out. -->
+<div class="rich-tip" id="rich-tip" role="tooltip" hidden></div>
+
+<noscript><div class="noscript">Volundex needs JavaScript enabled to render scan results.</div></noscript>
+
+</body>
+</html>

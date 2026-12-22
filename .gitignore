@@ -1,0 +1,26 @@
+# Build output: build/, build2/, build-cli/ ...
+/build*/
+/linux/build*/
+/out/
+CMakeUserPresets.json
+
+# Packages come from a release run and are published as release files
+/dist/
+/linux/dist/
+
+# Snapshots, exports and scratch files of the program itself
+*.volundex
+*.wixpdb
+/*.wxs
+
+# Binaries and debug files; the installer helper is compiled from its source
+*.exe
+*.pdb
+*.ilk
+*.obj
+
+# Tools and systems
+.vs/
+__pycache__/
+node_modules/
+.DS_Store

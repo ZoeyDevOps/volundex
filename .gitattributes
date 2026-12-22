@@ -1,0 +1,2 @@
+# Release files are pinned by exact bytes (tools/pins.json): never convert line endings.
+* -text

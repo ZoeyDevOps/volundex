@@ -1,0 +1,28 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: volundex
+Upstream-Contact: The Volundex Authors
+Source: volundex 1.0.0
+
+Files: *
+Copyright: The Volundex Authors
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+ .
+     http://www.apache.org/licenses/LICENSE-2.0
+ .
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+ .
+ On Debian and Ubuntu systems the complete text of the Apache License 2.0
+ is installed at /usr/share/common-licenses/Apache-2.0.
+
+Comment: The program is linked statically. It contains parts of libstdc++ and
+ libgcc (GCC 13.3, GPL-3 with the GCC Runtime Library Exception 3.1) and of the
+ GNU C Library 2.39 (LGPL-2.1-or-later). The source of volundex and its script
+ linux/build-in-docker.sh are what is needed to link it again with a changed
+ copy of that library. Texts: /usr/share/common-licenses/GPL-3 and LGPL-2.1.

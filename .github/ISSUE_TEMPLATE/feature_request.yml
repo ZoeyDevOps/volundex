@@ -1,0 +1,15 @@
+name: I have an idea
+description: Tell us what would make Volundex better for you.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: Describe the problem first. What takes too long, or is not possible today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Volundex help?

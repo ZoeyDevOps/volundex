@@ -1,0 +1,128 @@
+# Pinned CMake + Ninja for the Windows runners.
+#
+# windows-latest already ships both, but the versions are whatever went into
+# the runner image that week. Pinning keeps a green build attributable to this
+# repository instead of to an image refresh, and it is the same CMake the
+# documented build (docs/PROVENANCE.md) assumes. The extracted tools are
+# cached, so the download happens once per (CMake, Ninja) pair rather than once
+# per job.
+#
+# Both archives are SHA-256 verified before they are extracted. A download that
+# is silently served a different file fails the job instead of building the
+# product with it.
+name: Install pinned CMake and Ninja
+description: Restore (or download, verify and cache) pinned CMake and Ninja and put them on PATH.
+
+inputs:
+  cmake-version:
+    description: CMake release to install. Any version >= 3.25 works (CMakeLists.txt:1).
+    required: false
+    default: "3.31.6"
+  cmake-sha256:
+    description: SHA-256 of cmake-<version>-windows-x86_64.zip from the Kitware release.
+    required: false
+    default: "d163cd3ab4959b0a53fa8988f2ddbd2e6c501658201e6a154386bad9dbe4f836"
+  ninja-version:
+    description: Ninja release to install.
+    required: false
+    default: "1.12.1"
+  ninja-sha256:
+    description: SHA-256 of ninja-win.zip from the ninja-build release.
+    required: false
+    default: "f550fec705b6d6ff58f2db3c374c2277a37691678d6aba463adcbb129108467a"
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the tool cache
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/volundex-build-tools
+        key: volundex-build-tools-${{ runner.os }}-cmake-${{ inputs.cmake-version }}-ninja-${{ inputs.ninja-version }}
+
+    - name: Download and verify
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        CMAKE_VERSION: ${{ inputs.cmake-version }}
+        CMAKE_SHA256: ${{ inputs.cmake-sha256 }}
+        NINJA_VERSION: ${{ inputs.ninja-version }}
+        NINJA_SHA256: ${{ inputs.ninja-sha256 }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $root = Join-Path $env:RUNNER_TEMP 'volundex-build-tools'
+        New-Item -ItemType Directory -Force -Path $root | Out-Null
+
+        function Install-PinnedArchive {
+            param(
+                [Parameter(Mandatory = $true)][string]$Name,
+                [Parameter(Mandatory = $true)][string]$Url,
+                [Parameter(Mandatory = $true)][string]$Sha256,
+                [Parameter(Mandatory = $true)][string]$Destination
+            )
+
+            $zip = Join-Path $root "$Name.zip"
+            Write-Host "downloading $Url"
+            curl.exe --fail --silent --show-error --location --retry 3 --retry-delay 5 --output $zip $Url
+            if ($LASTEXITCODE -ne 0) {
+                throw "curl could not download $Url (exit $LASTEXITCODE)"
+            }
+
+            $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $Sha256.ToLowerInvariant()) {
+                throw "SHA-256 mismatch for $Name`n  expected: $($Sha256.ToLowerInvariant())`n  actual:   $actual"
+            }
+
+            New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+            # Windows' bsdtar handles zip and is much faster than Expand-Archive;
+            # if PATH resolves tar to something that cannot, fall back rather
+            # than fail the job on a tool that only unpacks archives.
+            $tar = Get-Command tar.exe -CommandType Application -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+            $extracted = $false
+            if ($tar) {
+                & $tar.Source -xf $zip -C $Destination
+                $extracted = ($LASTEXITCODE -eq 0)
+            }
+            if (-not $extracted) {
+                Write-Host "tar could not extract $zip; falling back to Expand-Archive"
+                Expand-Archive -LiteralPath $zip -DestinationPath $Destination -Force
+            }
+            Remove-Item -LiteralPath $zip -Force
+        }
+
+        Install-PinnedArchive `
+            -Name "cmake-$env:CMAKE_VERSION-windows-x86_64" `
+            -Url "https://github.com/Kitware/CMake/releases/download/v$env:CMAKE_VERSION/cmake-$env:CMAKE_VERSION-windows-x86_64.zip" `
+            -Sha256 $env:CMAKE_SHA256 `
+            -Destination $root
+
+        Install-PinnedArchive `
+            -Name 'ninja' `
+            -Url "https://github.com/ninja-build/ninja/releases/download/v$env:NINJA_VERSION/ninja-win.zip" `
+            -Sha256 $env:NINJA_SHA256 `
+            -Destination (Join-Path $root 'ninja')
+
+    - name: Put them on PATH
+      shell: pwsh
+      env:
+        CMAKE_VERSION: ${{ inputs.cmake-version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $root = Join-Path $env:RUNNER_TEMP 'volundex-build-tools'
+        $cmakeBin = Join-Path $root "cmake-$env:CMAKE_VERSION-windows-x86_64\bin"
+        $ninjaBin = Join-Path $root 'ninja'
+
+        foreach ($dir in @($cmakeBin, $ninjaBin)) {
+            if (-not (Test-Path -LiteralPath $dir)) {
+                throw "the tool cache is missing '$dir'. Delete the volundex-build-tools cache entry and re-run."
+            }
+            Add-Content -Path $env:GITHUB_PATH -Value $dir
+        }
+
+        # GITHUB_PATH only affects later steps, so prove the binaries run here.
+        $cmakeVersion = (& (Join-Path $cmakeBin 'cmake.exe') --version) -join ' '
+        $ninjaVersion = & (Join-Path $ninjaBin 'ninja.exe') --version
+        Write-Host $cmakeVersion
+        Write-Host "ninja $ninjaVersion"

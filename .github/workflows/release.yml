@@ -1,0 +1,387 @@
+# Release: v* tag -> portable exe, WiX MSI, NSIS setup, CycloneDX SBOM, SHA256SUMS.
+#
+# What the runner needs, and where it comes from:
+#   clang++ (llvm-mingw)  downloaded below, pinned; the reference toolchain, and
+#                         the one installer/build-installers.ps1 uses to compile
+#                         installer/path-helper.cpp for the x86_64-w64-windows-gnu
+#                         target. Plain LLVM clang-cl / MSVC cannot build that
+#                         helper, so the mingw target is not optional here.
+#   CMake + Ninja         .github/actions/build-tools (pinned, hash-verified)
+#   WiX v3 (candle/light) wix314-binaries.zip, extracted and exported as WIX
+#   NSIS (makensis)       installed with Chocolatey; MAKENSIS is exported
+#   Python 3              preinstalled on the runner, for tools/sbom.py
+#
+# Nothing is code-signed: the repository has no signing certificate, and
+# pretending otherwise would be worse than saying so. Integrity is the
+# SHA256SUMS file plus the hashes in the SBOM (see docs/PROVENANCE.md).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  # A release that failed at the last step can be re-run against its tag
+  # without moving it.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, e.g. v1.0.0
+        required: true
+        type: string
+
+# contents: write is needed to create the release; nothing else is requested.
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned so a release binary is attributable to a known compiler. Bump
+  # deliberately: this decides which UCRT/libc++ the shipped exe carries.
+  # The same one as deployment/Release.ps1 uses, so both build the same program.
+  LLVM_MINGW_RELEASE: "20261104"
+  LLVM_MINGW_SHA256: "552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f"
+  # WiX v3 is the version installer/Product.wxs targets (3.14.x).
+  WIX_RELEASE: wix3141rtm
+  NSIS_MIN_VERSION: "3.10"
+
+jobs:
+  release:
+    name: build and publish
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      # Full history: `gh release create --generate-notes` walks the commits
+      # since the previous tag.
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install pinned CMake and Ninja
+        uses: ./.github/actions/build-tools
+
+      - name: Resolve the tag and the product version
+        shell: pwsh
+        env:
+          # Passed through the environment rather than interpolated into the
+          # script, so a tag can never be parsed as PowerShell.
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $tag = $env:INPUT_TAG
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = $env:GITHUB_REF_NAME }
+          if ([string]::IsNullOrWhiteSpace($tag)) { throw 'no tag: push a v* tag or pass the tag input' }
+
+          $header = Get-Content -LiteralPath 'src\volundex_version.h' -Raw
+          function Get-VersionPart {
+              param([string]$Part)
+              $match = [regex]::Match($header, "#define\s+VOLUNDEX_VERSION_$Part\s+(\d+)")
+              if (-not $match.Success) { throw "src\volundex_version.h has no VOLUNDEX_VERSION_$Part" }
+              return $match.Groups[1].Value
+          }
+          $version = '{0}.{1}.{2}' -f (Get-VersionPart 'MAJOR'), (Get-VersionPart 'MINOR'), (Get-VersionPart 'PATCH')
+
+          Write-Host "tag: $tag"
+          Write-Host "src/volundex_version.h: $version"
+          if ($tag -ne "v$version") {
+              throw "tag '$tag' does not match src/volundex_version.h '$version'. Bump the header in the release commit, or tag the commit that has it."
+          }
+
+          "TAG=$tag" | Add-Content -Path $env:GITHUB_ENV
+          "VERSION=$version" | Add-Content -Path $env:GITHUB_ENV
+
+      - name: Install llvm-mingw
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "llvm-mingw-$env:LLVM_MINGW_RELEASE-ucrt-x86_64"
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_RELEASE/$name.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          $root = Join-Path $env:RUNNER_TEMP 'llvm-mingw'
+
+          Write-Host "downloading $url"
+          curl.exe --fail --silent --show-error --location --retry 3 --retry-delay 5 --output $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "could not download $url (exit $LASTEXITCODE)" }
+          Write-Host ("downloaded {0:N1} MB" -f ((Get-Item $zip).Length / 1MB))
+          $got = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($got -ne $env:LLVM_MINGW_SHA256) { throw "$name.zip has SHA-256 $got, expected $env:LLVM_MINGW_SHA256" }
+
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $tar = Get-Command tar.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+          $extracted = $false
+          if ($tar) {
+              & $tar.Source -xf $zip -C $root
+              $extracted = ($LASTEXITCODE -eq 0)
+          }
+          if (-not $extracted) {
+              Write-Host "tar could not extract $zip; falling back to Expand-Archive"
+              Expand-Archive -LiteralPath $zip -DestinationPath $root -Force
+          }
+          Remove-Item -LiteralPath $zip -Force
+
+          $bin = Join-Path $root "$name\bin"
+          if (-not (Test-Path -LiteralPath (Join-Path $bin 'clang++.exe'))) {
+              $hit = Get-ChildItem -Path $root -Filter 'clang++.exe' -Recurse -ErrorAction SilentlyContinue |
+                  Select-Object -First 1
+              if (-not $hit) { throw "clang++.exe is not in the $name archive" }
+              $bin = $hit.DirectoryName
+          }
+
+          # windres in the same directory is what CMake finds for the generated
+          # VERSIONINFO resource (CMakeLists.txt LANGUAGES ... RC).
+          if (-not (Test-Path -LiteralPath (Join-Path $bin 'windres.exe'))) {
+              throw "windres.exe is missing from '$bin'; CMake cannot compile the version resource"
+          }
+
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+          "CLANGXX=$(Join-Path $bin 'clang++.exe')" | Add-Content -Path $env:GITHUB_ENV
+          Write-Host ((& (Join-Path $bin 'clang++.exe') --version) -join [Environment]::NewLine)
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$env:CLANGXX"
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed (exit $LASTEXITCODE)" }
+          Select-String -LiteralPath 'build\CMakeCache.txt' -Pattern '^CMAKE_(CXX|RC)_COMPILER:' |
+              ForEach-Object { Write-Host $_.Line }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --build build --parallel
+          if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
+
+      # Nothing gets packaged or published unless the suite passes on the exact
+      # binary that is about to be shipped.
+      - name: Run the self-test suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path -LiteralPath 'build\volundex.exe').ProviderPath
+          $cwd = (Get-Location).Path
+          $stdout = Join-Path $cwd 'selftest.stdout.log'
+          $stderr = Join-Path $cwd 'selftest.stderr.log'
+
+          $proc = Start-Process -FilePath $exe -ArgumentList 'selftest' -NoNewWindow -Wait -PassThru `
+              -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+          $out = if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Raw } else { '' }
+          $err = if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Raw } else { '' }
+          $log = "$out$err"
+          Set-Content -LiteralPath 'selftest.log' -Value $log -Encoding UTF8
+          Write-Host $log
+
+          # Includes a separate identity for each enumerated VSS snapshot.
+          $passed = $log | python tools/check_docs_truth.py --native-ids
+          if ($LASTEXITCODE -ne 0) { throw 'Duplicate native test ID or malformed VSS evidence' }
+          $passed = [int]$passed
+          $failed = ([regex]::Matches($log, '(?m)^FAIL ')).Count
+          Write-Host "selftest: $passed passed, $failed failed, exit code $($proc.ExitCode)"
+          # Allow for differences in VSS coverage on elevated runners.
+          if ($passed -lt 1420) { throw "only $passed Windows checks ran" }
+          if ($failed -gt 0) { throw "$failed self-test check(s) reported FAIL" }
+          if ($proc.ExitCode -ne 0) { throw "volundex.exe selftest exited $($proc.ExitCode)" }
+          if ($log -notmatch 'ALL TESTS PASSED') { throw 'selftest exited 0 but did not report ALL TESTS PASSED' }
+
+      # Documented counts and artefact pins must match the binary that passed
+      # above (fails on a stale README/CHANGELOG count or wrong hash).
+      - name: Verify documented pins and test counts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/check_docs_truth.py --selftest
+          if ($LASTEXITCODE -ne 0) { throw "check_docs_truth --selftest failed (exit $LASTEXITCODE)" }
+
+      - name: Install WiX v3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $wix = Join-Path $env:RUNNER_TEMP 'wix314'
+          $zip = Join-Path $wix 'wix314-binaries.zip'
+          $url = "https://github.com/wixtoolset/wix3/releases/download/$env:WIX_RELEASE/wix314-binaries.zip"
+
+          New-Item -ItemType Directory -Force -Path $wix | Out-Null
+          Write-Host "downloading $url"
+          curl.exe --fail --silent --show-error --location --retry 3 --retry-delay 5 --output $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "could not download $url (exit $LASTEXITCODE)" }
+
+          Expand-Archive -LiteralPath $zip -DestinationPath $wix -Force
+          Remove-Item -LiteralPath $zip -Force
+
+          foreach ($tool in 'candle.exe', 'light.exe') {
+              if (-not (Test-Path -LiteralPath (Join-Path $wix $tool))) {
+                  throw "$tool is missing from the WiX archive"
+              }
+          }
+
+          # installer/build-installers.ps1 reads WIX for the bin directory.
+          "WIX=$wix" | Add-Content -Path $env:GITHUB_ENV
+          Write-Host "candle: $(Join-Path $wix 'candle.exe')"
+          Write-Host "light:  $(Join-Path $wix 'light.exe')"
+          # The runner exits a pwsh step with $LASTEXITCODE; make the value
+          # explicit rather than inheriting whatever curl last returned.
+          exit 0
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install nsis failed (exit $LASTEXITCODE)" }
+
+          $candidates = @(
+              'C:\Program Files (x86)\NSIS\makensis.exe',
+              'C:\Program Files\NSIS\makensis.exe'
+          )
+          $makensis = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $makensis) {
+              $hit = Get-ChildItem -Path @($env:ProgramFiles, ${env:ProgramFiles(x86)}) -Filter 'makensis.exe' -Recurse `
+                  -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($hit) { $makensis = $hit.FullName }
+          }
+          if (-not $makensis) {
+              $hint = 'makensis.exe was not found after installing NSIS. Pin a portable build instead: extract nsis-3.10.zip, then export MAKENSIS (full path to makensis.exe) or NSIS_HOME (its directory) - installer/build-installers.ps1 honours both.'
+              throw $hint
+          }
+
+          $versionText = (& $makensis /VERSION) -join ''
+          $match = [regex]::Match($versionText, '(\d+)\.(\d+)')
+          if (-not $match.Success) { throw "could not read the NSIS version from '$versionText'" }
+          $installed = [version]('{0}.{1}' -f $match.Groups[1].Value, $match.Groups[2].Value)
+          if ($installed -lt [version]$env:NSIS_MIN_VERSION) {
+              throw "NSIS $installed is older than the $env:NSIS_MIN_VERSION that installer/volundex.nsi requires"
+          }
+
+          # installer/build-installers.ps1 reads MAKENSIS for the executable.
+          "MAKENSIS=$makensis" | Add-Content -Path $env:GITHUB_ENV
+          Write-Host "makensis: $makensis ($versionText)"
+          exit 0
+
+      # The installers are built by the repository's own script, not by a
+      # reimplementation of it: whatever it asserts about the MSI's ProductCode,
+      # the shortcut arguments and the ARP maintenance entry is asserted here.
+      - name: Build the MSI and the NSIS setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\installer\build-installers.ps1 -BinPath build\volundex.exe
+          if ($LASTEXITCODE -ne 0) { throw "installer/build-installers.ps1 failed (exit $LASTEXITCODE)" }
+
+      # Open the packages it just built and hash the README + volundex.exe they
+      # carry against the repo files (R6-06).
+      - name: Verify the packaged artefacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/verify_packaged.py
+          if ($LASTEXITCODE -ne 0) { throw "tools/verify_packaged.py failed (exit $LASTEXITCODE)" }
+
+          foreach ($path in @(
+              "dist\volundex-$env:VERSION.msi",
+              "dist\volundex-setup-$env:VERSION.exe"
+          )) {
+              if (-not (Test-Path -LiteralPath $path)) { throw "'$path' was not produced" }
+              Write-Host ("{0}: {1:N0} bytes" -f $path, (Get-Item -LiteralPath $path).Length)
+          }
+
+      - name: Generate the CycloneDX SBOM
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # tools/sbom.py honours SOURCE_DATE_EPOCH, so the same commit produces
+          # the same document.
+          $epoch = (git -C . show -s --format=%ct HEAD).Trim()
+          if (-not $epoch) { throw 'could not read the commit time for SOURCE_DATE_EPOCH' }
+          $env:SOURCE_DATE_EPOCH = $epoch
+
+          $bom = "sbom\volundex-$env:VERSION.cdx.json"
+          python tools/sbom.py --out $bom
+          if ($LASTEXITCODE -ne 0) { throw "tools/sbom.py failed (exit $LASTEXITCODE)" }
+
+          $doc = Get-Content -LiteralPath $bom -Raw | ConvertFrom-Json
+          $names = @($doc.components | ForEach-Object { $_.name })
+          Write-Host "SBOM components: $($names -join ', ')"
+
+          # tools/sbom.py pins its artefact paths to the 1.0.0 filenames. If a
+          # future version does not update them, the BOM still parses but ships
+          # without hashes for the installers - worth a warning, not a blocked
+          # release, because the fix is a one-line edit in tools/.
+          foreach ($expected in @("volundex-$env:VERSION.msi", "volundex-setup-$env:VERSION.exe")) {
+              if ($names -notcontains $expected) {
+                  Write-Host "::warning::tools/sbom.py did not record a hash for $expected; update ARTEFACTS in tools/sbom.py to the $env:VERSION filenames"
+              }
+          }
+
+          "SBOM=$bom" | Add-Content -Path $env:GITHUB_ENV
+
+      - name: Stage the release assets and their checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $staging = Join-Path (Get-Location).Path 'release'
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+
+          Copy-Item -LiteralPath 'build\volundex.exe' -Destination (Join-Path $staging "volundex-$env:VERSION.exe") -Force
+          Copy-Item -LiteralPath "dist\volundex-$env:VERSION.msi" -Destination $staging -Force
+          Copy-Item -LiteralPath "dist\volundex-setup-$env:VERSION.exe" -Destination $staging -Force
+          Copy-Item -LiteralPath $env:SBOM -Destination (Join-Path $staging "volundex-$env:VERSION.cdx.json") -Force
+
+          $lines = Get-ChildItem -LiteralPath $staging -File |
+              Where-Object { $_.Name -ne 'SHA256SUMS' } |
+              Sort-Object Name |
+              ForEach-Object {
+                  $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                  "$hash  $($_.Name)"
+              }
+          # Two spaces: that is the format `sha256sum -c` expects.
+          Set-Content -LiteralPath (Join-Path $staging 'SHA256SUMS') -Value ($lines -join "`n") -Encoding utf8NoBOM
+
+          Get-Content -LiteralPath (Join-Path $staging 'SHA256SUMS')
+          "STAGING=$staging" | Add-Content -Path $env:GITHUB_ENV
+
+      - name: Summarise the run
+        shell: pwsh
+        run: |
+          $summary = @(
+              "## Volundex $env:VERSION",
+              '',
+              "| Artefact | Size |",
+              '|---|---|'
+          )
+          foreach ($file in Get-ChildItem -LiteralPath $env:STAGING -File | Sort-Object Name) {
+              $summary += "| $($file.Name) | $('{0:N0}' -f $file.Length) bytes |"
+          }
+          $summary += ''
+          $summary += 'Built with llvm-mingw ' + $env:LLVM_MINGW_RELEASE + '; artefacts are unsigned (see SECURITY.md / docs/PROVENANCE.md).'
+          $summary -join "`n" | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
+      - name: Publish the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = @(Get-ChildItem -LiteralPath $env:STAGING -File | ForEach-Object { $_.FullName })
+
+          # Re-running a release must not fail on "release already exists":
+          # upload with --clobber instead.
+          gh release view $env:TAG --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+              Write-Host "release $env:TAG exists; replacing its assets"
+              gh release upload $env:TAG @assets --clobber
+              if ($LASTEXITCODE -ne 0) { throw "gh release upload failed (exit $LASTEXITCODE)" }
+          }
+          else {
+              gh release create $env:TAG @assets --title "Volundex $env:VERSION" --generate-notes --verify-tag
+              if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit $LASTEXITCODE)" }
+          }
+          Write-Host "https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"

@@ -1,0 +1,250 @@
+.TH VOLUNDEX 1 "2026-12-19" "volundex 1.0.0" "User Commands"
+.SH NAME
+volundex \- measure disk usage, find duplicates and serve a local web UI
+.SH SYNOPSIS
+.B volundex
+.I command
+.RI [ path ...]
+.RI [ options ]
+.SH DESCRIPTION
+.B volundex
+measures how much space files and folders use, lists the largest entries,
+finds duplicate or unique files, compares two folders or snapshots, and
+writes reports. It can also run a loopback-only HTTP API with an embedded
+web interface.
+.PP
+This is the Linux build. It contains the portable walk engine, the report
+writers, snapshots and diff, the duplicate finder, the HTTP API and the web
+UI. Engines and integrations that need Windows APIs are not available; see
+.B WINDOWS-ONLY FEATURES
+below.
+.SH COMMANDS
+.TP
+.B scan
+.IR path ...
+Scan one or more paths into one tree. Reports can be written with
+.BR \-\-json ,
+.BR \-\-csv ,
+.BR \-\-html ,
+.BR \-\-pdf ,
+.BR \-\-xlsx ,
+.BR \-\-xml ,
+.BR \-\-text
+and
+.BR \-\-snapshot ,
+each followed by a file name; several can be given at once.
+.B \-\-profile
+.I FILE
+takes the paths and options from a scan profile.
+.TP
+.B du
+.I path
+Print the largest subdirectories, du-style.
+.TP
+.B top
+.I path
+Print the largest files under a path.
+.TP
+.B find
+.IR path ...
+Find files and folders. Use
+.BR \-\-name " GLOB, " \-\-search " TEXT"
+or
+.BR \-\-query " EXPR"
+(property:operator:value with AND, OR and parentheses, for example
+.RB '\(aqsize:>1G age:<30d ext~iso\(aq' ).
+.TP
+.B dupes
+.I path
+Find duplicate files. With
+.B \-\-folders
+whole directories are compared instead.
+.TP
+.B unique
+.I path
+List files that have no byte-identical twin.
+.TP
+.B snapshot
+.I path
+Scan and write a
+.I .volundex
+snapshot.
+.TP
+.B diff
+.IR a " " b
+Compare two snapshots.
+.TP
+.B compare
+.IR a " " b
+Compare two directories by the path relative to each root. Exits 0 when
+identical, 1 when they differ and 2 on error.
+.TP
+.B export
+.I snapshot
+Write csv, json, html, pdf, xlsx, xls, xml, sqlite, text or rtf.
+.TP
+.B history
+.I path
+Show the sizes recorded by earlier scans of a folder.
+.TP
+.BR profile ", " settings
+Create and check scan profiles; show, import, export and reset settings.
+.TP
+.B serve
+Start the HTTP API and web UI on loopback. Prints the URL and a fresh
+access token; pass
+.B \-\-port
+.I N
+to choose the port,
+.B \-\-no-token
+to disable the token (any local process could then call the API) and
+.B \-\-open
+to open the default browser. Listening on another address with
+.B \-\-bind
+.I ADDR
+is refused unless
+.I /etc/volundex/policy.json
+sets
+.RB \(dqallow-bind\(dq ": true" .
+.TP
+.B selftest
+Run the built-in test suite. Prints one
+.B PASS
+or
+.B FAIL
+line per check, then
+.B ALL TESTS PASSED
+when every check passed. Takes about twenty seconds.
+.TP
+.B doctor
+Print a security and deployment self-report.
+.TP
+.B \-\-version
+Print the version as
+.BR "Volundex 1.0.0" .
+.TP
+.B \-\-help
+Print the command summary.
+.SH OPTIONS
+.TP
+.B \-\-engine walk
+Use the portable directory walker. This is the engine available on Linux.
+.TP
+.BR \-\-threads " N"
+Number of walker threads (default: all cores).
+.TP
+.BR \-\-exclude " PATTERN"
+Glob to skip; may be repeated. Case matters: DATA does not skip data.
+.TP
+.BR \-\-min-size " SIZE"
+Ignore entries smaller than SIZE (K, M, G and T suffixes are binary).
+.TP
+.BR \-\-limit " N"
+Rows printed, or the number of results kept.
+.TP
+.BR \-\-json " [FILE]"
+Write JSON to FILE or standard output.
+.TP
+.BR \-\-out " FILE"
+Output file for reports and exports.
+.TP
+.BR \-\-quiet
+Suppress progress output.
+.SH FILES
+.TP
+.I ~/.config/volundex/
+Per-user settings.
+.TP
+.I ~/.local/share/volundex/
+Scan history, snapshots saved from the web UI and the audit log of
+.BR "volundex serve" .
+Readable by the owner only. VOLUNDEX_DATA_DIR and XDG_DATA_HOME move it.
+.TP
+.I /etc/volundex/policy.json
+Optional machine policy. Its values override settings and options.
+.TP
+.I /usr/lib/systemd/system/volundex.service
+Optional systemd unit that runs
+.B volundex serve \-\-port 8742
+as a dynamic user. It is installed but not enabled.
+.SH EXIT STATUS
+.TP
+.B 0
+Success. For
+.B compare
+the two folders are identical.
+.TP
+.B 1
+A scan or command failed, or the compared folders differ.
+.TP
+.B 2
+Usage, policy or engine error, or a total above \-\-fail-over.
+.SH WINDOWS-ONLY FEATURES
+These are not available in the Linux build and their commands or flags
+report that they are unsupported on this platform:
+.PP
+.RS
+.IP \(bu 2
+NTFS MFT scanning (\(aq\-\-engine mft\(aq) and NTFS metafiles.
+.IP \(bu 2
+VSS shadow copies (\(aq\-\-vss-create\(aq, \(aq\-\-vss-keep\(aq).
+.IP \(bu 2
+The USN change journal and
+.B refresh
+of a snapshot.
+.IP \(bu 2
+The Windows service
+.RB ( "volundex service" ),
+the Event Log
+.RB ( \-\-eventlog )
+and Windows scheduled tasks.
+.IP \(bu 2
+Registry policy, context-menu and Explorer integration.
+.IP \(bu 2
+Printing
+.RB ( "volundex print" )
+and print queues.
+.IP \(bu 2
+SMB shares
+.RB ( "volundex shares" ).
+.IP \(bu 2
+VHD/VHDX images
+.RB ( \-\-vhd ).
+.IP \(bu 2
+Windows drive lists and S.M.A.R.T. health
+.RB ( "volundex drives" ).
+.IP \(bu 2
+The
+.B watch
+command and NTFS alternate data stream, owner and ACL detail
+.RB ( \-\-only-owner ).
+.IP \(bu 2
+The report bundle
+.RB ( "volundex zip" ),
+chart images
+.RB ( "volundex chart" ),
+.B volundex open
+and content search on the command line
+.RB ( "find \-\-content" ;
+the web UI has it).
+.RE
+.SH EXAMPLES
+.TP
+.B volundex scan /etc --json /tmp/etc.json
+Scan a directory and write a JSON report.
+.TP
+.B volundex du /var --top 20
+Show the twenty largest subdirectories.
+.TP
+.B volundex selftest
+Run the built-in suite.
+.TP
+.B volundex serve --port 8742
+Serve the web UI on http://127.0.0.1:8742 and print the tokenised URL.
+.SH SEE ALSO
+.BR systemctl (1),
+.BR journalctl (1)
+.PP
+The full Linux notes, including build-from-source instructions, are in
+.I docs/LINUX.md
+in the source tree.

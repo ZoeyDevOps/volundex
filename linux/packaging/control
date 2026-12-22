@@ -1,0 +1,18 @@
+Package: volundex
+Version: 1.0.0
+Architecture: amd64
+Maintainer: The Volundex Authors
+Installed-Size: 0
+Depends: libc6 (>= 2.38)
+Section: utils
+Priority: optional
+Description: fast disk-space analyser with a local web UI and HTTP API
+ Volundex measures disk usage, finds duplicate files and large folders, and
+ exports reports as CSV, JSON, HTML, XLSX, PDF or SQLite. This Linux build
+ carries the portable walk engine, the report writers, the built-in HTTP API
+ and the embedded web UI in one statically linked binary.
+ .
+ Windows-only engines and integrations are not available on Linux: the MFT
+ reader, VSS shadow copies, the USN change journal, the Windows service,
+ Event Log, registry/policy and context-menu integration, printing, SMB
+ shares, VHD/VHDX images and scheduled tasks.

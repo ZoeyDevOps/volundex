@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "engine": "auto",
+  "threads": 4,
+  "priority": "idle",
+  "exclude": [
+    "*\\node_modules\\*",
+    "*\\temp\\*"
+  ],
+  "max-depth": 32,
+  "eventlog": true,
+  "schedule-minutes": 1440,
+  "allow-bind": false
+}

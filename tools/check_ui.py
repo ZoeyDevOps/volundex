@@ -1,0 +1,565 @@
+#!/usr/bin/env python3
+"""Measure the Volundex page in a real browser.
+
+    python tools/check_ui.py                      # build-cli/volundex.exe, Microsoft Edge
+    python tools/check_ui.py --exe build2/volundex.exe --shots out/
+
+Starts the program on a small folder made for the test, opens its page in a
+headless Edge or Chrome and looks at what a person would run into: a pane too
+low to read, a column behind a scrollbar, a header cut short, a button too
+small to hit, a word nobody translated, "1 files". It talks to the browser
+over its DevTools socket with the standard library only.
+
+Exit 0 when everything holds, 1 when something does not, 2 when it could not
+run (no browser, no program).
+"""
+import argparse
+import base64
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parent.parent
+BROWSERS = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    "/usr/bin/microsoft-edge", "/usr/bin/google-chrome", "/usr/bin/chromium",
+]
+# (width, height): a desktop, two laptops with their taskbars, half a laptop
+# screen (or 200% zoom), a phone and the narrowest width WCAG 1.4.10 names.
+SIZES = [(2560, 1440), (1920, 1080), (1920, 1000), (1440, 900), (1366, 768),
+         (1366, 690), (1280, 800), (1280, 720), (1024, 700), (960, 540),
+         (764, 429), (666, 521), (640, 400), (480, 800), (320, 640)]
+
+
+
+class Page:
+    """The few DevTools calls this needs, over one WebSocket."""
+
+    def __init__(self, ws_url: str):
+        host, port, path = re.match(r"ws://([^:/]+):(\d+)(/.*)", ws_url).groups()
+        self.s = socket.create_connection((host, int(port)), timeout=30)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
+                        f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += self.s.recv(1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise RuntimeError("the browser refused the DevTools connection")
+        self.n = 0
+        self.errors = []
+
+    def _read(self, n):
+        out = b""
+        while len(out) < n:
+            part = self.s.recv(n - len(out))
+            if not part:
+                raise RuntimeError("the browser closed the connection")
+            out += part
+        return out
+
+    def _message(self):
+        data = b""
+        while True:
+            a, b = self._read(2)
+            size = b & 127
+            if size == 126:
+                size = struct.unpack(">H", self._read(2))[0]
+            elif size == 127:
+                size = struct.unpack(">Q", self._read(8))[0]
+            data += self._read(size)
+            if a & 0x80:
+                return json.loads(data) if a & 15 in (0, 1) else {}
+
+    def call(self, method, **params):
+        self.n += 1
+        body = json.dumps({"id": self.n, "method": method, "params": params}).encode()
+        mask = os.urandom(4)
+        size = len(body)
+        head = b"\x81" + (bytes([0x80 | size]) if size < 126 else
+                          b"\xfe" + struct.pack(">H", size) if size < 65536 else b"\xff" + struct.pack(">Q", size))
+        self.s.sendall(head + mask + bytes(c ^ mask[i & 3] for i, c in enumerate(body)))
+        while True:
+            m = self._message()
+            if m.get("method") == "Runtime.exceptionThrown":
+                d = m["params"]["exceptionDetails"]
+                self.errors.append(d.get("exception", {}).get("description", d.get("text", ""))[:200])
+            if m.get("id") == self.n:
+                if "error" in m:
+                    raise RuntimeError(f"{method}: {m['error']}")
+                return m.get("result", {})
+
+    def js(self, code):
+        r = self.call("Runtime.evaluate", expression=code, awaitPromise=True, returnByValue=True)
+        if "exceptionDetails" in r:
+            raise RuntimeError(r["exceptionDetails"].get("exception", {}).get("description", "error in the test script"))
+        return r["result"].get("value")
+
+    def size(self, w, h):
+        self.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False)
+        self.settle()
+
+    def settle(self):
+        self.js("new Promise(r=>{let n=0;(function f(){++n<6?requestAnimationFrame(f):setTimeout(r,120)})()})")
+
+    def key(self, key, code=0):
+        for kind in ("rawKeyDown", "keyUp"):
+            self.call("Input.dispatchKeyEvent", type=kind, key=key, code="Space" if key == " " else key, windowsVirtualKeyCode=code)
+        self.settle()
+
+
+HELPERS = r"""
+window.T = {
+  box: s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect();
+              return { w: Math.round(r.width), h: Math.round(r.height) }; },
+  seen: e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+               return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && !e.closest('.sr-only,[hidden]'); },
+  name: e => e.id || (e.className && String(e.className).split(' ')[0]) || e.tagName.toLowerCase(),
+  // Pointer targets under 24 x 24 px (WCAG 2.5.8). Dividers move by 12 px
+  // tracks along their whole length and by keyboard.
+  small: () => [...document.querySelectorAll('button,summary,select,input,a[href],[role=tab],[role=button]')]
+    .filter(e => T.seen(e) && !e.closest('p,li') && e.type !== 'checkbox' && e.type !== 'radio')
+    .filter(e => { const r = e.getBoundingClientRect(); return r.width < 23.5 || r.height < 23.5; })
+    .map(e => { const r = e.getBoundingClientRect(); return T.name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height); }),
+  // Words a reader sees or hears, with where they are.
+  words: () => { const out = {}; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const put = (e, kind, s) => { s = s.trim(); if (s) out[[...path(e)].join('>') + '|' + kind] = s; };
+    function* path(e) { for (; e && e !== document.body; e = e.parentElement) yield T.name(e) + [...(e.parentElement || e).children].indexOf(e); }
+    for (let n; (n = w.nextNode());) if (n.parentElement && T.seen(n.parentElement) && !n.parentElement.closest('script,style,code,canvas')) put(n.parentElement, 'text', n.data);
+    document.querySelectorAll('[title],[aria-label],[placeholder]').forEach(e => { if (T.seen(e)) for (const a of ['title', 'aria-label', 'placeholder']) put(e, a, e.getAttribute(a) || ''); });
+    return out; },
+};
+"""
+
+
+def make_folder(base: Path) -> Path:
+    """Folders with one file, with none and with many, of several ages. Two are over 1 GiB, which the lists print in
+    bold: that space is reserved, not written."""
+    root = base / "Holiday photos and other things"
+    now = time.time()
+    plan = [("one file", 1, 40), ("many", 30, 6), ("many/deeper", 3, 300), ("old", 4, 90), ("older still", 2, 500)]
+    for i, (name, count, kb) in enumerate(plan):
+        d = root / name
+        d.mkdir(parents=True, exist_ok=True)
+        for k in range(count):
+            f = d / f"picture {k}.jpg"
+            with open(f, "wb") as h:
+                h.truncate(kb * 1024 * 1100)
+            age = [2, 60, 450, 1250, 2100][i] * 86400
+            os.utime(f, (now - age, now - age))
+    (root / "empty").mkdir()
+    (root / "single.txt").write_text("one file at the top")
+    return root
+
+
+def run(a) -> int:
+    exe = Path(a.exe).resolve() if a.exe else ROOT / "build-cli" / ("volundex.exe" if os.name == "nt" else "volundex")
+    browser = a.browser or next((b for b in BROWSERS if Path(b).exists()), None)
+    if not exe.exists() or not browser:
+        print(f"check_ui: cannot run: {'no program at ' + str(exe) if not exe.exists() else 'no Edge or Chrome found'}")
+        return 2
+    results = []
+
+    def check(name, ok, detail=""):
+        results.append(ok)
+        if not ok or a.verbose:
+            print(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}")
+
+    base = Path(tempfile.mkdtemp(prefix="volundex-ui-"))
+    server = view = page = None
+    try:
+        folder = make_folder(base)
+        env = dict(os.environ, LOCALAPPDATA=str(base / "data"), VOLUNDEX_DATA_DIR=str(base / "data"))
+        (base / "data").mkdir()
+        server = subprocess.Popen([str(exe), "serve", "--port", "0", "--token", os.urandom(24).hex(), "--no-open", "--no-history"], env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        url = None
+        for _ in range(20):
+            m = re.search(r"serving (http://\S+)", server.stdout.readline())
+            if m:
+                url = m.group(1)
+                break
+        if not url:
+            print("check_ui: the program did not say where it listens")
+            return 2
+        profile = base / "browser"
+        view = subprocess.Popen([browser, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}",
+                                 "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking", "--lang=en-US",
+                                 "--window-size=1440,900", "about:blank"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port_file = profile / "DevToolsActivePort"
+        for _ in range(150):
+            if port_file.exists() and port_file.read_text().strip():
+                break
+            time.sleep(0.1)
+        port = port_file.read_text().split()[0]
+        tabs = json.load(urlopen(f"http://127.0.0.1:{port}/json", timeout=10))
+        page = Page(next(t for t in tabs if t["type"] == "page")["webSocketDebuggerUrl"])
+        page.call("Runtime.enable")
+        page.call("Page.enable")
+        page.call("Emulation.setFocusEmulationEnabled", enabled=True)
+
+        def load():
+            page.call("Page.navigate", url=url)
+            for _ in range(100):
+                if page.js("document.readyState === 'complete' && !!document.getElementById('scan-path')"):
+                    break
+                time.sleep(0.05)
+            page.js(HELPERS + "0")
+
+        page.size(1440, 900)
+        load()
+        page.js("localStorage.clear()")
+        load()
+        page.js(f"(()=>{{const p=document.getElementById('scan-path');p.value={json.dumps(str(folder))};"
+                "p.dispatchEvent(new Event('input',{bubbles:true}));p.closest('form').requestSubmit()})()")
+        for _ in range(100):
+            if page.js("document.querySelectorAll('#ct-scroll .dt-row').length > 3 && !document.getElementById('core-sample').hidden"):
+                break
+            time.sleep(0.1)
+        page.settle()
+        check("scan shown", page.js("document.querySelectorAll('#ct-scroll .dt-row').length") >= 5)
+
+        check("login leaves a clean address", page.js("location.search === '' && location.hash === ''"))
+        check("same-origin script, no inline code or style attributes",
+              page.js("document.querySelectorAll('script:not([src]),[style],style,[onclick]').length===0 && "
+                      "[...document.scripts].every(e=>new URL(e.src).origin===location.origin)"))
+        check("column chooser visible with filters closed", page.js("T.seen(document.querySelector('#col-btn')) && document.querySelector('#flt-bar').hidden"))
+        page.js("document.querySelector('#col-btn').click()")
+        check("chooser opens and takes focus", page.js("document.querySelector('#col-bar').contains(document.activeElement)"))
+        page.key("Escape", 27)
+        check("chooser returns focus", page.js("document.activeElement.id === 'col-btn'"))
+        for name, value in [("prefers-reduced-motion", "reduce"), ("prefers-contrast", "more"),
+                            ("prefers-color-scheme", "light"), ("prefers-color-scheme", "dark")]:
+            page.call("Emulation.setEmulatedMedia", features=[{"name": name, "value": value}])
+            page.settle()
+            check(name + " " + value, page.js(f"matchMedia('({name}: {value})').matches"))
+            if name == "prefers-reduced-motion":
+                check("no moving rings or strip in reduced motion",
+                      page.js("document.getAnimations().every(a=>a.playState!=='running')"))
+            if name == "prefers-color-scheme":
+                check("automatic theme follows " + value,
+                      page.js("getComputedStyle(document.documentElement).colorScheme") == value)
+        page.call("Emulation.setEmulatedMedia", features=[])
+        # The logo is drawn in the page as well as in brand/: after a new design they all have to be the new one.
+        shapes = re.findall(r' d="([^"]+)"', (ROOT / "brand/mark-light.svg").read_text(encoding="utf-8"))
+        for spot in ("brand-mark", "welcome-mark"):
+            there = page.js(f"[...document.querySelectorAll('.{spot} path')].map(p=>p.getAttribute('d'))")
+            check(f"logo in {spot} is the one in brand/", there == shapes, f"{len(there)} shapes")
+
+        for w, h in SIZES:
+            page.size(w, h)
+            at = f"{w}x{h}"
+            m = page.js("""(()=>{const s=document.querySelector('#ct-scroll');return {
+              page: document.documentElement.scrollWidth - innerWidth, list: T.box('#ct-scroll'), map: T.box('#tm-wrap'),
+              find: T.box('#find-q'), over: s.scrollWidth - s.clientWidth, insp: T.box('#insp'), show: T.box('#insp-show'),
+              cols: [...document.querySelectorAll('#ct-head .th')].map(e=>e.dataset.col),
+              cut: [...document.querySelectorAll('#ct-head .lbl, .pane-hd h2, .topbar button, .tm-seg .seg-btn')].filter(e=>T.seen(e)&&e.textContent.trim()&&e.scrollWidth>e.clientWidth+1&&e.clientWidth>0).map(e=>T.name(e)+': '+e.textContent.trim()),
+              cells: [...document.querySelectorAll('#ct-scroll .td:not(.td-name)')].filter(e=>T.seen(e)&&e.textContent.trim()&&e.scrollWidth>e.clientWidth).map(e=>e.textContent.trim()),
+              small: T.small() }})()""")
+            check(f"{at} page does not scroll sideways", m["page"] <= 0, f"{m['page']} px too wide")
+            check(f"{at} list is high enough", m["list"]["h"] >= 140, f"{m['list']['h']} px")
+            check(f"{at} map is high enough", m["map"]["h"] >= 140, f"{m['map']['h']} px")
+            check(f"{at} no column behind a scrollbar", m["over"] <= 1, f"{m['over']} px hidden, {' '.join(m['cols'])}")
+            check(f"{at} search box is usable", m["find"]["w"] >= 90, f"{m['find']['w']} px")
+            check(f"{at} no heading cut short", not m["cut"], "; ".join(m["cut"][:5]))
+            check(f"{at} no number or date cut short", not m["cells"], "; ".join(m["cells"][:5]))
+            check(f"{at} targets are 24 px", not m["small"], "; ".join(m["small"][:6]))
+            check(f"{at} aligned column edges", page.js("""(()=>{
+              const head=[...document.querySelectorAll('#ct-head .th')], row=document.querySelector('#ct-scroll .dt-row');
+              if(!row||!head.length)return false;
+              return head.every((e,i)=>{const a=e.getBoundingClientRect(),b=row.children[i].getBoundingClientRect();
+                 return Math.abs(a.x-b.x)<=1&&Math.abs(a.right-b.right)<=1});
+            })()"""))
+            if w >= 1024:
+                check(f"{at} date column is there", "mtime" in m["cols"], " ".join(m["cols"]))
+            if m["insp"]["h"] == 0:
+                page.js("document.getElementById('insp-show').click()")
+                page.settle()
+                d = page.js("({i:T.box('#insp'),b:T.box('#insp-scroll'),m:T.box('#tm-wrap'),f:document.activeElement.id})")
+                check(f"{at} Details shows the inspector", m["show"]["w"] > 0 and d["b"]["h"] >= 80 and d["m"]["h"] == 0
+                      and d["f"] == "insp-hide", str(d))
+                page.js("document.getElementById('insp-hide').click()")
+                page.settle()
+                check(f"{at} and back to the map", page.js("T.box('#tm-wrap').h") >= 140)
+            if a.shots:
+                Path(a.shots).mkdir(parents=True, exist_ok=True)
+                shot = page.call("Page.captureScreenshot", format="png")["data"]
+                (Path(a.shots) / f"{at}.png").write_bytes(base64.b64decode(shot))
+
+        page.size(320,640)
+        page.js("const label=document.querySelector('#ct-scroll .td-name .lbl');label.dataset.original=label.textContent;label.textContent='W'.repeat(8000)")
+        check("synthetic 8000-character name stays within grid", page.js("document.documentElement.scrollWidth<=innerWidth && "
+              "document.querySelector('#ct-scroll').scrollWidth<=document.querySelector('#ct-scroll').clientWidth+1"))
+        page.js("label.textContent=label.dataset.original")
+        # The age strip: entries for keyboard and pointer, colours in high contrast.
+        page.size(1440, 900)
+        ages = page.js("[...document.querySelectorAll('.cs-item')].map(e=>e.getAttribute('aria-label'))")
+        check("age strip has an entry per age", len(ages) == 5, str(ages))
+        page.call("Emulation.setEmulatedMedia", features=[{"name": "forced-colors", "value": "active"}])
+        page.settle()
+        shown = page.js("[...document.querySelectorAll('.cs-seg')].map(e=>getComputedStyle(e).backgroundColor)")
+        check("age strip keeps its colours in high contrast", len(set(shown)) >= 4, str(shown))
+        page.call("Emulation.setEmulatedMedia", features=[])
+        page.js("document.querySelector('.cs-item').focus()")
+        page.key(" ", 32)
+
+        page.settle()
+        check("age strip opens the Ages view", page.js("!!document.querySelector('[role=tab][aria-selected=true][data-dock=ages],#tab-ages[aria-selected=true]')"),
+              str(page.js("[...document.querySelectorAll('[role=tab][aria-selected=true]')].map(e=>e.id+' '+e.textContent)")))
+
+        def same_ages():
+            return page.js("""(()=>{
+              const rows=[...document.querySelectorAll('#age-body tr')].reverse()
+                .map(r=>r.cells[0].textContent+' '+r.cells[1].textContent);
+              const keys=[...document.querySelectorAll('.cs-item')].map(e=>e.textContent);
+              return rows.length===5 && keys.length===5 && rows.every((r,i)=>r===keys[i]);
+            })()""")
+        check("summary and Ages match, oldest first", same_ages())
+        page.js("const cut=document.querySelector('#age-b1');cut.value=15;cut.dispatchEvent(new Event('change'))")
+        page.settle()
+        check("editing cut points updates both views", same_ages() and page.js("document.querySelector('#cs-key').innerText.includes('15')"))
+        page.js("document.querySelector('#age-reset').click()")
+        page.settle()
+        check("age reset updates both views", same_ages() and page.js("document.querySelector('#cs-key').innerText.includes('30')"))
+        # Every way to draw the map, by its button, and moving in it by keyboard.
+        for mode in ("rings", "flat", "iso", "cushion", "pie"):
+            page.js(f"document.getElementById('tm-mode-{mode}').click()")
+            page.settle()
+            inked = page.js("(()=>{const c=document.getElementById('treemap'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;"
+                            "const s=new Set();for(let i=0;i<d.length;i+=64)s.add(d[i]+','+d[i+1]+','+d[i+2]+','+d[i+3]);return s.size})()")
+            check(f"map draws as {mode}", inked >= 4 and page.js(f"document.getElementById('tm-mode-{mode}').getAttribute('aria-pressed')") == "true",
+                  f"{inked} colours")
+        page.js("document.getElementById('tm-mode-rings').click();document.getElementById('tm-wrap').focus()")
+        before = page.js("document.getElementById('tm-desc').textContent")
+        page.key("ArrowRight", 39)
+        check("map tells where the keyboard is", page.js("document.getElementById('tm-desc').textContent") != before)
+        check("focus is visible", page.js("(()=>{const c=getComputedStyle(document.getElementById('tm-wrap')),k=getComputedStyle(document.getElementById('treemap'));"
+                                          "return [c,k].some(s=>s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>=2)||document.activeElement.id==='tm-wrap'&&c.boxShadow!=='none'})()"))
+        page.js("document.getElementById('tree-grid').focus()")
+        page.key("o", 79)
+        first = page.js("(document.querySelector('.trow[aria-selected=true]')||{}).textContent||''")
+        page.key("l", 76)
+        both = page.js("(document.querySelector('.trow[aria-selected=true]')||{}).textContent||''")
+        check("typing jumps to a folder in the tree", first.strip().startswith("o") and both.strip().startswith("ol"), f"{first} / {both}")
+        page.js("document.activeElement.blur()")
+        page.key("/", 191)
+        check("/ goes to the search box", page.js("document.activeElement.id") == "find-q")
+        page.js("document.getElementById('ct-grid').focus()")
+        page.key("ArrowDown", 40)
+        for event in ("rawKeyDown", "keyUp"):
+            page.call("Input.dispatchKeyEvent", type=event, key="F10", code="F10", windowsVirtualKeyCode=121, modifiers=8)
+        page.settle()
+        check("Shift+F10 focuses a row action", page.js("document.activeElement.getAttribute('role')==='menuitem'"))
+        page.key("Escape", 27)
+        check("Escape returns to the grid", page.js("document.activeElement.id==='ct-grid'"))
+        check("table cells carry their column", page.js("(()=>{const r=document.querySelector('#ct-scroll .dt-row');return [...r.querySelectorAll('[role=gridcell],[role=rowheader]')].every((c,i)=>c.getAttribute('aria-colindex')==String(i+1))})()"))
+        # Help is longer than a low window: the keyboard has to reach its end.
+        page.size(764, 429)
+        page.js("document.getElementById('help-btn').click()")
+        page.settle()
+        check("Help starts on Close", page.js("document.activeElement.id==='help-close'"))
+        page.key("Tab", 9)
+        check("Tab reaches Help text", page.js("document.activeElement.matches('#help-modal .modal-body')"))
+        page.key("PageDown", 34)
+        time.sleep(0.4)
+        check("Help scrolls by keyboard", page.js("document.querySelector('#help-modal .modal-body').scrollTop") > 0)
+        page.key("Tab", 9)
+        check("Help reaches shortcut preference", page.js("document.activeElement.id==='opt-shortcuts'"))
+        page.key("Tab", 9)
+        check("Help wraps Tab", page.js("document.activeElement.id==='help-close'"))
+        page.key("Escape", 27)
+        check("Escape closes Help", page.js("document.querySelector('#help-modal').hidden"))
+
+        # Five languages: no gap, no left-over English, one file is one file.
+        page.size(1920, 1000)
+        page.js("document.getElementById('help-btn').click()")      # the help text is part of the page
+        page.settle()
+        english = page.js("T.words()")
+        plural = re.compile(r"(?<![\d.,\u00a0\u202f])1 (files|folders|items|rows|slices|extensions|errors|bestanden|mappen|rijen|extensies|fouten|"
+                            r"schijven|Dateien|Zeilen|Einträge|Erweiterungen|Segmente|fichiers|dossiers|éléments|lignes|secteurs|erreurs|"
+                            r"archivos|carpetas|elementos|filas|porciones|extensiones|errores)\b")
+        # "Engine" is the word in Dutch and German too, and Walk is the engine's name.
+        same_on_purpose = {"Engine Walk", "Home / End", *a.same}
+        for lang in ("en", "nl", "de", "fr", "es"):
+            page.js(f"(()=>{{const s=document.getElementById('lang-select');s.value='{lang}';s.dispatchEvent(new Event('change',{{bubbles:true}}))}})()")
+            page.settle()
+            words = page.js("T.words()")
+            holes = [s for s in words.values() if re.search(r"\{\d", s)]
+            check(f"{lang} no unfilled placeholder", not holes, "; ".join(holes[:3]))
+            wrong = sorted({s for s in words.values() if plural.search(s)})
+            check(f"{lang} one of something is singular", not wrong, "; ".join(wrong[:4]))
+            cut = page.js("[...document.querySelectorAll('#ct-head .lbl, .pane-hd h2, .topbar button, .tab, .seg-btn')].filter(e=>T.seen(e)&&e.textContent.trim()&&e.scrollWidth>e.clientWidth+1&&e.clientWidth>0).map(e=>e.textContent.trim())")
+            check(f"{lang} no label cut short", not cut, "; ".join(cut[:6]))
+            if lang != "en":
+                left = sorted({s for k, s in words.items() if english.get(k) == s and len(re.findall(r"[A-Za-z]{3,}", s)) >= 2
+                               and str(folder) not in s and "picture" not in s and s not in same_on_purpose
+                               and not any(n in s for n in ("Volundex", "one file", "older still", "Holiday", "single.txt", "many"))})
+                check(f"{lang} nothing left in English", not left, "; ".join(left[:12]))
+        page.js("document.getElementById('help-close').click()")
+        page.js("const langBox=document.querySelector('#lang-select');langBox.value='en';langBox.dispatchEvent(new Event('change'))")
+        page.size(1440, 900)
+        page.js(f"(()=>{{const n=document.querySelector('#scan-path');n.value={json.dumps(str(folder / 'one file'))};"
+                "n.dispatchEvent(new Event('input',{bubbles:true}));n.closest('form').requestSubmit()})()")
+        for _ in range(80):
+            if page.js("document.querySelectorAll('#scan-tabs .scan-tab').length===2 && document.querySelectorAll('#ct-scroll .dt-row').length===1"):
+                break
+            time.sleep(.1)
+        tab_ids = "[...document.querySelectorAll('#scan-tabs .scan-tab')].map(t=>[t.dataset.scanId,t.getAttribute('aria-selected')])"
+        saved = page.js(tab_ids)
+        check("second scan opens another tab", len(saved) == 2)
+        page.call('Page.reload', ignoreCache=True)
+        time.sleep(.4)
+        for _ in range(80):
+            if page.js("document.readyState==='complete' && document.querySelectorAll('#ct-scroll .dt-row').length===1"):
+                break
+            time.sleep(.1)
+        check("reload restores open tabs and active scan", len(saved)==2 and page.js(tab_ids)==saved)
+        check("no path saved with tab ids", page.js("!sessionStorage.getItem('volundex.openTabs').includes('one file')"))
+        page.js("document.querySelector('#recent-btn').click()")
+        check("recent scan singular", page.js("!document.querySelector('#recent-list').textContent.includes(' 1 files')"))
+        page.key("Escape",27)
+        # Last, because the message stays on the page.
+        page.js("(()=>{const p=document.getElementById('scan-path');p.value='Q:\\\\no such folder';p.dispatchEvent(new Event('input',{bubbles:true}));p.closest('form').requestSubmit()})()")
+        time.sleep(0.6)
+        check("a wrong path is explained at the field", page.js("(()=>{const p=document.getElementById('scan-path'),m=document.getElementById(p.getAttribute('aria-describedby')||'-');"
+                                                                "return p.getAttribute('aria-invalid')==='true'&&!!m&&m.textContent.trim().length>8})()"))
+        page.size(320, 640)
+        check("narrow notices stay in the document flow", page.js("getComputedStyle(document.getElementById('toasts')).position==='static'"))
+        for lang, word in (("en", "not found"), ("nl", "niet gevonden"), ("de", "nicht gefunden"),
+                           ("fr", "introuvable"), ("es", "No se encontró")):
+            page.js("(()=>{const s=document.querySelector('#lang-select');s.value='"+lang+"';s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+            page.settle()
+            check(lang + " one localized path error fits", page.js(
+                "(()=>{const m=document.getElementById('scan-path-err');return !m.hidden && m.textContent.includes(" + json.dumps(word) + ")"
+                " && document.getElementById('banner').hidden && !document.querySelector('.toast.bad')"
+                " && m.scrollWidth<=m.clientWidth && document.documentElement.scrollWidth<=innerWidth})()"))
+        def locale(code):
+            page.js("(()=>{const s=document.querySelector('#lang-select');s.value='" + code +
+                    "';s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+            page.settle()
+
+        page.size(320, 640)
+        for lang in ("en", "nl", "de", "fr", "es"):
+            locale(lang)
+            page.js("document.getElementById('help-btn').click()")
+            page.settle()
+            widths = page.js("(()=>{const b=document.querySelector('#help-modal .modal-body');"
+                             "return [b.clientWidth,b.scrollWidth]})()")
+            check(lang + " Help fits 320x640", 0 < widths[0] == widths[1], str(widths))
+            page.key("Escape", 27)
+
+        page.size(1440, 900)
+        locale("en")
+        check("dock names its active scroll area", page.js(
+            "(()=>{const b=document.getElementById('dock-body'),t=document.querySelector('#dock [aria-selected=true]');"
+            "return !!t && b.getAttribute('role')==='group' && b.getAttribute('aria-labelledby')===t.id})()"))
+
+        if os.name == "nt":
+            # Use a private, empty test folder. Deny only FILE_LIST_DIRECTORY.
+            # Do not depend on the language or protection of system folders.
+            parent = base / "access"
+            locked = parent / "blocked"
+            locked.mkdir(parents=True)
+            (parent / "readable.txt").write_text("ok")
+            acl = ["icacls", str(locked)]
+            def submit(path, ready):
+                page.js("(()=>{const p=document.querySelector('#scan-path');p.value=" + json.dumps(str(path)) +
+                        ";p.dispatchEvent(new Event('input',{bubbles:true}));p.closest('form').requestSubmit()})()")
+                for _ in range(100):
+                    if page.js(ready):
+                        break
+                    time.sleep(0.1)
+                page.settle()
+
+            subprocess.run(acl + ["/deny", "*S-1-1-0:(RD)"], check=True, stdout=subprocess.DEVNULL)
+            try:
+                submit(parent, "[...document.querySelectorAll('#ct-scroll .dt-row')].some(r=>r.innerText.includes('blocked'))")
+                for kind in (".trow", ".dt-row"):
+                    badge = page.js("(()=>{const r=[...document.querySelectorAll('" + kind +
+                        "')].find(r=>r.innerText.includes('blocked')),b=r?.querySelector('.err-mark');"
+                        "return b && [r.classList.contains('has-err'),b.textContent,b.getBoundingClientRect().width,"
+                        "b.title===b.getAttribute('aria-label') && r.title.includes(b.title) && !!b.title]})()")
+                    check(kind + " marks an unreadable child", bool(badge and badge[0] and badge[1] == "!" and
+                          badge[2] >= 15 and badge[3]), str(badge))
+                page.js("[...document.querySelectorAll('#ct-scroll .dt-row')].find(r=>r.innerText.includes('blocked'))"
+                        "?.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))")
+                page.settle()
+                state = page.js("document.getElementById('ct-empty').innerText")
+                check("unreadable child differs from empty", "Could not read this folder" in state and
+                      "This folder is empty" not in state, state[:70])
+                locale("nl")
+                submit(locked, "!document.getElementById('banner').hidden && "
+                       "(/access denied|Geen toegang/i).test(document.getElementById('banner').innerText)")
+                for lang, word in (("nl", "Geen toegang"), ("de", "Zugriff auf diesen Ordner verweigert"),
+                                   ("fr", "Accès refusé"), ("es", "Acceso denegado")):
+                    locale(lang)
+                    text = page.js("['banner','ct-empty'].map(id=>document.getElementById(id).innerText)")
+                    check(lang + " protected root stays localized", all(word in t for t in text), str([t[:54] for t in text]))
+            finally:
+                subprocess.run(acl + ["/remove:d", "*S-1-1-0"], check=True, stdout=subprocess.DEVNULL)
+
+        # Standalone output has its own mark and print layout. Exercise both in the browser.
+        reports = base / "reports"
+        reports.mkdir()
+        (reports / ("Report-" + "d"*112 + ".log")).write_bytes(b"report")
+        report = base / "scan.html"
+        subprocess.run([str(exe), "scan", str(reports), "--engine", "walk", "--no-history",
+                        "--quiet", "--html", str(report)], check=True, env=env, timeout=30)
+        page.call("Page.navigate", url=report.as_uri())
+        page.size(1440, 900)
+        check("report uses the Volundex mark", len(shapes)==3 and page.js("[...document.querySelectorAll('.mark path')].map(p=>p.getAttribute('d'))")==shapes)
+        check("report has no style attributes", page.js("document.querySelectorAll('[style]').length===0"))
+        page.js("document.querySelector('[data-chart=bar]').click()")
+        check("bar chart is visible", page.js("!document.getElementById('chart-bar').hidden && document.getElementById('chart-tm').hidden"))
+        page.js("document.querySelector('[data-chart=tm]').click()")
+        page.call("Emulation.setEmulatedMedia", media="print")
+        page.size(720, 1000)
+        check("print wraps long names", page.js("document.documentElement.scrollWidth<=innerWidth && !document.querySelector('.chartswitch').offsetWidth && document.getElementById('tbl').offsetWidth<=innerWidth && [...document.querySelectorAll('td.n,th.n')].every(e=>getComputedStyle(e).whiteSpace==='nowrap')"))
+        check("no script errors", not page.errors, "; ".join(page.errors[:3]))
+    finally:
+        if page:
+            try:
+                page.call("Browser.close")
+            except (RuntimeError, OSError):
+                pass
+        for p in (view, server):
+            if p and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(10)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+        for _ in range(20):
+            shutil.rmtree(base, ignore_errors=True)
+            if not base.exists():
+                break
+            time.sleep(0.2)
+    bad = results.count(False)
+    print(f"check_ui: {len(results) - bad} passed, {bad} failed")
+    return 1 if bad else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--exe", help="the program to test (default build-cli)")
+    ap.add_argument("--browser", help="the browser to use (default: Edge, else Chrome)")
+    ap.add_argument("--shots", help="also save a picture per window size here")
+    ap.add_argument("--same", action="append", default=[], help="a text that is the same in every language on purpose")
+    ap.add_argument("-v", "--verbose", action="store_true", help="also print what holds")
+    return run(ap.parse_args())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

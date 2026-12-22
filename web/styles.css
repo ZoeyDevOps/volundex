@@ -1,0 +1,3126 @@
+/* ===========================================================================
+   Volundex - house theme "Cross-section"
+   A trunk, a disk and a ring chart are the same picture. Laboratories stain
+   wood sections with two dyes to make the structure visible, and so do we:
+     safranin (--accent)  what is heavy, and the one thing to press
+     astra    (--astra)   where you are: selection, focus, links
+   Everything else stays unstained. Light is the bright field of a microscope,
+   dark is its dark field; both are chosen, neither is an inversion.
+   docs/BRAND.md has the rules, docs/UI-CONTRAST.md the measured pairs.
+   No external assets: system fonts only, no remote images, no webfonts.
+   ========================================================================= */
+
+/* ------------------------------------------------------------------ tokens */
+:root {
+  color-scheme: dark;
+
+  --bg: #120F1A;
+  --panel: #1C1826;
+  --panel-2: #221D2E;
+  --panel-3: #2E273D;
+  --border: #393049;
+  --border-soft: #2A2438;
+  --ctl-border: #83779B;
+  --text: #ECE8F3;
+  --muted: #BDB4CD;
+  --dim: #A79DBA;
+  --accent: #FF7BA0;
+  --accent-hover: #FF9EBA;
+  --accent-ink: #2A0614;
+  --accent-soft: rgba(255, 123, 160, 0.13);
+  --accent-line: rgba(255, 123, 160, 0.42);
+  --astra: #7CCFF1;
+  --pith: #45B7E2;
+  --stain-0: #6B4A5C;
+  --ok: #5CCB8A;
+  --warn: #E8B44A;
+  --err: #FF9466;
+  --sel: rgba(69, 183, 226, 0.20);
+  --sel-line: #45B7E2;
+  --hover: rgba(236, 232, 243, 0.055);
+  --track: rgba(236, 232, 243, 0.10);
+  --thumb: #4A4060;
+  --hl-compress: #7CCFF1;
+  --hl-long: #E8B44A;
+  --d-up: #FF7BA0;
+  --d-down: #5CCB8A;
+  --d-flat: #A79DBA;
+  --tm-1: #E64F7E; --tm-2: #0E95C8; --tm-3: #E4531F; --tm-4: #0DB1A6;
+  --tm-5: #8F5D04; --tm-6: #C655BF; --tm-7: #039B2C; --tm-8: #825CDE;
+  --tm-rest: #62577A;
+  --tm-other: #2E273D;
+  --tm-other-line: #83779B;
+  --tm-other-ink: #ECE8F3;
+  --tm-cushion-hi: 0.12;
+  --tm-cushion-lo: 0.38;
+  --age-1: #8D2450; --age-2: #B73C69; --age-3: #D76189; --age-4: #EF92AF; --age-5: #FFD0DE;
+  --shadow: 0 22px 50px -12px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --card-shadow: none;
+  --head-shadow: 0 8px 16px -10px rgba(0, 0, 0, 0.7);
+  --focus: #7CCFF1;
+  --zebra: transparent;
+
+  /* Body copy is 13 px and nothing is set smaller than 11 px. The display face
+     is Bahnschrift, the DIN of scales and instrument dials, which every
+     Windows 10 and 11 has; it carries the numbers that matter. */
+  --fs-body: 13px;
+  --fs-label: 12px;
+  --fs-micro: 11px;
+  --fs-display: 34px;
+  --fs-total: 30px;
+
+  /* WCAG 2.2 AA (2.5.8) minimum pressable target; every compact control
+     below grows to this floor instead of shrinking under it. */
+  --target-min: 24px;
+
+  --row-h: 32px;
+  --head-h: 32px;
+  --bar-h: 40px;
+  --toolbar-h: 40px;
+  --dock-h: 150px;
+  --insp-h: 216px;
+  --w-left: 302px;
+  --w-right: 442px;
+  --tree-cols: minmax(0, 1fr) 76px 60px;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-14: 56px;
+  --r: 8px;
+  --r-s: 4px;
+  --r-l: 12px;
+}
+
+
+/* Light palette, applied by explicit choice ... */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #ECE9F2;
+  --panel: #FFFFFF;
+  --panel-2: #F7F5FA;
+  --panel-3: #ECE8F2;
+  --border: #D8D2E2;
+  --border-soft: #E9E5F0;
+  --ctl-border: #82779A;
+  --text: #1B1426;
+  --muted: #4C435D;
+  --dim: #62587A;
+  --accent: #BA1F5A;
+  --accent-hover: #98154A;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(186, 31, 90, 0.10);
+  --accent-line: rgba(186, 31, 90, 0.38);
+  --astra: #0A6C92;
+  --pith: #0179A3;
+  --stain-0: #D9B3C4;
+  --ok: #17683C;
+  --warn: #7A5200;
+  --err: #A63A00;
+  --sel: rgba(1, 121, 163, 0.13);
+  --sel-line: #0179A3;
+  --hover: rgba(27, 20, 38, 0.05);
+  --track: rgba(27, 20, 38, 0.09);
+  --thumb: #FFFFFF;
+  --hl-compress: #0A6C92;
+  --hl-long: #7A5200;
+  --d-up: #BA1F5A;
+  --d-down: #17683C;
+  --d-flat: #62587A;
+  --tm-1: #BA1F5A; --tm-2: #0179A3; --tm-3: #EE5D2B; --tm-4: #009085;
+  --tm-5: #C5820F; --tm-6: #911E8C; --tm-7: #0A9B2B; --tm-8: #7F57DE;
+  --tm-rest: #A79FB5;
+  --tm-other: #E2DDEA;
+  --tm-other-line: #82779A;
+  --tm-other-ink: #1B1426;
+  --tm-cushion-hi: 0.16;
+  --tm-cushion-lo: 0.26;
+  --age-1: #7E0F3B; --age-2: #BA1F5A; --age-3: #CB5482; --age-4: #D283A0; --age-5: #C9A9B8;
+  --shadow: 0 18px 44px -12px rgba(43, 27, 64, 0.30), 0 2px 6px rgba(43, 27, 64, 0.08);
+  --card-shadow: 0 1px 2px rgba(43, 27, 64, 0.05);
+  --head-shadow: 0 8px 16px -12px rgba(43, 27, 64, 0.45);
+  --focus: #0A6C92;
+}
+
+/* ... or by system preference when the choice is "auto". */
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] {
+    color-scheme: light;
+
+    --bg: #ECE9F2;
+    --panel: #FFFFFF;
+    --panel-2: #F7F5FA;
+    --panel-3: #ECE8F2;
+    --border: #D8D2E2;
+    --border-soft: #E9E5F0;
+    --ctl-border: #82779A;
+    --text: #1B1426;
+    --muted: #4C435D;
+    --dim: #62587A;
+    --accent: #BA1F5A;
+    --accent-hover: #98154A;
+    --accent-ink: #FFFFFF;
+    --accent-soft: rgba(186, 31, 90, 0.10);
+    --accent-line: rgba(186, 31, 90, 0.38);
+    --astra: #0A6C92;
+    --pith: #0179A3;
+    --stain-0: #D9B3C4;
+    --ok: #17683C;
+    --warn: #7A5200;
+    --err: #A63A00;
+    --sel: rgba(1, 121, 163, 0.13);
+    --sel-line: #0179A3;
+    --hover: rgba(27, 20, 38, 0.05);
+    --track: rgba(27, 20, 38, 0.09);
+    --thumb: #FFFFFF;
+    --hl-compress: #0A6C92;
+    --hl-long: #7A5200;
+    --d-up: #BA1F5A;
+    --d-down: #17683C;
+    --d-flat: #62587A;
+    --tm-1: #BA1F5A; --tm-2: #0179A3; --tm-3: #EE5D2B; --tm-4: #009085;
+    --tm-5: #C5820F; --tm-6: #911E8C; --tm-7: #0A9B2B; --tm-8: #7F57DE;
+    --tm-rest: #A79FB5;
+    --tm-other: #E2DDEA;
+    --tm-other-line: #82779A;
+    --tm-other-ink: #1B1426;
+    --tm-cushion-hi: 0.16;
+    --tm-cushion-lo: 0.26;
+    --age-1: #7E0F3B; --age-2: #BA1F5A; --age-3: #CB5482; --age-4: #D283A0; --age-5: #C9A9B8;
+    --shadow: 0 18px 44px -12px rgba(43, 27, 64, 0.30), 0 2px 6px rgba(43, 27, 64, 0.08);
+    --card-shadow: 0 1px 2px rgba(43, 27, 64, 0.05);
+    --head-shadow: 0 8px 16px -12px rgba(43, 27, 64, 0.45);
+    --focus: #0A6C92;
+  }
+}
+
+/* Compact drops rows to 24 px: visibly denser table and tree while keeping the
+   24 px WCAG 2.2 target floor. Chrome shrinks with it so the panes keep their
+   proportions. */
+:root[data-density="compact"] {
+  --row-h: 24px;
+  --head-h: 25px;
+  --bar-h: 36px;
+  --toolbar-h: 36px;
+}
+
+/* ------------------------------------------------------------------- reset */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+html { overflow-x: auto; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs-body)/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+button { cursor: pointer; }
+h1, h2, p, dl, dd, ol, ul { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+a { color: var(--astra); }
+svg { display: block; }
+
+::selection { background: var(--accent-soft); }
+
+/* scrollbars: thin, theme-aware, no arrows */
+* { scrollbar-width: thin; scrollbar-color: var(--panel-3) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--panel-3);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--r);
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--border); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ------------------------------------------------------------------ useful */
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px;
+  padding: 0; margin: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.grow { flex: 1 1 auto; min-width: 0; }
+.num { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.unit { color: var(--dim); font-size: var(--fs-label); }
+
+.skip-link {
+  position: fixed; left: 8px; top: -40px; z-index: 100;
+  padding: var(--space-1) var(--space-2); border-radius: var(--r);
+  background: var(--accent); color: var(--accent-ink);
+  text-decoration: none; font-weight: 600;
+}
+.skip-link:focus { top: 8px; }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.trow:focus-visible, .dt-row:focus-visible, .tab:focus-visible, .cseg:focus-visible,
+.recent-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.modal :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------- shell */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  /* Was a hard 940px floor, which forced a horizontal overflow on any window
+     narrower than that (measured: scrollWidth 940 vs clientWidth 764 at
+     768x431) and clipped the right-hand controls - Help, Reset view, the
+     complexity segment and the last table column. The shell is fluid now and
+     the topbar wraps instead of pushing content off-screen. */
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ topbar */
+/* One row with one job: what to scan. Counters live in the summary strip below
+   it and preferences behind Settings, so nothing here has to be dropped or
+   squeezed as the window narrows. */
+.topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  position: relative;
+  z-index: 20;
+}
+
+.brand { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; padding: var(--space-1) var(--space-1); margin: 0 calc(-1 * var(--space-1)); color: var(--text); background: none; border: 0; border-radius: var(--r-l); }
+.brand-mark svg { width: 30px; height: 32px; }
+.brand-word svg { height: 23px; width: auto; }
+.mk-a { fill: var(--accent); }
+.mk-p { fill: var(--pith); }
+
+.scanbar {
+  display: flex; align-items: center; gap: var(--space-1);
+  flex: 1 1 auto; min-width: 0; max-width: 900px;
+}
+/* The path and its button are one control: the field is the sentence, Scan is
+   the full stop. */
+.scanfield {
+  position: relative;
+  display: flex; align-items: center;
+  flex: 1 1 auto; min-width: 0;
+  height: 40px; padding: 0 var(--space-1) 0 0;
+  background: var(--panel);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r-l);
+  transition: border-color .12s, box-shadow .12s;
+}
+.scanfield:hover { border-color: var(--muted); }
+.scanfield:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }
+.scanfield .btn { flex: 0 0 auto; height: 32px; border-radius: var(--r); padding: 0 var(--space-4); }
+.scanbar > .btn { height: 40px; border-radius: var(--r-l); }
+.pathwrap { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; }
+.pathwrap .input.path-input { height: 100%; border: 0; background: transparent; padding: 0 var(--space-3); }
+.pathwrap .input.path-input:focus, .pathwrap .input.path-input:focus-visible { outline: none; }
+
+.topactions { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; margin-left: auto; }
+.topactions .ibtn { height: 34px; padding: 0 var(--space-2); border-radius: var(--r-l); font-size: var(--fs-body); gap: var(--space-2); }
+.topactions .ibtn svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.topactions .icon-only { width: 34px; padding: 0; justify-content: center; }
+#theme-btn .th-i { display: none; }
+#theme-btn[data-mode="auto"] .th-auto,
+#theme-btn[data-mode="dark"] .th-dark,
+#theme-btn[data-mode="light"] .th-light { display: block; }
+
+.path-input {
+  width: 100%;
+  
+  font-size: var(--fs-body);
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A real text input never paints CSS ellipsis. When the value overflows (the
+   wrapper gets .clipped from syncPathTitle), a mirror covers the field while
+   it is not focused and shows the same text with an actual ellipsis; focus
+   hides the mirror so the full value stays editable. */
+.path-mirror {
+  display: none;
+  position: absolute; inset: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-l);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-body);
+  line-height: 38px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: none;
+}
+.pathwrap.clipped:not(:focus-within) .path-mirror { display: block; }
+.pathwrap.clipped:not(:focus-within) .path-input { color: transparent; }
+
+/* --------------------------------------------------------------- scan tabs */
+.scan-tabs-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: var(--space-2);
+  height: 34px; padding: 0 var(--space-4) var(--space-2);
+  overflow: hidden;
+}
+.scan-tabs-bar[hidden] { display: none; }
+.scan-tabs-k {
+  flex: 0 0 auto;
+  font-size: var(--fs-micro);
+  color: var(--dim); white-space: nowrap;
+}
+.scan-tabs {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; align-items: center; gap: 0;
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+}
+.scan-tabs::-webkit-scrollbar { display: none; }
+.scan-tab-wrap {
+  flex: 0 0 auto;
+  display: flex; align-items: center;
+  max-width: 220px;
+  border: 1px solid transparent; border-radius: var(--r);
+  background: var(--panel);
+}
+.scan-tab-wrap[data-active="true"] {
+  border-color: var(--border);
+  background: var(--panel-3);
+}
+.scan-tab {
+  height: 24px; min-width: 0;
+  padding: 0 0 0 var(--space-2);
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  border: 0; background: transparent;
+  color: var(--muted); font-size: var(--fs-label);
+  white-space: nowrap;
+}
+.scan-tab:hover { color: var(--text); }
+.scan-tab[aria-selected="true"] { color: var(--text); }
+.scan-tab-name {
+  max-width: 132px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scan-tab-state {
+  font-size: var(--fs-micro); color: var(--dim);
+}
+.scan-tab-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--dim); flex: 0 0 auto;
+}
+.scan-tab-dot.done { background: var(--ok); }
+.scan-tab-dot.running { background: var(--accent); animation: pulse 1.2s ease-in-out 1; }
+.scan-tab-dot.error, .scan-tab-dot.cancelled { background: var(--err); }
+.scan-tab-close {
+  flex: 0 0 auto;
+  width: 24px; height: 24px; padding: 0;
+  display: inline-grid; place-items: center;
+  border: 0; border-radius: var(--r-s);
+  background: transparent; color: var(--dim);
+  font-size: 14px; line-height: 1;
+}
+.scan-tab-close:hover { color: var(--text); background: var(--hover); }
+.scan-tab:focus-visible, .scan-tab-close:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: -2px;
+}
+.selectwrap { flex: 0 0 auto; }
+.select { min-width: 82px; }
+
+/* ---------------------------------------------------------- summary strip */
+/* The answer first: how much, in how many files, and how old it is. The strip
+   on the right is drawn like the core a forester takes from a tree: the oldest
+   growth on the left, this month at the bark on the right. */
+.core {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto auto minmax(260px, 1fr);
+  align-items: center; gap: var(--space-3) var(--space-8);
+  margin: 0 var(--space-2) var(--space-2); padding: var(--space-3) var(--space-4) var(--space-3);
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-l);
+  box-shadow: var(--card-shadow);
+}
+.core[hidden] { display: none; }
+.core-total { display: flex; flex-direction: column; min-width: 0; }
+.core-total .v {
+  font-family: var(--display); font-size: var(--fs-total); font-weight: 600;
+  line-height: 1.05; letter-spacing: -0.01em; white-space: nowrap;
+}
+.core .k { font-size: var(--fs-label); color: var(--dim); white-space: nowrap; }
+.core-facts { display: flex; gap: var(--space-5); }
+.live-item { display: flex; flex-direction: column; line-height: 1.3; flex: 0 0 auto; }
+.live-item .v { font-family: var(--display); font-size: 16px; font-weight: 500; color: var(--text); white-space: nowrap; }
+.core-sample { min-width: 0; }
+.core-sample[hidden] { display: none; }
+.cs-bar { display: flex; gap: 0; height: 24px; margin: var(--space-1) 0 var(--space-1); }
+.cs-seg { min-width: 0; flex: 1 1 0; background: var(--age-5); }
+.cs-seg:first-child { border-radius: 6px 0 0 6px; }
+.cs-seg:last-child { border-radius: 0 11px 11px 0; }
+.cs-seg:only-child { border-radius: 6px 11px 11px 6px; }
+.cs-1 { background: var(--age-1); }
+.cs-2 { background: var(--age-2); }
+.cs-3 { background: var(--age-3); }
+.cs-4 { background: var(--age-4); }
+.cs-5 { background: var(--age-5); }
+.cs-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin-left: calc(-1 * var(--space-1)); font-size: var(--fs-label); color: var(--muted); }
+.cs-item {
+  display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap;
+  min-height: var(--target-min); padding: 0 var(--space-1); border: 0; border-radius: var(--r);
+  background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.cs-item:hover { color: var(--text); background: var(--panel-2); }
+.cs-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.cs-key i { width: 9px; height: 9px; border-radius: var(--r-s); }
+.cs-key b { font-weight: 500; color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .core-sample.grow-in .cs-bar { animation: core-in .55s cubic-bezier(.2, .8, .2, 1) both; }
+}
+@keyframes core-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+.conn {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  height: 22px; padding: 0 var(--space-2);
+  border: 1px solid var(--ctl-border);
+  border-radius: 999px;
+  background: var(--panel-3);
+  font-size: var(--fs-label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.conn .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--dim); flex: 0 0 auto;
+}
+/* A working connection is not news; a broken one is. */
+.conn[data-state="ok"], .conn[data-state="idle"] {
+  position: absolute; width: 1px; height: 1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); border: 0;
+}
+.conn[data-state="ok"] .dot { background: var(--ok); }
+.conn[data-state="busy"] .dot { background: var(--accent); animation: pulse 1.2s ease-in-out 1; }
+.conn[data-state="bad"] { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, var(--border)); }
+.conn[data-state="bad"] .dot { background: var(--err); }
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* ------------------------------------------------------------------ inputs */
+.input {
+  height: 32px;
+  padding: 0 var(--space-2);
+  background: var(--panel);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r);
+  color: var(--text);
+  font-size: var(--fs-body);
+  min-width: 0;
+  transition: border-color .12s, background .12s;
+}
+.input:hover { border-color: color-mix(in srgb, var(--ctl-border) 50%, var(--muted)); }
+.input:focus { outline: none; border-color: var(--focus); }
+.input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.input::placeholder { color: var(--dim); }
+select.input {
+  appearance: none;
+  padding-right: var(--space-5);
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+select.input option { background: var(--panel-2); color: var(--text); }
+textarea.input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; font-size: var(--fs-body); }
+input[type="number"] { -moz-appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+input[type="checkbox"] {
+  appearance: none;
+  width: var(--target-min); height: var(--target-min); margin: 0;
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r-s);
+  background: var(--panel);
+  display: inline-grid; place-content: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::after {
+  content: ""; width: 7px; height: 4px;
+  border-left: 1.5px solid var(--accent-ink);
+  border-bottom: 1.5px solid var(--accent-ink);
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.btn {
+  height: 32px; padding: 0 var(--space-3);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-body); font-weight: 500;
+  white-space: nowrap;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.btn:hover { background: var(--panel-3); }
+.btn:active { transform: translateY(0.5px); }
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { background: var(--hover); color: var(--text); }
+.btn.danger { background: transparent; border-color: color-mix(in srgb, var(--err) 55%, var(--border)); color: var(--err); }
+.btn.danger:hover { background: color-mix(in srgb, var(--err) 12%, transparent); }
+.btn.small { height: 28px; padding: 0 var(--space-3); font-size: var(--fs-label); }
+
+.ibtn {
+  height: 28px; padding: 0 var(--space-2);
+  display: inline-flex; align-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+.ibtn:hover { background: var(--hover); color: var(--text); }
+.ibtn[aria-pressed="true"], .ibtn[aria-expanded="true"] { color: var(--text); background: var(--panel-3); }
+.ibtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.chk {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  color: var(--muted); font-size: var(--fs-body); white-space: nowrap;
+}
+.chk.tight { gap: var(--space-1); font-size: var(--fs-label); }
+.chk:hover { color: var(--text); }
+.chk input { flex: 0 0 auto; }
+
+/* --------------------------------------------------------------- advanced */
+.advanced {
+  flex: 0 0 auto;
+  display: flex; align-items: flex-end; gap: var(--space-4);
+  margin: 0 var(--space-2) var(--space-2); padding: var(--space-3) var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-l);
+  box-shadow: var(--card-shadow);
+}
+.advanced[hidden] { display: none; }
+.fld { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.fld > span { font-size: var(--fs-label); color: var(--dim); }
+.fld.narrow { flex: 0 0 84px; }
+.fld.grow { flex: 1 1 320px; }
+.advanced .chk { height: 26px; }
+
+/* ------------------------------------------------------------- progress/banner */
+.progress {
+  flex: 0 0 auto;
+  position: relative;
+  height: 32px;
+  margin: 0 var(--space-2) var(--space-2); padding: 0 var(--space-4) var(--space-1);
+  display: flex; align-items: center;
+  background: var(--panel);
+  border-radius: var(--r-l);
+  overflow: hidden;
+}
+.progress[hidden] { display: none; }
+.progress-text { font-size: var(--fs-label); color: var(--muted); white-space: nowrap; }
+/* Determinate mode paints a real track so the unfilled remainder is legible,
+   not just implied by a shorter bar. The fill sits above it. */
+.progress:not(.indet)::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0;
+  height: 4px; background: var(--track);
+}
+.progress-fill {
+  position: absolute; left: 0; bottom: 0; z-index: 1;
+  height: 4px; width: 0%;
+  background: var(--accent);
+  transition: width .35s ease-out;
+}
+.progress.indet .progress-fill {
+  width: 28%;
+  animation: indet 1.5s cubic-bezier(.4, 0, .2, 1) 1;
+}
+@keyframes indet {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(460%); }
+}
+
+.banner {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: 0 var(--space-2) var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: color-mix(in srgb, var(--err) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--err) 45%, var(--border));
+  border-radius: var(--r-l);
+  color: var(--text);
+  font-size: var(--fs-body);
+}
+.banner[hidden] { display: none; }
+.banner-msg { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* -------------------------------------------------------------------- work */
+.workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.work {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  background: var(--bg);
+  padding: 0 var(--space-2);
+}
+.split {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 220px;
+  display: grid;
+  grid-template-columns: minmax(180px, var(--w-left)) 12px minmax(220px, 1fr) 12px minmax(0, var(--w-right));
+  background: var(--bg);
+}
+
+/* On very wide screens the analysis pane earns some of the extra room: the
+   treemap and inspector grow towards 640 px instead of staying laptop-sized
+   while the centre table absorbs every spare pixel. */
+@media (min-width: 1900px) {
+  .split {
+    grid-template-columns: minmax(180px, var(--w-left)) 12px minmax(220px, 1fr) 12px
+                           minmax(var(--w-right), max(var(--w-right), min(40vw, 1100px)));
+  }
+}
+
+/* Side-pane visibility, used by the toggle buttons on narrow screens. */
+.pane-toggles { display: none; gap: 0; flex: 0 0 auto; }
+.ptag { border-color: var(--ctl-border); }
+.ptag[aria-expanded="false"] { color: var(--dim); border-style: dashed; }
+.split.no-left .pane-tree,
+.split.no-left #gutter-l,
+.split.no-right .pane-right,
+.split.no-right #gutter-r { visibility: hidden; pointer-events: none; }
+
+/* Centre pane is the container for its own header and search toolbar: at
+   the default 1280x800 layout the pane is only ~403 px wide even though the
+   viewport is wide, so viewport media queries cannot protect its path,
+   count or find field from being crushed. */
+.pane-centre { container-type: inline-size; }
+.pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-l);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+.pane-hd {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: var(--space-2);
+  height: var(--bar-h);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  background: var(--panel);
+  min-width: 0;
+}
+.pane-hd h2 {
+  font-family: var(--display); font-size: 15px; font-weight: 600; color: var(--text);
+  white-space: nowrap;
+}
+.count { color: var(--dim); font-size: var(--fs-label); white-space: nowrap; }
+.pane-ft {
+  flex: 0 0 auto;
+  height: 24px;
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border-top: 1px solid var(--border-soft);
+  color: var(--dim);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+.pane-ft .ft-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pane-ft .ibtn { flex: 0 0 auto; }
+
+/* gutters */
+.gutter {
+  position: relative;
+  background: var(--bg);
+  cursor: col-resize;
+  touch-action: none;
+}
+.gutter::before {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; left: 50%;
+  width: 1px;
+  background: transparent;
+  transform: translateX(-50%);
+  transition: background .12s, width .12s;
+}
+.gutter:hover::before, .gutter.dragging::before, .gutter:focus-visible::before {
+  background: var(--accent);
+  width: 2px;
+}
+.gutter.h { cursor: row-resize; }
+.gutter.h::before { top: 50%; left: 0; right: 0; bottom: auto; width: auto; height: 1px; transform: translateY(-50%); }
+.gutter.h:hover::before, .gutter.h.dragging::before, .gutter.h:focus-visible::before { width: auto; height: 2px; }
+.gutter:focus-visible { outline: none; }
+/* The separator track is 12 px wide so the pointer target has a real hit
+   box, while the visible line stays 1-2 px and centred. The ::after hit area
+   is clipped to the gutter's own track: no negative insets spilling over the
+   neighbouring pane (clicks there must reach the pane, not start a resize). */
+.gutter::after {
+  content: ""; position: absolute; inset: 0;
+  z-index: 4;
+}
+.gutter.h::after { inset: 0; }
+
+/* -------------------------------------------------------------- tree pane */
+.tree {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  position: relative;
+  outline: none;
+}
+.tree-head {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: var(--tree-cols);
+  height: var(--head-h);
+  margin: 0 var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+.tree-head .th { cursor: default; }
+.tree-head .th.c-name { padding-left: var(--space-4); }
+.tree-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; }
+.tree-canvas { position: relative; }
+.tree-rows { position: absolute; top: 0; left: 0; right: 0; }
+.tree-empty {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  color: var(--dim); font-size: var(--fs-body);
+  pointer-events: none;
+}
+.tree-empty[hidden] { display: none; }
+
+.trow {
+  display: grid;
+  grid-template-columns: var(--tree-cols);
+  align-items: center;
+  height: var(--row-h);
+  margin: 0 var(--space-1);
+  border-radius: var(--r);
+  position: relative;
+  cursor: default;
+  user-select: none;
+}
+.trow.alt { background: var(--zebra); }
+.trow:hover { background: var(--hover); }
+.trow.sel { background: var(--sel); box-shadow: inset 3px 0 0 var(--sel-line); }
+.trow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tc {
+  padding: 0 var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tc.num { text-align: right; font-size: var(--fs-label); color: var(--muted); }
+.trow.sel .tc.num { color: var(--text); }
+.tname { display: flex; align-items: center; padding-left: 0; min-width: 0; }
+.indent { flex: 0 0 auto; height: 1px; }
+.twist {
+  flex: 0 0 15px; width: 15px; height: 15px;
+  position: relative; margin-right: 0;
+  cursor: pointer;
+}
+/* Extend the 15 px chevron's pointer target to 24 x 24 without widening the
+   indent column or moving the drawn arrow. */
+.twist::after {
+  content: ""; position: absolute;
+  left: -4.5px; top: -4.5px; right: -4.5px; bottom: -4.5px;
+  z-index: 1;
+}
+.twist::before {
+  content: "";
+  position: absolute; left: 5px; top: 4.5px;
+  border-left: 4.5px solid var(--muted);
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transition: transform .12s ease;
+  transform-origin: 2px 50%;
+}
+.twist.open::before { transform: rotate(90deg); }
+.twist.leaf { cursor: default; }
+.twist.leaf::before { display: none; }
+.tlabel {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-body); color: var(--text);
+}
+.tlabel .slash { color: var(--dim); }
+.trow.sel .tlabel { color: var(--text); }
+.tshare { position: relative; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; }
+.tshare .bar { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 3px; }
+.tshare .pctv { font-size: var(--fs-label); color: var(--dim); }
+.trow.sel .tshare .pctv { color: var(--text); }
+
+/* The stain: the larger the share, the more dye the bar takes up, so the eye
+   lands on the heavy folder before it has read a number. --s is the share. */
+.bar { display: block; height: 4px; border-radius: var(--r-s); background: var(--track); position: relative; overflow: hidden; }
+.bar > i { position: absolute; left: 0; top: 0; bottom: 0; min-width: 2px; border-radius: var(--r-s); background: color-mix(in oklab, var(--accent) calc(var(--s, 100) * 1% + 12%), var(--stain-0)); }
+
+/* ----------------------------------------------------------- centre pane */
+.crumb {
+  display: flex; align-items: center; gap: 0;
+  min-width: 0; overflow: hidden;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  padding-left: 0;
+}
+.crumb .cseg {
+  display: block; text-align: left;
+  max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0 var(--space-1); border-radius: var(--r-s);
+  color: var(--muted); background: none; border: 0; font: inherit;
+}
+button.cseg:hover { background: var(--hover); color: var(--text); }
+.crumb .csep { color: var(--dim); padding: 0 0; user-select: none; }
+.crumb .cseg.last { color: var(--text); }
+
+/* Six formats are one decision: "Export" opens the list. */
+.exports { position: relative; flex: 0 0 auto; }
+.exports > summary { list-style: none; cursor: pointer; border: 1px solid var(--ctl-border); }
+.exports > summary::-webkit-details-marker { display: none; }
+.exports > summary::after {
+  content: ""; width: 6px; height: 6px; margin: calc(-1 * var(--space-1)) 0 0 var(--space-2);
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.exports[open] > summary { background: var(--panel-3); color: var(--text); }
+.exp-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 12;
+  display: grid; min-width: 200px; padding: var(--space-1);
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-l); box-shadow: var(--shadow);
+}
+.exp-pop .xbtn { height: 32px; padding: 0 var(--space-2); gap: var(--space-2); }
+.exp-pop .xbtn b { font-weight: 600; min-width: 42px; color: var(--text); }
+.xbtn {
+  height: 24px; padding: 0 var(--space-1);
+  display: inline-flex; align-items: center;
+  border: 1px solid transparent; border-radius: var(--r-s);
+  color: var(--muted); text-decoration: none;
+  font-size: var(--fs-label); letter-spacing: 0.02em;
+}
+.xbtn:hover { color: var(--text); background: var(--hover); border-color: var(--border); }
+.xbtn[aria-disabled="true"] { opacity: 0.35; pointer-events: none; }
+
+.toolbar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: var(--space-1);
+  height: var(--toolbar-h);
+  padding: 0 var(--space-2) var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.findwrap { position: relative; flex: 0 1 300px; min-width: 120px; display: flex; align-items: center; }
+/* The right padding is only reserved while the result-count hint is present:
+   the placeholder and typed query get the full width of the field until there
+   is a count to show. */
+.input.find { width: 100%; height: 32px; font-size: var(--fs-body); padding-right: var(--space-2); background: var(--panel); }
+.findwrap.has-hint .input.find { padding-right: var(--space-14); }
+.find-status {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  font-size: var(--fs-label); color: var(--dim); pointer-events: none;
+  max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.input.tiny { height: 28px; font-size: var(--fs-label); padding: 0 var(--space-2); }
+input.input.tiny { width: 86px; }
+select.input.tiny { width: auto; min-width: 0; padding-right: var(--space-5); }
+.seg { display: inline-flex; gap: 0; padding: 0; background: var(--panel-3); border-radius: var(--r); flex: 0 0 auto; }
+.seg-btn {
+  height: 28px; padding: 0 var(--space-2);
+  border: 0; border-radius: var(--r); background: transparent;
+  color: var(--muted); font-size: var(--fs-label);
+}
+.seg-btn:hover { color: var(--text); background: var(--hover); }
+.seg-btn[aria-pressed="true"] { background: var(--thumb); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(20, 10, 35, .22); }
+.seg-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; position: relative; z-index: 1; }
+
+/* detail table */
+.dt {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  position: relative;
+  outline: none;
+  --cols: minmax(220px, 1fr) 92px 96px 96px 72px 72px 132px 84px;
+  --tw: 100%;
+}
+
+/* The table never drops a column. When the pane is narrower than the sum of
+   the columns, #ct-scroll pans sideways and the Name column pins to the left
+   edge so the row still reads as "this name, these numbers".
+
+   A soft fade on the right edge is the affordance: it only appears while the
+   table actually overflows (app.js marks #ct-grid.is-narrow). It sits below
+   the header so the sticky header row is never dimmed. */
+.dt::after {
+  content: "";
+  position: absolute;
+  top: var(--head-h);
+  right: 0;
+  bottom: 0;
+  width: 26px;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to right, transparent, var(--panel) 82%);
+  transition: opacity .12s linear;
+}
+.dt.is-narrow::after { opacity: 0.92; }
+@media (prefers-reduced-motion: reduce) {
+  .dt::after { transition: none; }
+}
+
+/* The header strip lives outside the scroller, which already makes it a
+   permanent sticky row; `position: sticky` keeps it pinned if a short window
+   ever lets the page itself scroll. A shadow appears only once the body has
+   scrolled, so the header reads as a layer above the rows. */
+.dt-headwrap {
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  height: var(--head-h);
+  overflow: hidden;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 5;
+}
+.dt-head {
+  display: grid;
+  grid-template-columns: var(--cols);
+  width: var(--tw);
+  height: 100%;
+}
+/* Pinned header cell: effective when the head strip is scrolled by script,
+   harmless while the head is shifted with a transform instead. */
+.dt-head .th[data-col="name"],
+.dt-head .th.pinned {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--panel);
+  box-shadow: 1px 0 0 var(--border-soft);
+}
+.dt-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  z-index: 1;
+}
+.dt-canvas { position: relative; width: var(--tw); }
+.dt-rows { position: absolute; top: 0; left: 0; right: 0; }
+.dt-empty {
+  position: absolute; top: var(--head-h); left: 0; right: 0; bottom: 0; z-index: 3;
+  display: grid; place-items: center;
+  color: var(--dim); font-size: var(--fs-body);
+  background: var(--panel);
+  overflow: auto;
+}
+.dt-empty[hidden] { display: none; }
+.dt-empty .msg { text-align: center; max-width: 320px; line-height: 1.6; }
+
+.dt-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  height: var(--row-h);
+  position: relative;
+  cursor: default;
+  border-bottom: 1px solid var(--border-soft);
+  user-select: none;
+}
+.dt-row.alt { background: var(--zebra); }
+/* Hover never outranks selection: the selected row keeps its tint and accent
+   edge while the pointer moves across it, which is the difference between a
+   highlight and a selection the user can trust. */
+.dt-row:hover:not(.sel) { background: var(--hover); }
+.dt-row.sel,
+.dt-row.sel:hover {
+  background: var(--sel);
+  box-shadow: inset 3px 0 0 var(--sel-line);
+}
+
+/* The pinned Name cell needs an opaque background of its own: while the other
+   cells slide underneath it, the row's translucent zebra/hover/selection tint
+   is repainted on top of the panel colour so text never shows through. */
+.dt-row .td.pinned {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: var(--panel);
+  background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
+  box-shadow: 1px 0 0 var(--border-soft);
+}
+.dt-row.alt { --row-tint: var(--zebra); }
+.dt-row:hover:not(.sel) { --row-tint: var(--hover); }
+.dt-row.sel, .dt-row.sel:hover { --row-tint: var(--sel); }
+.dt-row.sel .td.pinned { box-shadow: inset 3px 0 0 var(--sel-line), 1px 0 0 var(--border-soft); }
+.td {
+  padding: 0 var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-body);
+}
+.td.num { text-align: right; font-size: var(--fs-label); color: var(--muted); }
+.dt-row.sel .td.num { color: var(--text); }
+.td-name { display: flex; align-items: center; gap: 0; }
+.td-name .lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-name.dir .lbl::after { content: "\\"; color: var(--dim); }
+.td-name .slash { color: var(--dim); }
+.td.attrs { display: flex; align-items: center; gap: 0; }
+/* A lone dash reads as a missing glyph. The explicit "dir" token and the
+   dimmed em dash with a tooltip make it clear the cell is known to be empty. */
+.td.attrs .attrs-none {
+  color: var(--dim);
+  
+  font-size: var(--fs-label);
+  user-select: none;
+}
+.td.attrs .attrs-dir {
+  color: var(--muted);
+  
+  font-size: var(--fs-label);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.td.attrs .badge + .badge { margin-left: 0; }
+.pct { position: relative; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; }
+.pcttrack { position: absolute; left: 14px; right: 8px; bottom: 3px; height: 3px; border-radius: var(--r-s); overflow: hidden; background: var(--track); }
+.pcttrack > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-s); background: color-mix(in oklab, var(--accent) calc(var(--s, 100) * 1% + 12%), var(--stain-0)); }
+.pctv { position: relative; }
+
+.th {
+  position: relative;
+  display: flex; align-items: center; gap: var(--space-1);
+  padding: 0 var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-label); font-weight: 600;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.th:last-child { border-right: 0; }
+.th.num { justify-content: flex-end; }
+.th > span:not(.grip):not(.sort) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ibtn.is-on::after { content: ""; width: 7px; height: 7px; margin-left: var(--space-1); border-radius: 50%; background: var(--accent); }
+.th[data-col] { cursor: pointer; user-select: none; }
+.th[data-col]:hover { color: var(--text); background: var(--hover); }
+.th .sort {
+  flex: 0 0 auto; width: 0; height: 0;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  opacity: 0;
+  transition: opacity .1s;
+}
+.th[aria-sort="ascending"] .sort { border-bottom: 4px solid var(--accent); opacity: 1; }
+.th[aria-sort="descending"] .sort { border-top: 4px solid var(--accent); opacity: 1; }
+.th:hover .sort { opacity: 0.5; }
+.th[aria-sort="ascending"]:hover .sort, .th[aria-sort="descending"]:hover .sort { opacity: 1; }
+.grip {
+  position: absolute; right: 0; top: 0; bottom: 0;
+  width: 7px; cursor: col-resize; z-index: 2;
+}
+.grip::after {
+  content: ""; position: absolute; left: 3px; top: 4px; bottom: 4px;
+  width: 1px; background: transparent;
+}
+.grip:hover::after, .dt.resizing .grip::after { background: var(--accent); }
+.dt.resizing { cursor: col-resize; }
+.dt.resizing .dt-row, .dt.resizing .th { pointer-events: none; }
+
+.badge {
+  display: inline-block;
+  width: 15px; height: 15px;
+  line-height: 14px; text-align: center;
+  font-size: var(--fs-label); font-weight: 600;
+  /* Badges are single-letter glyph chips, sized by the 15px box below. */
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--r-s);
+  flex: 0 0 auto;
+}
+.badge.b-c { color: var(--astra); border-color: color-mix(in srgb, var(--astra) 45%, var(--border)); }
+.badge.b-s { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.badge.b-h { color: var(--dim); }
+/* "!" chip on a row whose entries the scan could not read (denied ACL). */
+.badge.b-e { color: var(--err); border-color: color-mix(in srgb, var(--err) 55%, var(--border)); font-weight: 700; }
+.td-name .err-mark, .tname .err-mark { margin-left: 4px; flex: 0 0 auto; min-width: 15px; }
+
+/* welcome / empty */
+.welcome {
+  position: absolute; inset: 0; z-index: 8;
+  background: var(--panel);
+  /* Top-start alignment plus auto margins on .welcome-in: centred while it
+     fits, top-aligned and scrollable the moment the pane is shorter than the
+     copy (an overflowing centre alignment clipped #empty-title off-screen). */
+  display: flex; align-items: flex-start; justify-content: flex-start;
+  padding: var(--space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.welcome[hidden] { display: none; }
+.is-start .pane-tree, .is-start .pane-right, .is-start .gutter, .is-start .dock { display: none; }
+.is-start .split { display: flex; }
+.is-start .pane-centre { flex: 1 1 auto; }
+.is-start .pane-centre > :not(.welcome) { visibility: hidden; }
+.is-start .sb:not(#brand-ver), .is-start .sb-sep { visibility: hidden; }
+/* R3-3: .welcome-in is a flex item inside .welcome. Its nowrap children (the
+   resume button carries the last scan path: 334 px EN / 368 px NL) used to
+   widen it past the 310 px centre pane and clip h1. Cap it to the pane and
+   let the text inside wrap instead of overflowing. */
+.welcome-in { max-width: min(620px, 100%); min-width: 0; margin: auto; }
+.welcome-mark svg { width: 76px; height: 76px; margin: calc(-1 * var(--space-2)) 0 var(--space-3) calc(-1 * var(--space-1)); }
+/* The rings grow once, from the pith outwards, when the start page opens. */
+.welcome:not([hidden]) .welcome-mark path { animation: ring-in .6s cubic-bezier(.2, .8, .2, 1) both; transform-origin: 30% 50%; }
+.welcome:not([hidden]) .welcome-mark path:nth-child(2) { animation-delay: .1s; }
+.welcome:not([hidden]) .welcome-mark path:nth-child(1) { animation-delay: .2s; }
+@keyframes ring-in { from { transform: scale(.55); opacity: 0; } to { transform: none; opacity: 1; } }
+.welcome h1 {
+  font-family: var(--display);
+  font-size: var(--fs-display); font-weight: 600; letter-spacing: -0.015em;
+  line-height: 1.12; margin-bottom: var(--space-3); text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.welcome p { color: var(--muted); font-size: 15px; line-height: 1.55; max-width: 480px; }
+.drives { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--space-2); margin: var(--space-6) 0 0; }
+.drives:empty { display: none; }
+.drive {
+  display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4) var(--space-3); text-align: left;
+  background: var(--panel); border: 1px solid var(--ctl-border); border-radius: var(--r-l); color: var(--text);
+  transition: border-color .12s, background .12s;
+}
+.drive:hover { border-color: var(--accent); background: var(--accent-soft); }
+.drive-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-free { font-size: var(--fs-label); color: var(--muted); }
+.drive .bar { height: 8px; margin-top: var(--space-2); }
+.welcome-paths { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-4) 0 0; }
+.chipbtn {
+  height: 32px; padding: 0 var(--space-3);
+  background: var(--panel);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r);
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+.chipbtn:hover { color: var(--text); border-color: var(--muted); }
+.welcome-tips { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+.welcome-tips li {
+  display: flex; gap: var(--space-2);
+  color: var(--dim); font-size: var(--fs-label); line-height: 1.55;
+}
+.welcome-tips li::before {
+  content: ""; flex: 0 0 auto;
+  width: 3px; height: 3px; margin-top: var(--space-2);
+  background: var(--accent); border-radius: 50%;
+}
+.welcome-tips kbd {
+  font-family: var(--mono); font-size: var(--fs-label);
+  padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--r-s);
+  color: var(--muted); background: var(--panel-2);
+}
+.welcome .btn { margin-top: var(--space-4); }
+.welcome .btn + .btn { margin-left: var(--space-1); }
+/* R3-3: "Reopen last scan — <path>" is a single .btn (nowrap by default) and
+   was 334-368 px wide inside the 310 px pane. Let the label wrap and break a
+   long path anywhere; height follows the wrapped text so the 24 px target
+   floor still holds. */
+#empty-resume {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding: var(--space-1) var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  text-align: center;
+}
+.welcome-note {
+  margin-top: var(--space-3);
+  color: var(--dim); font-size: var(--fs-label); line-height: 1.55;
+  max-width: 430px;
+}
+.welcome-note code {
+  font-family: var(--mono);
+  padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--r-s);
+  color: var(--muted); background: var(--panel-2);
+}
+
+/* ------------------------------------------------------- help / about modal */
+.modal-back {
+  position: fixed; inset: 0; z-index: 60;
+  background: color-mix(in srgb, #000 55%, transparent);
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--space-6);
+}
+.modal-back[hidden] { display: none; }
+.modal {
+  width: min(620px, 100%); max-height: min(78vh, 640px);
+  display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--r-l); box-shadow: var(--shadow);
+}
+.modal-hd {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border);
+}
+.modal-hd h2 { font-size: var(--fs-body); font-weight: 620; }
+.modal-hd .ibtn { margin-left: auto; }
+.modal-body { overflow: auto; padding: var(--space-1) var(--space-4) var(--space-4); }
+.modal-body h3 {
+  font-size: var(--fs-label); font-weight: 620;
+  color: var(--dim); margin: var(--space-3) 0 var(--space-1);
+}
+.modal-body p, .modal-body li {
+  color: var(--muted); font-size: var(--fs-body); line-height: 1.55;
+}
+.modal-body code {
+  font-family: var(--mono); font-size: var(--fs-label);
+  padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--r-s);
+  color: var(--text); background: var(--panel-2);
+}
+.help-list { margin: var(--space-1) 0 0 var(--space-4); }
+.help-ver { color: var(--text); }
+.help-keys { width: 100%; border-collapse: collapse; margin-top: var(--space-1); }
+.help-keys th, .help-keys td {
+  text-align: left; vertical-align: top;
+  padding: var(--space-1) var(--space-2) var(--space-1) 0; border-bottom: 1px solid var(--border);
+  font-size: var(--fs-label); line-height: 1.5; color: var(--muted);
+}
+.help-keys th {
+  font-family: var(--mono); white-space: nowrap; color: var(--text); font-weight: 500;
+}
+
+/* --------------------------------------------------------- treemap legend */
+.tm-legend {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2) var(--space-3);
+  color: var(--dim); font-size: var(--fs-label); line-height: 1.35;
+  flex: 0 0 auto;
+}
+.tm-legend[hidden],
+:root[data-chart="rings"] .tm-legend, :root[data-chart="pie"] .tm-legend { display: none; }
+.tml-k { color: var(--dim); font-size: var(--fs-micro); }
+.tml-swatches { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; }
+.tml-sw {
+  width: 12px; height: 12px; border-radius: var(--r-s);
+  border: 1px solid color-mix(in srgb, #000 25%, transparent);
+}
+.tml-arrow { color: var(--dim); padding: 0 0; }
+/* The note wraps instead of truncating: the full meaning stays readable at
+   1280 and at 764 (the old nowrap ellipsis cut it to "... gr..."). */
+.tml-note {
+  color: var(--dim);
+  overflow: visible; text-overflow: clip; white-space: normal;
+  overflow-wrap: anywhere;
+  flex: 1 1 160px; min-width: 0;
+  line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-legend, .modal-back { transition: none; }
+}
+
+/* ------------------------------------------------------------- right pane */
+.pane-right {
+  display: grid;
+  /* An explicit minmax(0, 1fr) column keeps the pane at its grid track width:
+     an auto column would size to the header's min-content and push the
+     treemap and inspector a few dozen pixels past the pane edge. */
+  grid-template-columns: minmax(0, 1fr);
+  /* The map keeps a real minimum, the inspector shrinks to a size that still
+     fits its pinned action row, and neither can push the other off the pane. */
+  grid-template-rows: minmax(100px, 1fr) 12px minmax(120px, clamp(100px, var(--insp-h), 44%));
+  background: var(--bg);
+  border: 0; border-radius: 0; box-shadow: none;
+}
+.tm-panel, .insp { min-width: 0; }
+.pane-hd .count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tm-panel, .insp { border: 1px solid var(--border-soft); border-radius: var(--r-l); box-shadow: var(--card-shadow); }
+.tm-panel { display: flex; flex-direction: column; min-height: 0; background: var(--panel); container-type: inline-size; overflow: hidden; }
+.tm-panel .pane-hd {
+  gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3);
+  flex-wrap: wrap; height: auto; min-height: var(--bar-h);
+  align-content: center;
+}
+.tm-panel .pane-hd h2 { flex: 0 0 auto; }
+.tm-panel .pane-hd .grow { flex: 1 1 0; min-width: 0; }
+.tm-panel .mini-crumb { flex: 0 1000 auto; }
+/* The tile summary takes its own row: sharing row 1 with the view buttons
+   clipped it even at the 563 px default pane ("2.45 M…") and collapsed it at
+   the 442 px pane. Full text stays readable; long data still ellipsizes with
+   the full explanation in title. */
+#tm-meta {
+  flex: 0 0 100%; order: 10; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  line-height: 1.25;
+}
+#tm-up { flex: 0 0 auto; }
+.mini-crumb {
+  display: flex; align-items: center; gap: 0;
+  flex: 0 1 auto; min-width: 0; overflow: hidden;
+  font-size: var(--fs-label); color: var(--dim);
+}
+.mini-crumb .cseg { padding: 0 0; border-radius: var(--r-s); border: 0; background: none; color: var(--dim); font: inherit; min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Very narrow pane (e.g. both side panes open during a live resize): fall
+   back to wrapping the header instead of spilling past the pane edge. */
+@container (max-width: 330px) {
+  .tm-panel .pane-hd {
+    flex-wrap: wrap; height: auto; min-height: var(--bar-h);
+    padding: var(--space-1) var(--space-2); row-gap: 0;
+  }
+  .tm-panel .pane-hd .grow { flex-basis: 100%; height: 0; }
+  .tm-panel .mini-crumb { flex: 0 1 auto; }
+}
+.mini-crumb .cseg:hover { color: var(--text); background: var(--hover); }
+.mini-crumb .cseg.last { color: var(--muted); }
+.mini-crumb .csep { opacity: 0.5; }
+
+.tm-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--panel);
+  overflow: hidden;
+}
+#treemap {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  outline: none;
+}
+#treemap:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tm-empty {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  color: var(--dim); font-size: var(--fs-body);
+  pointer-events: none;
+  text-align: center; padding: var(--space-5); line-height: 1.5;
+}
+.tm-empty[hidden] { display: none; }
+
+.insp { display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--panel); }
+/* The body is a flex column: the key/value block scrolls, the action row is
+   pinned. At 720 px (and lower) "Show contents" and "Parent" stay on screen
+   instead of falling below the fold. */
+.insp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.insp-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 var(--space-3) var(--space-2);
+  overscroll-behavior: contain;
+}
+.insp-kind {
+  font-size: var(--fs-label);
+  color: var(--dim); margin-bottom: 0;
+}
+.insp-path {
+  font-weight: 600;
+  font-size: var(--fs-body); line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  margin-bottom: var(--space-1);
+}
+.kv {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  border-top: 1px solid var(--border-soft);
+  overflow: hidden;
+}
+.kv > div { padding: var(--space-1) 0 var(--space-2); min-width: 0; border-bottom: 1px solid var(--border-soft); }
+.kv dt { font-size: var(--fs-label); color: var(--dim); }
+.kv dd { margin: 0 0 0; font-family: var(--display); font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-flags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.flag {
+  height: 18px; padding: 0 var(--space-1);
+  display: inline-flex; align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--r-s);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-label); letter-spacing: 0.02em;
+}
+.flag.neg { color: var(--dim); border-style: dashed; }
+.flag.err-flag { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--border)); }
+/* ------------------------------------------------------------------- dock */
+.dock {
+  flex: 0 0 auto;
+  display: flex; flex-direction: column;
+  margin: var(--space-2) var(--space-2) 0;
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-l);
+  box-shadow: var(--card-shadow);
+  min-height: 0;
+  max-height: 30vh;            /* never more than three tenths of the window */
+  overflow: hidden;
+}
+.dock-gutter {
+  height: 12px; flex: 0 0 auto; margin-bottom: calc(-1 * var(--space-1));
+  position: relative; cursor: row-resize; background: var(--panel);
+}
+.dock-gutter::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+  transform: translateY(-50%);
+  background: transparent;
+}
+.dock-gutter:hover::before, .dock-gutter.dragging::before, .dock-gutter:focus-visible::before { background: var(--accent); height: 2px; }
+.dock-gutter:focus-visible { outline: none; }
+/* Clip the hit area to the 12 px gutter row so it never covers the table
+   above or the dock bar below. */
+.dock-gutter::after {
+  content: ""; position: absolute; inset: 0;
+  z-index: 4;
+}
+.dock.collapsed .dock-gutter { display: none; }
+.dock.collapsed .dock-body { display: none; }
+
+.dock-bar {
+  flex: 0 0 auto;
+  height: 36px;
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-2);
+}
+/* Collapsed dock: the tab strip is gone, so there is no clickable control
+   whose panel is invisible. The bar keeps a plain label plus the Show button. */
+.dock-title {
+  display: none;
+  align-items: center;
+  font-size: var(--fs-label); font-weight: 600;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.dock.collapsed .tabs { display: none; }
+.dock.collapsed .dock-title { display: inline-flex; }
+.tabs { display: flex; align-items: center; gap: 0; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tab {
+  height: 28px; padding: 0 var(--space-3);
+  background: transparent; border: 0; border-radius: var(--r);
+  color: var(--muted); font-size: var(--fs-body);
+  white-space: nowrap;
+}
+.tab:hover { color: var(--text); background: var(--hover); }
+.tab[aria-selected="true"] {
+  color: var(--text); font-weight: 600;
+  background: var(--panel-3);
+}
+.dock-meta { color: var(--dim); font-size: var(--fs-label); white-space: nowrap; }
+
+.dock-body {
+  flex: 0 1 auto;
+  height: var(--dock-h);
+  max-height: calc(30vh - 44px);   /* bar 32 + gutter 12 */
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+.dpanel { min-height: 100%; }
+.dpanel[hidden] { display: none; }
+.dstate {
+  padding: var(--space-3) var(--space-3);
+  color: var(--dim); font-size: var(--fs-body);
+  line-height: 1.5;
+}
+.dstate[hidden] { display: none; }
+.dcontrols {
+  display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+}
+.dcontrols .input { width: 70px; }
+.dcontrols select.input { width: auto; max-width: 320px; font-size: var(--fs-label); }
+
+.mini {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.mini th {
+  position: sticky; top: 0; z-index: 1;
+  height: 28px;
+  padding: 0 var(--space-3);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-label); font-weight: 600;
+  color: var(--dim); text-align: left;
+  white-space: nowrap;
+}
+.mini th.num { text-align: right; }
+.mini th.barcol { width: 132px; }
+.mini td {
+  height: var(--row-h);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+  font-size: var(--fs-body);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mini td.num { text-align: right; font-size: var(--fs-label); color: var(--muted); }
+.mini tr.alt td { background: var(--zebra); }
+.mini tr:hover td { background: var(--hover); }
+.mini tr.grp td { background: var(--panel-2); }
+.mini tr.grp:hover td { background: var(--panel-3); }
+.mini tr.child td { color: var(--muted); }
+.mini tr.grp td.name { font-weight: 550; }
+.mini td.path { font-size: var(--fs-label); }
+.mini td.barcell { padding-right: var(--space-2); }
+.mini .bar { height: 6px; }
+.mini .delta.up { color: var(--err); }
+.mini .delta.down { color: var(--ok); }
+.mini td.clickable { cursor: pointer; }
+.mini .rowbtn { color: var(--astra); cursor: pointer; }
+
+/* --------------------------------------------- history / schedules panel */
+.hs-wrap { display: flex; flex-direction: column; }
+.hs-section + .hs-section { border-top: 1px solid var(--border); }
+.hs-head { gap: var(--space-2); }
+.hs-h {
+  margin: 0;
+  font-size: var(--fs-label); font-weight: 600;
+  color: var(--muted); white-space: nowrap;
+}
+.hs-note { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hs-retry { margin-left: var(--space-1); }
+.hs-table td.hs-name { font-weight: 550; }
+.hs-sched-table th:nth-child(1) { width: 26%; }
+.hs-sched-table th:nth-child(2) { width: 46%; }
+.hs-sched-table th:nth-child(3) { width: 28%; }
+.hs-hist-table th:nth-child(1) { width: 22%; }
+.hs-hist-table th:nth-child(2) { width: 46%; }
+.hs-hist-table th:nth-child(3) { width: 16%; }
+.hs-hist-table th:nth-child(4) { width: 16%; }
+.hs-time { white-space: nowrap; }
+
+/* -------------------------------------------------------------- statusbar */
+.statusbar {
+  flex: 0 0 auto;
+  height: 32px;
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: 0 var(--space-5);
+  color: var(--dim);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* Each item is a block so text-overflow actually ellipsizes its inline
+   content (it does nothing on a flex container). Only the long path cells
+   shrink; counters keep their measured width instead of being crushed. */
+.sb { display: block; flex: 0 0 auto; line-height: 23px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb b { margin-left: var(--space-1); color: var(--muted); font-weight: 500; }
+#st-scope { flex: 0 1 auto; max-width: 42%; }
+.sb.sel { flex: 0 1 auto; color: var(--muted); font-size: var(--fs-label); max-width: 38%; }
+.sb-sep { width: 1px; height: 11px; background: var(--border); flex: 0 0 auto; }
+
+/* --------------------------------------------------------------- popovers */
+.recent {
+  position: fixed; top: 58px; right: 12px; z-index: 60;
+  width: 400px; max-height: 60vh;
+  display: flex; flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.recent[hidden] { display: none; }
+.recent-hd {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-label); color: var(--dim);
+}
+.recent-list { overflow: auto; padding: var(--space-1); }
+.recent-item {
+  display: grid; grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: var(--space-2); align-items: center;
+  min-height: 24px;
+  padding: var(--space-1) var(--space-1);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.recent-item:hover { background: var(--hover); }
+.recent-item[aria-current="true"] { background: var(--accent-soft); }
+.recent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
+.recent-dot.done { background: var(--ok); }
+.recent-dot.running { background: var(--accent); animation: pulse 1.2s 1; }
+.recent-dot.error { background: var(--err); }
+.recent-path { font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-meta { font-size: var(--fs-label); color: var(--dim); text-align: right; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- toasts */
+.toasts {
+  /* Bottom-left, clear of the inspector controls on the right: at 764 px the
+     inspector's "Show contents" row sits at the bottom-right of the work
+     area, so a right-anchored toast used to cover it. The width cap keeps a
+     toast inside the centre/folder space even when the right pane is open. */
+  position: fixed; left: 12px; right: auto; bottom: 32px; z-index: 90;
+  display: flex; flex-direction: column; gap: var(--space-1);
+  pointer-events: none;
+  max-width: min(380px, 38vw);
+}
+.toast {
+  padding: var(--space-2) var(--space-2);
+  background: var(--panel-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--astra);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-body); color: var(--text);
+  overflow-wrap: anywhere;
+  animation: toast-in .16s ease-out;
+}
+.toast.leaving { opacity: 0; }
+#scan-path-err, .banner-msg { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 665px) {
+  /* Put transient feedback into the scrolling flow, clear of the result rows. */
+  .toasts { position: static; max-width: none; flex: 0 0 auto; margin: 0 var(--space-2); }
+  .toasts:not(:empty) { margin-bottom: var(--space-2); }
+  .toast { box-shadow: none; }
+  .banner { flex-wrap: wrap; }
+  .banner-msg { flex-basis: 100%; }
+}
+.toast.bad { border-left-color: var(--err); }
+.toast.ok { border-left-color: var(--ok); }
+@keyframes toast-in { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.noscript { padding: var(--space-5); color: var(--text); }
+
+/* ------------------------------------------------------- empty / loading */
+/* Both the table and the treemap use one empty-state shape: a glyph, a short
+   title, one explanatory line and, where it helps, a single action. The point
+   is that "nothing here" always says what to do next. */
+.estate {
+  max-width: 400px;
+  padding: var(--space-4) var(--space-4);
+  text-align: center;
+  color: var(--muted);
+}
+.estate svg { width: 22px; height: 22px; margin: 0 auto var(--space-2); color: var(--dim); }
+.estate-title { color: var(--text); font-size: var(--fs-body); font-weight: 600; }
+.estate-body { margin-top: var(--space-1); font-size: var(--fs-label); line-height: 1.55; color: var(--muted); }
+.estate-act { margin-top: var(--space-3); }
+.estate kbd {
+  font-family: var(--mono); font-size: var(--fs-label);
+  padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--r-s);
+  color: var(--muted); background: var(--panel-2);
+}
+
+/* Skeleton rows teach the shape of the table while the tree is being read:
+   name bar first, then the numeric columns. Only shown for a finished scan
+   whose data has not arrived yet — a running scan gets words, not a shimmer. */
+.skel {
+  width: min(520px, 84%);
+  display: flex; flex-direction: column;
+  gap: max(var(--space-2), calc(var(--row-h) - var(--space-3)));
+  padding: var(--space-1) 0;
+}
+.skel-row { display: grid; grid-template-columns: 42% 15% 12% 12%; gap: var(--space-3); }
+.skel-row span {
+  display: block; height: 7px; border-radius: var(--r-s);
+  background: linear-gradient(90deg, var(--panel-3) 0%, var(--border) 45%, var(--panel-3) 90%);
+  background-size: 220% 100%;
+  animation: skel 1.5s ease-in-out 1;
+}
+.skel-row span:nth-child(2) { justify-self: end; width: 80%; }
+.skel-row span:nth-child(3) { justify-self: end; width: 68%; }
+.skel-row span:nth-child(4) { justify-self: end; width: 60%; }
+@keyframes skel { 0% { background-position: 130% 0; } 100% { background-position: -130% 0; } }
+
+/* The header strip is a layer: once rows move under it, a soft shadow says so. */
+.dt.scrolled .dt-headwrap { box-shadow: var(--head-shadow); }
+
+/* Focus is never invisible: containers get an inset ring so the dense layout
+   does not shift, and the resize gutters light up instead of relying on a
+   1 px line that disappears against the pane borders. */
+.tree:focus-visible, .dt:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.gutter:focus-visible { outline: none; background: var(--accent-soft); }
+.gutter:focus-visible::before { background: var(--focus); width: 3px; }
+.gutter.h:focus-visible::before { width: auto; height: 3px; }
+.dock-gutter:focus-visible { outline: none; background: var(--accent-soft); }
+.dock-gutter:focus-visible::before { background: var(--focus); height: 3px; }
+
+/* A treemap that is still fetching says so, with a spinner, not a frozen box. */
+.tm-empty.busy {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  color: var(--muted);
+}
+.tm-empty.busy::before {
+  content: ""; flex: 0 0 auto;
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin .8s linear 1;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.progress-text { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.dock-meta { max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+.mini-crumb .cseg { flex: 0 1 auto; }
+
+/* ------------------------------------------------------------- responsive */
+/* The strip gives up its least needed facts first; the total never goes. */
+@media (max-width: 1320px) {
+  .li-rate, .li-engine { display: none; }
+  .core { gap: var(--space-3) var(--space-6); }
+}
+@media (max-width: 1180px) {
+  .li-elapsed { display: none; }
+  .crumb .cseg { max-width: 120px; }
+}
+@media (max-width: 1099px) {
+  .pane-toggles { display: inline-flex; }
+  /* Visible labels, not a bare glyph: "Folders" and "Map" stay readable at
+     every width, and aria-pressed reports whether the pane is open. */
+  .ptag { height: 24px; padding: 0 var(--space-1); color: var(--muted); }
+  .split { grid-template-columns: minmax(180px, var(--w-left)) 12px minmax(220px, 1fr) 12px minmax(0, var(--w-right)); }
+  .split.no-left { grid-template-columns: 0 0 minmax(220px, 1fr) 12px minmax(0, var(--w-right)); }
+  .split.no-right { grid-template-columns: minmax(180px, var(--w-left)) 12px minmax(220px, 1fr) 0 0; }
+  .split.no-left.no-right { grid-template-columns: 0 0 minmax(220px, 1fr) 0 0; }
+  #find-age, #find-kind, #find-min, .toolbar .chk.tight { display: none; }
+  .sb-opt { display: none; }
+  .dock-meta { display: none; }
+}
+@media (max-width: 1000px) {
+  .topbar { gap: var(--space-2); }
+  .brand-word, .topactions .txt { display: none; }
+  .topactions .ibtn { width: 34px; padding: 0; justify-content: center; }
+}
+@media (max-width: 980px) {
+  #ct-h { display: none; }
+  .statusbar { gap: var(--space-1); }
+  #status-engine { display: none; }
+  .pane-hd h2 { font-size: var(--fs-label); }
+}
+@media (max-height: 620px) {
+  html, body { overflow-y: auto; }
+  /* Keep the shell at viewport height so the panes shrink instead of growing
+     to their intrinsic content height; the compact rules below fit 429 px.
+     Only windows shorter than the split's minimum fall back to page scroll. */
+  .app { height: 100vh; min-height: 0; }
+}
+@media (max-height: 420px) {
+  .app { height: 420px; min-height: 100vh; }
+}
+
+/* --------------------------------------------------------- reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .progress.indet .progress-fill { width: 100%; opacity: 0.5; transform: none; animation: none; }
+}
+
+/* ===========================================================================
+   View filters, file-type groups, owners, edit-as-you-go age axis and cost.
+   Every colour is a token from the two palettes above, so dark, light and both
+   densities inherit the same rules; the measured contrast ratios are in
+   docs/UI-CONTRAST.md.
+   ========================================================================= */
+
+/* ------------------------------------------------ second toolbar row */
+.toolbar.tb2 {
+  height: var(--toolbar-h);
+  gap: var(--space-2);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.toolbar.tb2 .flt {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  min-width: 0; flex: 0 0 auto;
+}
+.flt-k {
+  font-size: var(--fs-label);
+  color: var(--dim); white-space: nowrap;
+}
+select.input.tiny.flt-group { height: 24px; width: auto; min-width: 96px; max-width: 150px; font-size: var(--fs-label); }
+input.input.flt-min { width: 76px; text-align: right; }
+input.input.cost-rate { width: 74px; text-align: right; }
+input.input.cost-cur { width: 46px; text-align: center; }
+.flt-summary {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 44%; color: var(--muted);
+}
+.flt-summary .strong { color: var(--text); font-weight: 600; }
+.toolbar.tb2 .chk.tight { white-space: nowrap; }
+
+/* ------------------------------------- file-type groups (legend + filter) */
+.gtable td:first-child { padding-left: var(--space-1); }
+.gbtn {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  max-width: 100%; height: calc(var(--row-h) - 4px); min-height: 24px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 1px solid transparent; border-radius: var(--r);
+  background: transparent; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.gbtn:hover { background: var(--hover); border-color: var(--ctl-border); }
+.gbtn[aria-pressed="true"] { background: var(--sel); border-color: var(--accent-line); }
+.gbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.gsw {
+  width: 9px; height: 9px; border-radius: var(--r-s); flex: 0 0 auto;
+  background: var(--sw, var(--accent));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.gname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini tr.gsel td { background: var(--sel); }
+.mini tr.gsel:hover td { background: var(--sel); }
+
+.geditor {
+  padding: var(--space-2) var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--panel);
+}
+.geditor[hidden] { display: none; }
+.geditor-hint {
+  margin: 0 0 var(--space-2); max-width: 74ch;
+  color: var(--muted); font-size: var(--fs-label); line-height: 1.55;
+}
+.gfields {
+  display: grid; gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(186px, 1fr));
+}
+.gfield { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.gfield > span {
+  font-size: var(--fs-label);
+  color: var(--dim);
+}
+.gfield textarea {
+  height: 56px; resize: vertical;
+  font-size: var(--fs-label); line-height: 1.45;
+}
+.gfoot { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap; }
+
+/* ---------------------------------------------- configurable age cut points */
+.ages-ctl .ages-k {
+  font-size: var(--fs-label);
+  color: var(--dim);
+}
+.ages-ctl .ages-f { display: inline-flex; }
+#panel-ages .dcontrols input.input.tiny { width: 58px; text-align: right; }
+#panel-ages .dcontrols input.input.bad {
+  border-color: var(--err);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--err) 24%, transparent);
+}
+#age-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52%; }
+
+@media (max-width: 1280px) {
+  .toolbar.tb2 { gap: var(--space-2); }
+  .toolbar.tb2 .flt-k { font-size: var(--fs-micro); }
+  input.input.flt-min, input.input.cost-rate { width: 64px; }
+  .flt-summary { max-width: 30%; }
+}
+@media (max-width: 980px) {
+  .toolbar.tb2 .flt-k { display: none; }
+  .flt-summary { display: none; }
+}
+
+/* Checkbox and radio colouring. The user-agent default tick is white on the
+   accent, and the dark accent (#5c99f8) only reaches 2.85:1 against white —
+   under the 3:1 non-text minimum. These two values are measured instead:
+   #3d74d6 gives the tick 4.50:1 and the box itself 4.19:1 against the dark
+   panel; the light accent #1b56c4 gives 6.50:1 and 3.24:1. */
+input[type="checkbox"], input[type="radio"] { accent-color: #3d74d6; }
+:root[data-theme="light"] input[type="checkbox"],
+:root[data-theme="light"] input[type="radio"] { accent-color: #1b56c4; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] input[type="checkbox"],
+  :root[data-theme="auto"] input[type="radio"] { accent-color: #1b56c4; }
+}
+
+/* ===========================================================================
+   Treemap view modes, search history, multi-root comparison.
+   Same rules as above: tokens only, so both themes and both densities inherit
+   measured contrast (docs/UI-CONTRAST.md), and every control is keyboard-
+   operable with a visible :focus-visible ring.
+   ========================================================================= */
+
+/* ------------------------------------------------- treemap mode segmented */
+.seg.tm-seg { flex: 0 0 auto; }
+.seg.tm-seg .seg-btn {
+  height: 28px; padding: 0 var(--space-1);
+  letter-spacing: 0.02em;
+}
+.seg.tm-seg .seg-btn:last-child { border-right: 0; }
+
+/* --------------------------------------------------- search history popup */
+.hist-btn {
+  flex: 0 0 auto;
+  width: 24px; padding: 0;
+  justify-content: center;
+  border-color: var(--ctl-border);
+  color: var(--muted);
+}
+.hist-btn:hover { color: var(--text); }
+.hist-btn[aria-expanded="true"] { color: var(--text); background: var(--panel-3); }
+.hist-btn svg { display: block; }
+
+.find-pop {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 55;
+  width: max(300px, 100%);
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--panel-2);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r-s);
+  box-shadow: var(--shadow);
+  padding: var(--space-1) var(--space-1) var(--space-1);
+  font-size: var(--fs-body);
+}
+.find-pop:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.find-pop[hidden] { display: none; }
+.fh-hd {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+  margin-bottom: var(--space-1);
+}
+.fh-title {
+  font-size: var(--fs-label); font-weight: 600;
+  color: var(--muted);
+}
+.fh-group-k {
+  padding: var(--space-1) var(--space-2) 0;
+  font-size: var(--fs-micro);
+  color: var(--dim);
+}
+.fh-item {
+  display: flex; align-items: center; gap: var(--space-1);
+  min-height: 24px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
+  border-radius: var(--r);
+  cursor: pointer;
+  color: var(--text);
+}
+.fh-item:hover { background: var(--hover); }
+.fh-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.fh-item .fh-star { flex: 0 0 12px; color: var(--warn); text-align: center; font-size: var(--fs-micro); }
+.fh-item .fh-q {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-body);
+}
+.fh-item .fh-ts {
+  flex: 0 0 auto;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fh-pin {
+  flex: 0 0 auto;
+  height: 24px; padding: 0 var(--space-1);
+  border: 1px solid transparent; border-radius: var(--r-s);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+.fh-pin:hover { color: var(--text); background: var(--panel-3); border-color: var(--ctl-border); }
+.fh-pin[aria-pressed="true"] { color: var(--warn); }
+.fh-pin:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.fh-empty { padding: var(--space-2); color: var(--muted); font-size: var(--fs-body); line-height: 1.5; }
+.fh-clear[disabled] { opacity: 0.4; cursor: not-allowed; }
+
+/* ------------------------------------------- multi-root comparison strip */
+.multi-strip {
+  flex: 0 0 auto;
+  max-height: calc(var(--row-h) * 4 + 26px);
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  overscroll-behavior: contain;
+}
+.multi-strip[hidden] { display: none; }
+.ms-head, .ms-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 2.4fr) 76px 64px 66px minmax(48px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ms-head {
+  position: sticky; top: 0; z-index: 2;
+  height: 24px;
+  padding: 0 var(--space-2);
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border-soft);
+}
+.ms-k {
+  font-size: var(--fs-micro); font-weight: 600;
+  color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+button.ms-sort {
+  border: 0; background: none;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  min-width: 24px; min-height: 24px;
+}
+button.ms-sort:hover { color: var(--text); }
+button.ms-sort.on { color: var(--text); }
+button.ms-sort::after {
+  content: "";
+  display: inline-block;
+  margin-left: var(--space-1);
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  vertical-align: middle;
+  opacity: 0;
+}
+button.ms-sort[aria-sort="ascending"]::after { border-bottom: 4px solid var(--accent); opacity: 1; }
+button.ms-sort[aria-sort="descending"]::after { border-top: 4px solid var(--accent); opacity: 1; }
+button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.ms-count { font-size: var(--fs-micro); color: var(--dim); white-space: nowrap; padding-right: 0; }
+
+.ms-row {
+  height: var(--row-h);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+  cursor: pointer;
+}
+.ms-row.alt { background: var(--zebra); }
+.ms-row:hover { background: var(--hover); }
+.ms-row.here { background: var(--sel); box-shadow: inset 2px 0 0 var(--accent); }
+.ms-row .ms-name {
+  min-height: 24px;
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: left;
+  border: 0; background: none; padding: 0;
+  font-size: var(--fs-label);
+  color: var(--text);
+  cursor: pointer;
+}
+.ms-row .ms-name:hover { text-decoration: underline; }
+.ms-row .ms-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ms-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.ms-bar { min-width: 0; padding-right: var(--space-1); }
+.ms-bar .bar { width: 100%; }
+
+/* The strip competes for vertical space with the table: below 1100 px the
+   share column folds away and below 980 px it keeps name/size only. */
+@media (max-width: 1100px) {
+  .ms-head, .ms-row { grid-template-columns: minmax(110px, 2.4fr) 76px 64px 66px minmax(28px, 1fr) auto; }
+}
+@media (max-width: 980px) {
+  .multi-strip .ms-bar, .multi-strip .ms-head .ms-bar { display: none; }
+  .ms-head, .ms-row { grid-template-columns: minmax(100px, 1fr) 72px 60px 62px auto; }
+}
+
+/* ===========================================================================
+   View options: highlight legend, column chooser, Δ Size, expand bar
+   Everything here is display-only. No rule in this section changes which rows
+   exist, so aria-rowcount keeps describing the filtered row list exactly.
+   ========================================================================= */
+
+/* The second toolbar carries the view filters and the cost rate. At 1280 px
+   the centre pane is ~520 px wide, which used to clip the right-hand controls;
+   letting this one bar wrap keeps every control reachable at any width. */
+.toolbar.tb2 {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--toolbar-h);
+  padding: var(--space-1) var(--space-2);
+  row-gap: var(--space-1);
+  column-gap: var(--space-1);
+}
+.toolbar.tb2 .flt { flex: 0 0 auto; }
+.viewopts { display: inline-flex; align-items: center; gap: 0; flex: 0 0 auto; }
+#delta-note {
+  flex: 0 1 auto;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#delta-note[data-state="none"] { color: var(--warn); }
+#delta-note[data-state="on"] { color: var(--text); }
+
+/* ---- inline view bars ---------------------------------------------------- */
+.viewbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1);
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-label);
+  min-width: 0;
+}
+.viewbar[hidden] { display: none; }
+.vb-k {
+  font-size: var(--fs-label);
+  color: var(--dim); flex: 0 0 auto;
+}
+.vb-note { color: var(--dim); flex: 1 1 120px; min-width: 0; }
+.vb-thr { flex: 0 0 auto; display: inline-flex; align-items: center; }
+.vb-thr input.input.tiny { width: 78px; }
+.vb-cols { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); flex: 1 1 auto; min-width: 0; }
+.vb-cols .chk { color: var(--muted); }
+.vb-cols .chk input:disabled { opacity: 0.55; }
+
+/* A highlight rule: swatch + label in one pressable chip. The swatch keeps its
+   colour while the rule is off, so the legend still teaches the mapping. */
+.hl-chip {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  height: 24px; padding: 0 var(--space-2) 0 var(--space-1);
+  background: var(--panel);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r);
+  color: var(--muted);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.hl-chip:hover { color: var(--text); background: var(--hover); }
+.hl-chip[aria-pressed="true"] { color: var(--text); border-color: var(--border-soft); background: var(--panel-3); }
+.hl-chip[aria-pressed="false"] { border-style: dashed; }
+.hl-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.hl-chip b { font-weight: 600; color: var(--text); }
+.hl-sw {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 15px;
+  border-radius: var(--r-s);
+  font-style: normal;
+  
+  font-size: var(--fs-micro);
+  line-height: 1;
+  background: var(--panel-2);
+  border: 1px solid var(--border-soft);
+}
+.hl-sw-big { font-weight: 800; color: var(--text); }
+.hl-sw-compress { color: var(--hl-compress); }
+.hl-sw-long { color: var(--hl-long); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 1px; }
+
+/* ---- the three rules themselves ----------------------------------------- */
+/* Bold above the threshold. Weight, not size: a row that changes height would
+   fight the virtual list's fixed row height. */
+.dt-row.hl-big .td { font-weight: 650; }
+.dt-row.hl-big .td.num { font-weight: 650; }
+.trow.hl-big .tlabel { font-weight: 700; }
+
+/* Compressed or sparse: blue on the name. The dotted underline is the
+   long-path rule's cue, so the two can be told apart when both apply. */
+.dt-row.hl-compress .td-name .lbl,
+.trow.hl-compress .tlabel { color: var(--hl-compress); }
+
+.dt-row.hl-long .td-name .lbl,
+.trow.hl-long .tlabel {
+  color: var(--hl-long);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.dt-row.hl-long.hl-compress .td-name .lbl,
+.trow.hl-long.hl-compress .tlabel {
+  color: var(--hl-compress);
+  text-decoration-color: var(--hl-long);
+}
+/* Selection and hover do not erase the cue: the row tint sits behind the text,
+   and these colours already clear 4.8:1 on it. */
+.dt-row.sel.hl-compress .td-name .lbl { color: var(--hl-compress); }
+.dt-row.sel.hl-long .td-name .lbl { color: var(--hl-long); }
+.dt-row.sel.hl-long.hl-compress .td-name .lbl { color: var(--hl-compress); text-decoration-color: var(--hl-long); }
+
+/* ---- Δ Size column ------------------------------------------------------ */
+.td.num.d-up { color: var(--d-up); }
+.td.num.d-down { color: var(--d-down); }
+.td.num.d-flat { color: var(--d-flat); }
+.td.num.d-unknown { color: var(--dim); }
+.dt-row.sel .td.num.d-up { color: var(--d-up); }
+.dt-row.sel .td.num.d-down { color: var(--d-down); }
+.dt-row.sel .td.num.d-flat { color: var(--d-flat); }
+.dt-row.sel .td.num.d-unknown { color: var(--dim); }
+
+/* ---- expand bar -------------------------------------------------------- */
+.expandbar {
+  flex: 0 0 auto;
+  display: flex; flex-direction: column; gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+.expandbar[hidden] { display: none; }
+.xb-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.xb-k {
+  flex: 0 0 auto;
+  font-size: var(--fs-label); color: var(--dim);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.xb-row input.input.tiny { width: 58px; flex: 0 0 auto; }
+.xb-row .btn.small { flex: 0 0 auto; }
+.xb-note {
+  color: var(--dim); font-size: var(--fs-micro); line-height: 1.45;
+  white-space: normal;
+}
+
+/* ====================================================== complexity levels */
+/* One attribute on <html> decides how much UI exists. Simple drops the
+   advanced panels and the data columns that only an expert reads; Normal is
+   the full analyser; Expert adds the engine/threads/priority block and the
+   raw flag word. Everything is CSS, so switching level never re-fetches. */
+:root[data-complexity="simple"] .c-norm,
+:root[data-complexity="simple"] .c-expert,
+:root[data-complexity="normal"] .c-expert { display: none !important; }
+
+.cplx .seg-btn { padding: 0 var(--space-2); letter-spacing: 0.01em; }
+
+/* Inspector: expert diagnostics */
+.insp-diag {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-soft);
+}
+.insp-diag .idg-h {
+  font-size: var(--fs-label);
+  color: var(--dim); margin-bottom: var(--space-1);
+}
+.insp-diag .kv { margin-top: 0; }
+
+/* Copy button in the Contents header: sits between the count and the export
+   formats, and keeps its width when the breadcrumb is squeezed. */
+.ctcopy { display: flex; align-items: center; flex: 0 0 auto; margin-right: 0; }
+#ct-copy { border-color: var(--ctl-border); }
+#ct-copy:disabled { opacity: 0.4; }
+#ct-copy.flash { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); }
+
+/* ======================================================= rich tooltips */
+/* One element, fixed-positioned and clamped to the viewport by the script.
+   It never takes the pointer, so sliding along a row cannot flicker it. */
+.rich-tip {
+  position: fixed; left: 0; top: 0; z-index: 95;
+  max-width: min(440px, calc(100vw - 16px));
+  max-height: min(70vh, 520px);
+  overflow: hidden;
+  padding: var(--space-2) var(--space-2) var(--space-2);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  font-size: var(--fs-label);
+  line-height: 1.45;
+  color: var(--text);
+}
+.rich-tip[hidden] { display: none; }
+.rich-tip .rt-name {
+  font-size: var(--fs-body); font-weight: 600; color: var(--text);
+  overflow-wrap: anywhere;
+}
+.rich-tip .rt-kind {
+  font-size: var(--fs-micro);
+  color: var(--dim); margin-left: var(--space-1); font-weight: 500;
+}
+.rich-tip .rt-path {
+  margin-top: 0;
+  font-size: var(--fs-label);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.rich-tip .rt-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-soft);
+}
+.rich-tip .rt-grid dt { color: var(--dim); white-space: nowrap; }
+.rich-tip .rt-grid dd {
+  margin: 0; text-align: right; color: var(--text);
+  white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.rich-tip .rt-note {
+  margin-top: var(--space-1); padding-top: var(--space-1);
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+}
+
+/* ======================================================== context menu */
+.ctx {
+  position: fixed; left: 0; top: 0; z-index: 96;
+  min-width: 190px; max-width: min(320px, calc(100vw - 16px));
+  padding: var(--space-1);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow);
+  user-select: none;
+}
+.ctx-name {
+  padding: var(--space-1) var(--space-2) var(--space-2); margin-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--muted); font-size: var(--fs-label);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ctx-item {
+  display: block; width: 100%; min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 0; border-radius: var(--r); background: none;
+  color: var(--text); font: inherit; text-align: left; cursor: default;
+}
+.ctx-item:focus { background: var(--sel); outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (forced-colors: active) {
+  .ctx { border: 2px solid CanvasText; box-shadow: none; }
+}
+
+/* ------------------------------------------------------------ a question */
+.ask {
+  width: min(400px, calc(100vw - 32px)); margin: auto;
+  padding: var(--space-5);
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--r-l);
+  box-shadow: var(--shadow);
+}
+.ask::backdrop { background: color-mix(in srgb, #000 45%, transparent); }
+.ask-text { margin: 0 0 var(--space-4); font-size: 14px; line-height: 1.5; }
+.ask-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+@media (forced-colors: active) {
+  .ask { border: 2px solid CanvasText; box-shadow: none; }
+}
+
+/* While a scan runs the rows are a preview: nothing to expand or open yet. */
+.is-live .twist { visibility: hidden; }
+.is-live .trow, .is-live .dt-row { cursor: default; }
+
+/* Chart export button: sits on the legend row under the chart so it can never
+   cover a tile label (it used to overlap the top-right tile). */
+.tm-export {
+  position: static; flex: 0 0 auto; margin-left: auto;
+  height: 24px; padding: 0 var(--space-2);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+.tm-export:hover { color: var(--text); border-color: var(--accent-line); background: var(--panel-3); }
+.tm-export:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tm-export[hidden] { display: none; }
+
+/* A raw flag column only exists at Expert; number alignment as usual. */
+.c-flags { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rich-tip { transition: none; }
+}
+
+/* Narrow windows: wrap the topbar instead of pushing controls off-screen.
+   Measured defect: at 768x431 the shell scrolled to 940px and the Help /
+   Reset view / complexity buttons plus the last table column were clipped. */
+@media (max-width: 900px) {
+  .topbar { flex-wrap: wrap; height: auto; min-height: 46px; row-gap: var(--space-1); gap: var(--space-2); padding: var(--space-1) var(--space-2); }
+  .scanbar { flex: 1 1 100%; order: 2; max-width: none; min-width: 0; }
+  .brand-mark svg { width: 24px; height: 24px; }
+  .viewopts { margin-left: 0; flex-wrap: wrap; gap: 0; }
+  .live { flex-wrap: wrap; gap: var(--space-2); }
+  .split, .pane { min-width: 0; }
+
+  /* The Contents header must carry two labelled pane toggles, the breadcrumb,
+     Copy and the export links inside a ~316 px centre pane at 764 px. Wrap it
+     onto a second row instead of squeezing the breadcrumb and count to zero
+     width (measured before: scrollWidth 354 vs clientWidth 316). */
+  .pane-centre .pane-hd { flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding: var(--space-1) var(--space-2); row-gap: 0; }
+  .pane-centre .pane-hd .crumb { flex: 1 1 60px; min-width: 50px; }
+  .pane-centre .pane-hd .exports { margin-left: auto; }
+}
+
+/* The Contents header must wrap before the breadcrumb and count are squeezed
+   to zero width. A 403 px centre pane at 1280x800 (right pane at its 44vw
+   default) fails the old 900 px viewport query, so the wrap is keyed to the
+   pane's own container width. */
+@container (max-width: 620px) {
+  .pane-centre .pane-hd { flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding: var(--space-1) var(--space-2); row-gap: 0; }
+  .pane-centre .pane-hd .crumb { flex: 1 1 80px; min-width: 60px; }
+  .pane-centre .pane-hd .grow { flex: 1 1 0; min-width: 0; }
+  .pane-centre .pane-hd .exports { margin-left: auto; }
+  /* Same idea for the search toolbar: give the find field a real basis and
+     let the filter/scope controls flow to a second row instead of crushing
+     selects to ~26 px and the min-size field to 14 px. */
+  .pane-centre .toolbar:not(.tb2) {
+    height: auto; min-height: var(--toolbar-h);
+    flex-wrap: wrap; padding: var(--space-1) var(--space-2);
+    row-gap: var(--space-1); column-gap: var(--space-1);
+  }
+  .pane-centre .toolbar:not(.tb2) .findwrap { flex: 1 1 130px; min-width: 120px; }
+  .pane-centre .toolbar:not(.tb2) .input.tiny,
+  .pane-centre .toolbar:not(.tb2) .ibtn,
+  .pane-centre .toolbar:not(.tb2) .chk { flex: 0 0 auto; }
+}
+
+/* Short windows (the documented 764x429 target among them): trim the vertical
+   chrome, drop the second toolbar row and the legend note, keep the inspector
+   action row while hiding its scrolling body, and cap the inspector track so
+   the treemap keeps >= 140 px and the contents table keeps a usable viewport.
+   Placed after the 900 px / container queries so these overrides win there. */
+@media (max-height: 620px) {
+  .topbar {
+    min-height: 0;
+    padding: 0 var(--space-2);
+    row-gap: 0;
+    column-gap: var(--space-1);
+  }
+  .topbar .input, .topbar .btn { height: 24px; }
+  .scanfield { height: 32px; }
+  .path-mirror { line-height: 28px; }
+  .core { padding: var(--space-1) var(--space-3); margin-bottom: var(--space-1); }
+  .core-sample { display: none; }
+  .scanbar { gap: var(--space-1); }
+  .statusbar { height: 22px; }
+  .sb { line-height: 20px; }
+  .dock-bar { height: 28px; }
+
+  .welcome { padding: var(--space-3) var(--space-4); }
+  .welcome h1 { margin-bottom: var(--space-1); }
+  .welcome-paths { margin-top: var(--space-2); }
+  .welcome-tips { margin-top: var(--space-3); }
+  .welcome .btn { margin-top: var(--space-3); }
+  .welcome-note { margin-top: var(--space-2); }
+
+  .pane-centre .pane-hd { padding: 0 var(--space-2); row-gap: 0; }
+  .pane-centre .toolbar:not(.tb2) { padding: 0 var(--space-2); row-gap: 0; column-gap: var(--space-1); }
+  .pane-centre .toolbar:not(.tb2) > .grow { display: none; }
+
+  /* R3-4: this header was a wrapping flex row; longer FR/NL view buttons and
+     "Monter"/"Omhoog" wrapped row 1 onto a second line (46 -> 71 px, treemap
+     137 -> 112). A two-row grid keeps row 1 on one line: the breadcrumb and
+     the segment absorb the slack (ellipsis), never another row; the tile
+     summary keeps row 2 exactly as in English. */
+  .tm-panel .pane-hd {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: var(--space-1); row-gap: 0;
+    height: auto;
+    min-height: 0; padding: 0 var(--space-2) 0 var(--space-2);
+  }
+  .tm-panel .pane-hd > h2 { grid-column: 1; grid-row: 1; }
+  .tm-panel .pane-hd > .mini-crumb { grid-column: 2; grid-row: 1; min-width: 0; flex: none; }
+  .tm-panel .pane-hd > .grow { display: none; }
+  .tm-panel .pane-hd > .tm-seg { grid-column: 3; grid-row: 1; min-width: 0; overflow-x: auto; }
+  .tm-panel .pane-hd > #tm-up { grid-column: 4; grid-row: 1; }
+  .tm-panel .pane-hd > #tm-export { grid-column: 5; grid-row: 1; }
+  .tm-panel .pane-hd > #tm-meta { grid-column: 1 / -1; grid-row: 2; }
+  .tm-panel .pane-hd .tm-seg .seg-btn {
+    padding: 0 var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tm-legend { padding: 0 var(--space-2) var(--space-1); }
+  .tml-note { display: none; }
+
+
+
+
+  .insp-actions { padding: var(--space-1) var(--space-2) var(--space-1); }
+
+  /* R3-7: with the dock open this flex row took 126 px out of the workspace
+     (table 146 -> 74, treemap 137 -> 64; FR 49/39). Below 520 px height the
+     OPEN dock (the #dock element without the .collapsed class that
+     setDockCollapsed() toggles) becomes an overlay drawer anchored to the
+     bottom of the workspace: the panes keep their full height. A collapsed
+     dock stays in flow, so the fresh 764x429 state is byte-for-byte the same
+     layout as before. */
+  .workspace { position: relative; }
+  #dock:not(.collapsed) {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    z-index: 15;
+    height: min(40vh, 220px);
+    max-height: none;
+    box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.4);
+  }
+  #dock:not(.collapsed) .dock-gutter { display: none; }
+  #dock:not(.collapsed) .dock-body {
+    height: auto;
+    max-height: none;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}
+
+/* R3-4 (find toolbar, German wrapping 32 -> 57 px at 764x429): under the
+   short-window rescue the compact <=1099 px control set is the one in play
+   (min size / age / kind / contents are already hidden by the 1099 px rule).
+   Keep the bar on one var(--toolbar-h) row in every locale: the find field
+   takes the slack and elides, the scope segment shrinks by ellipsis rather
+   than pushing a second row. English geometry is unchanged: it already fit
+   on one row at the same 32 px height. */
+@media (max-height: 620px) and (max-width: 1099px) {
+  .pane-centre .toolbar:not(.tb2) {
+    flex-wrap: nowrap;
+    height: var(--toolbar-h);
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 var(--space-2);
+    column-gap: var(--space-1);
+    row-gap: 0;
+  }
+  .pane-centre .toolbar:not(.tb2) .findwrap {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .pane-centre .toolbar:not(.tb2) .input.find {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pane-centre .toolbar:not(.tb2) .hist-btn { flex: 0 0 auto; }
+  .pane-centre .toolbar:not(.tb2) .seg {
+    flex: 0 0 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .pane-centre .toolbar:not(.tb2) .seg-btn {
+    flex: 0 1 auto;
+    padding: 0 var(--space-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pane-centre .toolbar:not(.tb2) .find-status { max-width: 44px; }
+}
+
+/* ------------------------------------------------------------ target floor */
+/* WCAG 2.2 AA (2.5.8): every pressable control is at least --target-min in
+   both dimensions. Individual rules above may still grow with content; this
+   floor is the guarantee that none of them shrinks below 24 x 24 CSS px. */
+.btn, .ibtn, .seg-btn, .tab, .scan-tab, .scan-tab-close, .chipbtn, .xbtn,
+.hl-chip, .gbtn, .tm-export, .fh-pin, .fh-item, .recent-item, .hist-btn,
+.lang-select, .chk, .input, button.ms-sort, .ms-row .ms-name, .cseg {
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+}
+
+/* --------------------------------------------------------- settings sheet */
+/* A native <dialog> opened with showModal(): theme, amount of detail, row
+   height, language and layout. The same sheet at every window width. */
+.topbar-more-menu {
+  position: fixed;
+  top: 58px; right: 12px; left: auto; bottom: auto;
+  margin: 0;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 70px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-l);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.topbar-more-menu::backdrop { background: rgba(18, 10, 28, 0.28); }
+.topbar-more-menu[open] { display: flex; flex-direction: column; }
+.topbar-more-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-3) 0 var(--space-4); }
+.topbar-more-k { font-family: var(--display); font-size: 17px; font-weight: 600; }
+.topbar-more-close { font-size: 17px; }
+.topbar-more-slot { display: grid; gap: var(--space-4); padding: var(--space-2) var(--space-4) var(--space-4); min-width: 0; }
+.set-row { display: grid; gap: var(--space-1); min-width: 0; }
+.set-k { font-size: var(--fs-label); color: var(--muted); }
+.set-row .seg { display: flex; }
+.set-row .seg-btn { flex: 1 1 0; height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.set-row .btn, .set-row .input { width: 100%; height: 34px; }
+
+/* --------------------------------------------------- prefers-contrast: more */
+/* The base --muted/--dim tokens already clear 4.5:1 on every surface (dark:
+   9.21/6.88 on --bg, 7.94/5.93 on --panel-3; light: 7.14/5.67 and 6.88/5.46).
+   When the user asks for more contrast, push the secondary text, borders and
+   focus ring further so they stay unambiguous. */
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #c9d4e0;
+    --dim: #bcc9d7;
+    --border: #46566a;
+    --ctl-border: #93a4b6;
+    --focus: #d6e6ff;
+  }
+  :root[data-theme="light"] {
+    --muted: #2c363f;
+    --dim: #37424c;
+    --border: #9aa8b6;
+    --ctl-border: #566370;
+    --focus: #0b2f7a;
+  }
+  /* R3-5: every component's own :focus-visible rule sets `outline: 2px …`
+     with higher specificity (.seg-btn:focus-visible = 0,2,0) than the old
+     bare `:focus-visible { outline-width: 3px }` (0,1,0), so the measured
+     ring stayed 2 px. Restate the ring on each component and win with
+     !important; offset/style stay as each component defines them. */
+  :focus-visible,
+  .trow:focus-visible, .dt-row:focus-visible, .tab:focus-visible, .cseg:focus-visible,
+  .recent-item:focus-visible, #treemap:focus-visible, .tree:focus-visible, .dt:focus-visible,
+  .modal :focus-visible,
+  .btn:focus-visible, .ibtn:focus-visible, .seg-btn:focus-visible, .scan-tab:focus-visible,
+  .scan-tab-close:focus-visible, .xbtn:focus-visible, .chipbtn:focus-visible,
+  .gbtn:focus-visible, .hl-chip:focus-visible, .tm-export:focus-visible,
+  .input:focus-visible, select.input:focus-visible, select.input.lang-select:focus-visible,
+  .lang-select:focus-visible, .find-pop:focus-visible, .gutter:focus-visible,
+  .dock-gutter:focus-visible {
+    outline-width: 3px !important;
+  }
+  /* The resize gutters draw their ring as the inset bar/background rather
+     than an outline; give them a real 3 px ring too so the measured width
+     holds on the separator controls. */
+  .gutter:focus-visible, .dock-gutter:focus-visible {
+    outline: 3px solid var(--focus) !important;
+    outline-offset: -3px !important;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: light) {
+  :root[data-theme="auto"] {
+    --muted: #2c363f;
+    --dim: #37424c;
+    --border: #9aa8b6;
+    --ctl-border: #566370;
+    --focus: #0b2f7a;
+  }
+}
+
+/* ------------------------------------------------------------ forced colors */
+/* Windows High Contrast / forced-colors: custom backgrounds, shadows and tint
+   tokens are stripped by the browser, so focus rings, control borders, active
+   tabs, selected rows and the treemap frame are re-stated with system colours
+   (Canvas/CanvasText, ButtonFace/ButtonText, Highlight/HighlightText). */
+@media (forced-colors: active) {
+  :focus-visible,
+  .trow:focus-visible, .dt-row:focus-visible, .tab:focus-visible, .cseg:focus-visible,
+  .recent-item:focus-visible, #treemap:focus-visible, .tree:focus-visible, .dt:focus-visible,
+  .modal :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+  .btn, .ibtn, .seg-btn, .tab, .scan-tab, .scan-tab-close, .chipbtn, .xbtn,
+  .hl-chip, .gbtn, .tm-export, .fh-pin, .hist-btn, button.ms-sort,
+  .cseg, .recent-item, .fh-item {
+    border: 1px solid ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+    forced-color-adjust: none;
+  }
+  .input, select.input, .lang-select {
+    border: 1px solid ButtonText;
+    background-color: Canvas;
+    color: CanvasText;
+    forced-color-adjust: none;
+  }
+  /* R3-8: the base lang-select rule (select.input.lang-select) is more
+     specific and kept its transparent border/background + token muted ink. */
+  select.input.lang-select {
+    border-color: ButtonText;
+    background-color: Canvas;
+    color: CanvasText;
+    forced-color-adjust: none;
+  }
+  /* R3-2/R3-5 (topbar spill): the generic 1 px border above added a left
+     border to every segment button (border: 0 in the base sheet), widening
+     the topbar by 2-3 px and clipping Help. Keep the base geometry: only
+     the 1 px divider between buttons, and no border on scan tabs inside
+     their already-bordered wrapper. */
+  .seg .seg-btn { border: 0; border-right: 1px solid ButtonText; }
+  .seg .seg-btn:last-child { border-right: 0; }
+  .scan-tab { border: 0; }
+  .btn.primary {
+    background-color: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .btn[disabled], .ibtn:disabled { color: GrayText; border-color: GrayText; }
+  .seg-btn[aria-pressed="true"], .ibtn[aria-pressed="true"],
+  .ibtn[aria-expanded="true"], .gbtn[aria-pressed="true"],
+  .hl-chip[aria-pressed="true"] {
+    background-color: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    forced-color-adjust: none;
+  }
+  .tab[aria-selected="true"], .scan-tab[aria-selected="true"],
+  .scan-tab-wrap[data-active="true"] {
+    border-color: Highlight !important;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* R3-2: the selected scan tab used HighlightText on transparent over the
+     wrapper's Canvas (black-on-black in HC dark, white-on-white in HC light)
+     so the label disappeared. Paint the wrapper and the tab Highlight with
+     HighlightText ink — the same system pair Windows uses for selection —
+     and keep the state/dot readable on it. */
+  .tab[aria-selected="true"] {
+    background-color: Highlight !important;
+    color: HighlightText !important;
+    border-color: Highlight !important;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+  .scan-tab-wrap[data-active="true"] {
+    background-color: Highlight !important;
+    color: HighlightText !important;
+    forced-color-adjust: none;
+  }
+  .scan-tab-wrap[data-active="true"] .scan-tab,
+  .scan-tab-wrap[data-active="true"] .scan-tab-name,
+  .scan-tab-wrap[data-active="true"] .scan-tab-state {
+    color: HighlightText !important;
+    background-color: Highlight !important;
+  }
+  .scan-tab-wrap[data-active="true"] .scan-tab-dot { background-color: HighlightText !important; }
+  .dt-row.sel, .dt-row.sel:hover, .trow.sel, .ms-row.here,
+  .mini tr.gsel td, .recent-item[aria-current="true"] {
+    background-color: Highlight !important;
+    color: HighlightText !important;
+    forced-color-adjust: none;
+  }
+  .dt-row.sel .td, .dt-row.sel .td.num, .dt-row.sel .td .lbl,
+  .dt-row.sel .td.pinned, .trow.sel .tlabel, .trow.sel .tc.num,
+  .recent-item[aria-current="true"] .recent-path,
+  .recent-item[aria-current="true"] .recent-meta {
+    color: HighlightText !important;
+    background-color: Highlight !important;
+  }
+  .dt-row.sel .td.pinned { box-shadow: none; }
+  .trow.sel, .dt-row.sel { border-left-color: Highlight !important; }
+  #treemap, .tm-wrap { border: 1px solid CanvasText; }
+  .tm-empty { color: CanvasText; border: 1px dashed CanvasText; }
+  .modal, .recent, .find-pop, .rich-tip,
+  .topbar-more-menu { border: 2px solid CanvasText; box-shadow: none; background-color: Canvas; color: CanvasText; }
+  .topbar-more-menu::backdrop { background: transparent; }
+  .topbar-more-slot .ibtn, .topbar-more-slot .lang-wrap,
+  .topbar-more-slot .lang-select {
+    border: 1px solid ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+    forced-color-adjust: none;
+  }
+  .topbar-more-slot .lang-select { background-color: Canvas; color: CanvasText; }
+  .bar, .pcttrack { border: 1px solid CanvasText; background-color: Canvas; }
+  .bar > i, .pcttrack > i { background-color: Highlight; }
+  .badge, .gsw, .hl-sw, .tml-sw { border-color: CanvasText; forced-color-adjust: none; }
+  .twist::before { border-left-color: CanvasText; }
+  .gutter, .dock-gutter { background-color: Canvas; forced-color-adjust: none; }
+  .gutter::before, .dock-gutter::before { background-color: CanvasText !important; }
+  .gutter:hover::before, .gutter.dragging::before, .gutter:focus-visible::before,
+  .dock-gutter:hover::before, .dock-gutter.dragging::before, .dock-gutter:focus-visible::before {
+    background-color: Highlight !important;
+  }
+  .gutter:focus-visible, .dock-gutter:focus-visible {
+    background-color: Canvas;
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
+  .seg-btn:focus-visible { outline: 2px solid Highlight !important; outline-offset: -2px !important; }
+  .estate svg, .flag.neg { color: CanvasText; }
+}
+
+/* --- 2026-12-17 UX review follow-ups: hooks added by the HTML pass --------- */
+.opt-note { margin: var(--space-1) 0 0; color: var(--dim); font-size: var(--fs-micro); }
+@media (max-height: 620px) {
+  .welcome-extra { display: none; }
+}
+
+/* ===========================================================================
+   R3-1: true single-column reflow at <=665 px (320 px included).
+   The desktop three-pane grid needs ~721 px and .app{overflow:hidden} clipped
+   it; here the panes stack in one column (contents, then treemap+inspector,
+   then folders), the topbar wraps every control into reachable rows, and the
+   page itself scrolls vertically. .app stops clipping (overflow stays
+   visible, height auto) so document.scrollWidth is the real layout width —
+   no hidden overflow to fake a pass.
+   R4-1 covered the wrapped topbar + More sheet up to the 603 px the unwrapped
+   topbar needs.
+   R5-1: widened to 665 px; the full bar still wraps to three rows below
+   665 px (measured two-row threshold is 665 px), so the narrow layout covers
+   that band.
+   ========================================================================= */
+@media (max-width: 665px) {
+  html, body {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+  .app {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  /* ---- topbar: brand and actions on one row, the scan field below ---- */
+  .topbar { flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+  .scanbar { flex: 1 1 100%; order: 3; max-width: none; flex-wrap: wrap; }
+  .scanfield { flex: 1 1 100%; }
+  .core { grid-template-columns: minmax(0, 1fr); }
+  .core-facts { flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+
+  /* ---- advanced options bar wraps instead of overflowing ---- */
+  .advanced { flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+  .advanced .fld.grow { flex: 1 1 100%; }
+
+  /* ---- one column, panes in reading order ---- */
+  .workspace { min-height: 0; }
+  .work { display: block; min-height: 0; }
+  .split {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+  .split > .gutter,
+  .split #gutter-rv { display: none; }
+  .split.no-left .pane-tree,
+  .split.no-right .pane-right { display: none; }
+
+  .pane { width: 100%; min-width: 0; }
+
+  .pane-centre {
+    order: 1;
+    height: 80vh;
+    min-height: 420px;
+    max-height: 640px;
+  }
+  .pane-right {
+    order: 2;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(200px, 300px) auto;
+    margin-top: var(--space-2);
+  }
+  .pane-tree {
+    order: 3;
+    height: 280px;
+    margin-top: var(--space-2);
+  }
+  .tm-wrap { min-height: 140px; }
+  .tm-panel .pane-hd { display: flex; flex-wrap: wrap; }
+  .insp { width: 100%; min-height: 140px; max-height: 320px; }
+  .insp-body, .insp-scroll { width: 100%; }
+
+  /* ---- welcome fits the narrow pane ---- */
+  .welcome { padding: var(--space-4) var(--space-3); }
+  .welcome-in { max-width: 100%; width: 100%; }
+  .welcome p, .welcome-note { max-width: 100%; }
+  .welcome .btn { max-width: 100%; }
+
+  /* ---- dock sits in flow below the panes; capped so the stack scrolls ---- */
+  .dock { max-height: 60vh; }
+
+  /* ---- fixed popover never wider than the viewport ---- */
+  .recent { width: min(380px, calc(100vw - 24px)); }
+
+  .statusbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 22px;
+    padding: 0 var(--space-2);
+    row-gap: 0;
+    overflow: visible;
+  }
+}
+
+/* A 1366 x 768 laptop leaves about 690 px for the page. The map is what people
+   came for, so it gets the room of the inspector there, and "Details" puts the
+   inspector in its place for as long as it is wanted. The bottom panel is lower. */
+.insp-toggle { display: none; }
+@media (max-height: 860px) and (min-width: 666px) {
+  .pane-right { grid-template-rows: minmax(0, 1fr); }
+  #gutter-rv, .insp { display: none; }
+  .insp-toggle { display: inline-flex; }
+  .pane-right.show-insp .tm-panel { display: none; }
+  .pane-right.show-insp .insp { display: flex; }
+  .pane-right.show-insp .insp-scroll { display: block; }
+  .dock-body { height: min(var(--dock-h), 108px); }
+}
+
+/* Half a small laptop screen, or a window zoomed to 200%: one line above the
+   panes instead of three, and one line in the header of the list. */
+@media (max-height: 620px) and (min-width: 666px) {
+  .topbar { flex-wrap: nowrap; }
+  .topbar .brand { margin: 0; padding: 0; }
+  .scanbar { flex: 1 1 auto; order: 0; }
+  .core { padding: 0 var(--space-3); min-height: 32px; margin-bottom: var(--space-1); align-items: center; }
+  .core-total, .live-item { flex-direction: row; align-items: baseline; gap: var(--space-1); }
+  .core-total .v { font-size: 16px; line-height: 1.3; }
+  .live-item .v { font-size: 13px; }
+  .tm-panel .pane-hd { grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto auto auto; }
+  .tm-panel .pane-hd > #insp-show { grid-column: 4; grid-row: 1; }
+  .tm-panel .pane-hd > #tm-up { grid-column: 5; }
+  .tm-panel .pane-hd > #tm-export { grid-column: 6; }
+}
+@media (max-height: 620px) and (min-width: 666px) and (max-width: 1099px) {
+  /* The status bar names the folder, Ctrl+C copies, Backspace goes up. */
+  .pane-centre .pane-hd { flex-wrap: nowrap; min-height: 32px; }
+  .pane-centre .pane-hd .crumb, .pane-centre .pane-hd .ctcopy, .pane-centre .pane-hd .count, .tm-panel .mini-crumb,
+  .tm-panel #tm-h, .tm-panel #tm-export { display: none; }
+  .tm-panel .pane-hd { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .tm-panel .pane-hd > .tm-seg { grid-column: 1; justify-self: start; }
+  .tm-panel .pane-hd > #insp-show { grid-column: 2; }
+  .tm-panel .pane-hd > #tm-up { grid-column: 3; }
+}
+
+.cols-note { margin-left: var(--space-2); color: var(--dim); }
+
+/* A pane this narrow has room for one thing in its toolbar: finding. */
+@container (max-width: 380px) {
+  .pane-centre .toolbar:not(.tb2) .hist-btn { display: none; }
+  .pane-centre .toolbar:not(.tb2) .findwrap { flex: 1 1 120px; min-width: 120px; }
+}
+
+/* The colours are the information here, so high contrast keeps them; the frame
+   makes the pale ones visible on any background. */
+@media (forced-colors: active) {
+  .cs-seg, .cs-item i { forced-color-adjust: none; outline: 1px solid CanvasText; }
+  .cs-item { border: 1px solid ButtonText; background: ButtonFace; color: ButtonText; }
+  .insp-toggle { border: 1px solid ButtonText; }
+}
+
+/* Additional controls must not displace the results out of the window. */
+.viewbar, .toolbar.tb2 { max-height: min(28vh, 156px); overflow: auto; }
+#col-btn { color: var(--astra); flex: 0 0 auto; }
+.insp .pane-hd, .pane-tree .pane-hd {
+  flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding-block: var(--space-1);
+}
+.insp .pane-hd .ibtn, .pane-tree .pane-hd .ibtn { flex-shrink: 0; }
+.insp .pane-hd .grow, .pane-tree .pane-hd .grow { min-width: 0; }
+.pane-right { container-type: inline-size; }
+@container (max-width: 440px) {
+  .insp .pane-hd { gap: var(--space-1); }
+  .insp .pane-hd .ibtn { padding-inline: var(--space-1); }
+  .tm-panel .pane-hd .tm-seg { flex-wrap: wrap; }
+  .tm-panel .pane-hd .tm-seg .seg-btn { flex: 0 0 auto; }
+  .pane-centre .pane-hd .count { display: none; }
+}
+@media (max-height: 620px) and (min-width: 666px) {
+  .pane-centre .toolbar:not(.tb2) .findwrap { min-width: 100px; }
+  .pane-centre .toolbar:not(.tb2) { overflow-x: auto; }
+  .pane-centre .pane-hd { gap: var(--space-1); }
+  .tm-panel .pane-hd .tm-seg { flex-wrap: wrap; }
+}
+@media (max-width: 880px) and (max-height: 620px) and (min-width: 666px) {
+  .pane-centre .toolbar:not(.tb2) .seg { display: none; }
+}
+@media (min-width: 666px) and (max-height: 860px) {
+  .pane-right.show-insp .insp-scroll { overflow: auto; }
+}
+@media (max-width: 665px) {
+  .pane-right .insp-scroll { display: block; overflow: auto; }
+  .pane-centre .pane-hd { gap: var(--space-1); }
+  .statusbar .sb { max-width: 100%; }
+}
+
+@media (max-width: 319px) {
+  .topbar { padding: var(--space-1); }
+  .topactions, .scanbar { flex-wrap: wrap; max-width: 100%; }
+  .topactions .ibtn { width: 28px; }
+  .pane-toggles { flex-wrap: wrap; }
+  .pane-centre .pane-hd .crumb, .pane-centre .pane-hd .ctcopy { display: none; }
+  .pane-centre, .pane-right { min-height: 480px; }
+  .pane-right { grid-template-rows: auto auto; }
+  .pane-right .tm-wrap { height: 200px; flex: none; }
+  .core, .core-facts { gap: var(--space-1); }
+  .core-total .v { font-size: 20px; }
+  .cs-key, .cs-item { white-space: normal; flex-wrap: wrap; }
+  .toolbar .seg, .tm-panel .seg { max-width: 100%; }
+  .statusbar { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 380px) {
+  .pane-centre .toolbar:not(.tb2) { flex-wrap: wrap; height: auto; overflow: visible; }
+  .pane-centre .toolbar:not(.tb2) .seg { flex-wrap: wrap; max-width: 100%; }
+  .pane-centre .toolbar:not(.tb2) .findwrap { min-width: 96px; }
+  .pane-centre .toolbar:not(.tb2) .seg-btn { flex: 0 0 auto; }
+}
+@media (max-width: 240px) {
+  .pane-right .tm-panel .pane-hd { padding-inline: var(--space-1); }
+  .pane-right .tm-panel .pane-hd .tm-seg { max-width: 100%; }
+  #tm-meta, #brand-ver, .cols-note { white-space: normal; overflow-wrap: anywhere; }
+  #ct-foot { height: auto; min-height: var(--target-min); }
+  .statusbar .sb { white-space: normal; }
+  .statusbar .sb-sep { display: none; }
+  .statusbar #st-scope, .statusbar #status-sel { white-space: nowrap; }
+  .pane-right .kv dd { overflow-wrap: anywhere; }
+}
+/* Help at phone width (<= 460 px, WCAG 1.4.10 reflow at 320): the key column's
+   white-space: nowrap made the table 80 px (nl 97, de 145, fr 137, es 77)
+   wider than .modal-body, so the About text scrolled sideways. Above this
+   width the table fits and the desktop layout is unchanged. break-word (not
+   anywhere) keeps the column at least as wide as the longest key word, so
+   "Backspace," and "Pfeiltasten" break at spaces, never mid-word. The
+   shortcut-checkbox label is longer in nl/de and gets the same treatment. */
+@media (max-width: 460px) {
+  .help-keys th { white-space: normal; overflow-wrap: break-word; }
+  .help-shortcuts { white-space: normal; align-items: flex-start; }
+  .help-shortcuts input { margin-top: 2px; }
+}

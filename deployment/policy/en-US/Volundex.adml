@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Volundex - Group Policy texts (English). SPDX-License-Identifier: Apache-2.0 -->
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Volundex</displayName>
+  <description>Settings for the Volundex disk space analyzer</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_Volundex_1_0">Volundex 1.0 or later</string>
+      <string id="Volundex">Volundex</string>
+      <string id="Volundex_Help">Volundex shows what fills a disk. A setting made here applies to every user of the computer and cannot be changed in the app or on the command line. Volundex reads these settings each time it starts.</string>
+      <string id="Volundex_Scan">Scanning</string>
+      <string id="Volundex_Filter">What a scan counts</string>
+      <string id="Volundex_Security">Network and logging</string>
+
+      <string id="Engine">Scan method</string>
+      <string id="Engine_Help">Sets how Volundex reads a drive.
+
+Automatic: reads the file table of the drive when Volundex runs as administrator, and the folders one by one otherwise.
+File table only: fast, but a scan fails without administrator rights.
+Folders only: never reads the drive directly.
+
+If you enable this policy setting, every scan uses the method you choose.
+
+If you disable or do not configure this policy setting, Volundex uses Automatic unless the user chooses another method.</string>
+      <string id="Engine_auto">Automatic</string>
+      <string id="Engine_mft">File table only (needs administrator rights)</string>
+      <string id="Engine_walk">Folders only</string>
+
+      <string id="Threads">Number of scan threads</string>
+      <string id="Threads_Help">Limits how many threads a scan uses. Fewer threads put less load on the computer and on file servers, but a scan takes longer.
+
+If you enable this policy setting, every scan uses the number you enter. 0 means one thread per processor core. Volundex never uses more than 64.
+
+If you disable or do not configure this policy setting, Volundex uses one thread per processor core unless the user chooses another number.</string>
+
+      <string id="Priority">Scan priority</string>
+      <string id="Priority_Help">Sets how scans share the processor with other programs.
+
+If you enable this policy setting, every scan runs at the priority you choose. Lowest or Idle suits computers that people are working on.
+
+If you disable or do not configure this policy setting, scans run at normal priority unless the user chooses another one.</string>
+      <string id="Priority_idle">Idle</string>
+      <string id="Priority_lowest">Lowest</string>
+      <string id="Priority_normal">Normal</string>
+      <string id="Priority_above">Above normal</string>
+      <string id="Priority_highest">Highest</string>
+
+      <string id="MaxDepth">Maximum folder depth</string>
+      <string id="MaxDepth_Help">Limits how many folder levels below the starting folder a scan reads. Anything deeper is not counted, so totals are lower than the real use.
+
+If you enable this policy setting, scans stop at the level you enter. 0 means no limit.
+
+If you disable or do not configure this policy setting, scans have no limit unless the user sets one.</string>
+
+      <string id="ScheduleMinutes">Interval for scheduled scans</string>
+      <string id="ScheduleMinutes_Help">Sets the interval, in minutes, that Volundex carries in its settings for scheduled scans. This policy setting does not create a scheduled task.
+
+If you enable this policy setting, the interval you enter applies. 0 means not scheduled.
+
+If you disable or do not configure this policy setting, the user decides.</string>
+
+      <string id="Exclude">Folders and files to leave out</string>
+      <string id="Exclude_Help">Lists names or paths that scans skip and do not count. Enter one pattern per line; * stands for any text and ? for one character.
+
+Examples:
+*\node_modules\*
+*\Temp\*
+
+If you enable this policy setting, only this list applies. Users cannot add to it or remove from it.
+
+If you disable or do not configure this policy setting, the user decides what to leave out.</string>
+
+      <string id="OnlyExt">Count only these file types</string>
+      <string id="OnlyExt_Help">Limits scans to files with certain extensions. Enter the extensions without a dot, separated by commas, for example: jpg,png
+
+If you enable this policy setting, all other files are left out of every total.
+
+If you disable or do not configure this policy setting, scans count every file type unless the user sets a filter.</string>
+
+      <string id="OnlyNewer">Count only recently changed files</string>
+      <string id="OnlyNewer_Help">Limits scans to files changed within a period. Enter a number followed by d (days), w (weeks), m (months) or y (years), for example: 30d
+
+If you enable this policy setting, older files are left out of every total.
+
+If you disable or do not configure this policy setting, scans count files of any age unless the user sets a filter.</string>
+
+      <string id="OnlyOwner">Count only files of this owner</string>
+      <string id="OnlyOwner_Help">Limits scans to files that belong to one owner. Enter the account as DOMAIN\user; * stands for any text.
+
+If you enable this policy setting, files of other owners are left out of every total.
+
+If you disable or do not configure this policy setting, scans count the files of every owner unless the user sets a filter.</string>
+
+      <string id="OnlyArchiveBit">Count only files that are ready for archiving</string>
+      <string id="OnlyArchiveBit_Help">Limits scans to files with the archive attribute, which Windows sets when a file changes and many backup programs clear. This shows how much the next backup has to copy.
+
+If you enable this policy setting, files without the attribute are left out of every total.
+
+If you disable this policy setting, users cannot turn this filter on.
+
+If you do not configure this policy setting, the user decides.</string>
+
+      <string id="EventLog">Write errors to the Windows event log</string>
+      <string id="EventLog_Help">Sends errors and audit events of Volundex to the Application log of Windows as well, where your monitoring can collect them. Volundex always writes its own audit file.
+
+If you enable this policy setting, the events are also written to the Application log.
+
+If you disable this policy setting, they are not, and users cannot turn this on.
+
+If you do not configure this policy setting, the user decides. The default is off.</string>
+
+      <string id="AllowBind">Allow access from other computers</string>
+      <string id="AllowBind_Help">Decides whether the web service of Volundex ("volundex serve --bind") may listen on the network. The Volundex app itself is only reachable from the same computer and does not need this.
+
+If you enable this policy setting, an administrator can let Volundex listen on a network address. An access token is still required.
+
+If you disable or do not configure this policy setting, Volundex refuses to listen on anything but the computer itself.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="Engine">
+        <dropdownList refId="Engine_Value" noSort="true" defaultItem="0">Method:</dropdownList>
+      </presentation>
+      <presentation id="Threads">
+        <decimalTextBox refId="Threads_Value" defaultValue="4">Threads (0 = one per core):</decimalTextBox>
+      </presentation>
+      <presentation id="Priority">
+        <dropdownList refId="Priority_Value" noSort="true" defaultItem="1">Priority:</dropdownList>
+      </presentation>
+      <presentation id="MaxDepth">
+        <decimalTextBox refId="MaxDepth_Value" defaultValue="0">Levels (0 = no limit):</decimalTextBox>
+      </presentation>
+      <presentation id="ScheduleMinutes">
+        <decimalTextBox refId="ScheduleMinutes_Value" defaultValue="1440">Minutes (1440 = once a day, 0 = not scheduled):</decimalTextBox>
+      </presentation>
+      <presentation id="Exclude">
+        <text>One pattern per line:</text>
+        <multiTextBox refId="Exclude_Value" />
+      </presentation>
+      <presentation id="OnlyExt">
+        <textBox refId="OnlyExt_Value">
+          <label>Extensions, separated by commas:</label>
+        </textBox>
+      </presentation>
+      <presentation id="OnlyNewer">
+        <textBox refId="OnlyNewer_Value">
+          <label>Changed within (for example 30d):</label>
+        </textBox>
+      </presentation>
+      <presentation id="OnlyOwner">
+        <textBox refId="OnlyOwner_Value">
+          <label>Owner (DOMAIN\user):</label>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

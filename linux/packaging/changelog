@@ -1,0 +1,11 @@
+volundex (1.0.0) unstable; urgency=medium
+
+  * First Linux (Ubuntu 24.04) build of Volundex.
+  * Portable core: walk engine, duplicate finder, reports (CSV, JSON, HTML,
+    XLSX, PDF, SQLite, RTF, XML, text), snapshots, diff/compare, built-in
+    HTTP API and the embedded web UI.
+  * Windows-only engines and integrations are compiled out: MFT reader, VSS,
+    USN journal, Windows service, Event Log, registry/policy and Explorer
+    integration, printing, SMB shares, VHD/VHDX images, scheduled tasks.
+
+ -- The Volundex Authors <volundex@localhost>  Fri, 18 Dec 2026 12:00:00 +0000

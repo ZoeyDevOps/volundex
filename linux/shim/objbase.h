@@ -1,0 +1,20 @@
+// Volundex - POSIX objbase/COM shim. SPDX-License-Identifier: Apache-2.0
+#pragma once
+#ifndef VOLUNDEX_LINUX_OBJBASE_H
+#define VOLUNDEX_LINUX_OBJBASE_H
+#include "windows.h"
+#ifndef COINIT_APARTMENTTHREADED
+#define COINIT_APARTMENTTHREADED 0x2
+#define COINIT_MULTITHREADED     0x0
+#define COINIT_DISABLE_OLE1DDE   0x4
+#define COINIT_SPEED_OVER_MEMORY 0x8
+#endif
+#ifndef CLSCTX_INPROC_SERVER
+#define CLSCTX_INPROC_SERVER 0x1
+#define CLSCTX_INPROC_HANDLER 0x2
+#define CLSCTX_LOCAL_SERVER 0x4
+#define CLSCTX_INPROC_SERVER16 0x8
+#define CLSCTX_REMOTE_SERVER 0x10
+#define CLSCTX_ALL 0x17
+#endif
+#endif

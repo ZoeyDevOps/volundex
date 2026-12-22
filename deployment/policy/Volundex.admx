@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Volundex - Group Policy template. SPDX-License-Identifier: Apache-2.0
+     Writes the values that docs/POLICY.md describes to HKLM\SOFTWARE\Policies\Volundex.
+     tools/check_admx.py compares this file with the keys and limits in src/. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="volundex" namespace="Volundex.Policies.Volundex" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Volundex_1_0" displayName="$(string.SUPPORTED_Volundex_1_0)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Volundex" displayName="$(string.Volundex)" explainText="$(string.Volundex_Help)" />
+    <category name="Volundex_Scan" displayName="$(string.Volundex_Scan)">
+      <parentCategory ref="Volundex" />
+    </category>
+    <category name="Volundex_Filter" displayName="$(string.Volundex_Filter)">
+      <parentCategory ref="Volundex" />
+    </category>
+    <category name="Volundex_Security" displayName="$(string.Volundex_Security)">
+      <parentCategory ref="Volundex" />
+    </category>
+  </categories>
+  <policies>
+    <policy name="Engine" class="Machine" displayName="$(string.Engine)" explainText="$(string.Engine_Help)" presentation="$(presentation.Engine)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Scan" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <enum id="Engine_Value" valueName="engine" required="true">
+          <item displayName="$(string.Engine_auto)">
+            <value>
+              <string>auto</string>
+            </value>
+          </item>
+          <item displayName="$(string.Engine_mft)">
+            <value>
+              <string>mft</string>
+            </value>
+          </item>
+          <item displayName="$(string.Engine_walk)">
+            <value>
+              <string>walk</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Threads" class="Machine" displayName="$(string.Threads)" explainText="$(string.Threads_Help)" presentation="$(presentation.Threads)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Scan" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <decimal id="Threads_Value" valueName="threads" required="true" minValue="0" maxValue="4096" />
+      </elements>
+    </policy>
+    <policy name="Priority" class="Machine" displayName="$(string.Priority)" explainText="$(string.Priority_Help)" presentation="$(presentation.Priority)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Scan" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <enum id="Priority_Value" valueName="priority" required="true">
+          <item displayName="$(string.Priority_idle)">
+            <value>
+              <string>idle</string>
+            </value>
+          </item>
+          <item displayName="$(string.Priority_lowest)">
+            <value>
+              <string>lowest</string>
+            </value>
+          </item>
+          <item displayName="$(string.Priority_normal)">
+            <value>
+              <string>normal</string>
+            </value>
+          </item>
+          <item displayName="$(string.Priority_above)">
+            <value>
+              <string>above</string>
+            </value>
+          </item>
+          <item displayName="$(string.Priority_highest)">
+            <value>
+              <string>highest</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="MaxDepth" class="Machine" displayName="$(string.MaxDepth)" explainText="$(string.MaxDepth_Help)" presentation="$(presentation.MaxDepth)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Scan" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <decimal id="MaxDepth_Value" valueName="max-depth" required="true" minValue="0" maxValue="4096" />
+      </elements>
+    </policy>
+    <policy name="ScheduleMinutes" class="Machine" displayName="$(string.ScheduleMinutes)" explainText="$(string.ScheduleMinutes_Help)" presentation="$(presentation.ScheduleMinutes)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Scan" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <decimal id="ScheduleMinutes_Value" valueName="schedule-minutes" required="true" minValue="0" maxValue="1000000" />
+      </elements>
+    </policy>
+    <policy name="Exclude" class="Machine" displayName="$(string.Exclude)" explainText="$(string.Exclude_Help)" presentation="$(presentation.Exclude)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Filter" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <multiText id="Exclude_Value" valueName="exclude" required="true" />
+      </elements>
+    </policy>
+    <policy name="OnlyExt" class="Machine" displayName="$(string.OnlyExt)" explainText="$(string.OnlyExt_Help)" presentation="$(presentation.OnlyExt)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Filter" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <text id="OnlyExt_Value" valueName="only-ext" required="true" />
+      </elements>
+    </policy>
+    <policy name="OnlyNewer" class="Machine" displayName="$(string.OnlyNewer)" explainText="$(string.OnlyNewer_Help)" presentation="$(presentation.OnlyNewer)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Filter" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <text id="OnlyNewer_Value" valueName="only-newer" required="true" />
+      </elements>
+    </policy>
+    <policy name="OnlyOwner" class="Machine" displayName="$(string.OnlyOwner)" explainText="$(string.OnlyOwner_Help)" presentation="$(presentation.OnlyOwner)" key="SOFTWARE\Policies\Volundex">
+      <parentCategory ref="Volundex_Filter" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <elements>
+        <text id="OnlyOwner_Value" valueName="only-owner" required="true" />
+      </elements>
+    </policy>
+    <policy name="OnlyArchiveBit" class="Machine" displayName="$(string.OnlyArchiveBit)" explainText="$(string.OnlyArchiveBit_Help)" key="SOFTWARE\Policies\Volundex" valueName="only-archive-bit">
+      <parentCategory ref="Volundex_Filter" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="EventLog" class="Machine" displayName="$(string.EventLog)" explainText="$(string.EventLog_Help)" key="SOFTWARE\Policies\Volundex" valueName="eventlog">
+      <parentCategory ref="Volundex_Security" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="AllowBind" class="Machine" displayName="$(string.AllowBind)" explainText="$(string.AllowBind_Help)" key="SOFTWARE\Policies\Volundex" valueName="allow-bind">
+      <parentCategory ref="Volundex_Security" />
+      <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>

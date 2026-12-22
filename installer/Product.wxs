@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Volundex - WiX v3 (3.14) source for the per-machine MSI.
+
+  Layout (per-machine; the exe is x64):
+    %ProgramFiles%\Volundex                     -> program files
+    HKLM\...\CurrentVersion\Uninstall\Volundex  -> Settings > Apps entry
+    all-users Start Menu                      -> shortcuts
+    user PATH (opt-in PathFeature)            -> optional PATH entry
+
+  InstallScope="perMachine", InstallPrivileges="elevated" and ALLUSERS=1 make
+  this a per-machine package: installing prompts for elevation and the product
+  is registered for the whole machine. That is what makes Settings > Apps able
+  to offer a working Modify/Repair entry: Windows Installer only writes
+  ModifyPath=MsiExec.exe /I{ProductCode} for per-machine products - a per-user
+  (managed) install gets NoModify=1 and ModifyPath=MsiExec.exe /X{ProductCode}
+  on its own ARP row, which is exactly how Modify ended up hidden and pointing
+  at uninstall (measured on HKLM ARP after an elevated install).
+
+  The Windows Installer-generated Add/Remove Programs row
+  (HKLM\...\Uninstall\{ProductCode}) is the only one: no ARPSYSTEMCOMPONENT and
+  no hand-written twin. Suppressing the native row and authoring a second entry
+  left the suppressed one carrying NoModify=1 in the registry, and produced two
+  entries for one product. With ALLUSERS=1 and a real feature tree the native
+  row carries Modify (msiexec /i) and Repair by itself.
+
+  Component GUIDs were regenerated when the scope changed (uuid5 over the DNS
+  namespace, "dendro.component.permachine.x64:<component name>"): a component
+  GUID must always describe the same keypath, and these components changed
+  keypath (HKCU marker values -> files / HKLM markers) and install directory
+  (LocalAppData -> Program Files). Reusing the old per-user GUIDs across a
+  scope change is the classic way a major upgrade silently refuses to replace
+  files. ProductCode likewise moved to uuid5(dns,
+  "dendro.permachine.x64:<version>"); scripts\msi-identity.ps1 still derives
+  the per-user name, so compute the per-machine GUID with:
+      python -c "import uuid; print(uuid.uuid5(uuid.NAMESPACE_DNS,'dendro.permachine.x64:<version>'))"
+
+  Build: candle -ext WixUIExtension -dProductVersion=1.0.0 Product.wxs
+         light -ext WixUIExtension -cultures:en-us Product.wixobj
+  (installer\build-installers.ps1 does this and takes the version from the
+  exe's VERSIONINFO, so the MSI cannot be built with a stale version.)
+-->
+<?ifndef ProductVersion ?>
+  <?error ProductVersion is undefined. Pass -dProductVersion=<x.y.z>; build-installers.ps1 reads it from volundex.exe. ?>
+<?endif?>
+<?ifndef PublisherUrl ?>
+  <?error PublisherUrl is undefined. Pass -dPublisherUrl=https://...; build-installers.ps1 reads it from installer/publisher.json. ?>
+<?endif?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+
+  <!--
+    IDENTITY - read before touching the two GUIDs below (internal audit B4).
+
+    UpgradeCode {F707E891-D18F-4C33-803E-E0BF16A31C2E} is the product lineage.
+      NEVER change it. It is how a newer MSI finds and removes the older one;
+      a new UpgradeCode makes the two packages unrelated, so an upgrade installs
+      side by side and the fleet ends up with two Volundex entries in Settings >
+      Apps and a stale exe on disk. This value predates 1.0.0 and must outlive it.
+
+    ProductCode {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3} is THIS version's
+      identity. It changed when the scope changed - deliberately. The old
+      {0F173C4E-72B8-58C6-B2A2-1CE3C9A239D1} (uuid5 of
+      "dendro.peruser.x64:1.0.0") is the registration of the per-user product;
+      reusing it in a per-machine package would register two different products
+      under one ProductCode (per-user and per-machine contexts), and neither
+      msiexec, nor Intune detection, nor MajorUpgrade could tell them apart.
+      A new ProductCode plus the unchanged UpgradeCode lets MajorUpgrade find
+      and remove the old per-user install by lineage. It is derived, not
+      random - {uuid5(DNS namespace, "dendro.permachine.x64:1.0.0")} - so it can
+      be recomputed rather than invented. It must remain stable for a given
+      version: rebuild 1.0.0 and you get the same code, so Intune/SCCM detection
+      and a repair reinstall keep working; ship 1.0.1 and it must change, or
+      MajorUpgrade treats the new package as the old one. Before the scope
+      change this attribute was {0F173C4E-...} and even earlier Id="*", which
+      made WiX generate a fresh ProductCode on every build.
+  -->
+  <Product Id="7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3"
+           Name="Volundex"
+           Language="1033"
+           Version="$(var.ProductVersion)"
+           Manufacturer="The Volundex Authors"
+           UpgradeCode="f707e891-d18f-4c33-803e-e0bf16a31c2e">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             InstallPrivileges="elevated"
+             Platform="x64"
+             Description="Volundex $(var.ProductVersion) - disk-space intelligence for Windows"
+             Comments="Per-machine installation. Apache-2.0 licensed." />
+
+    <!-- ALLUSERS=1 is emitted by WiX itself for InstallScope="perMachine"
+         (verified in the built MSI's Property table): the product installs for
+         all users of the machine and its public properties (INSTALLDIR,
+         Start Menu) resolve to the machine locations. -->
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Volundex is already installed."
+                  Schedule="afterInstallValidate"
+                  AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Zero-touch estate rule: msiexec inherits this property for every
+         install mode, so a silent /qn rollout can never be interrupted by a
+         reboot (exit 3010 is possible only when a reboot is pending; the
+         runbook documents 3010 handling anyway, because OS file-in-use state
+         is outside this package's control). -->
+    <Property Id="REBOOT" Value="ReallySuppress" />
+
+    <!-- Product icon for the MSI itself and for the ARP entry. -->
+    <Icon Id="VolundexIcon.ico" SourceFile="volundex.ico" />
+    <Property Id="ARPPRODUCTICON" Value="VolundexIcon.ico" />
+    <!-- Help/About links in Settings > Apps: from installer/publisher.json via
+         build-installers.ps1, the one place the public URL is set
+         (tools/publisher_url.py; review O55-01). -->
+    <Property Id="ARPHELPLINK" Value="$(var.PublisherUrl)" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.PublisherUrl)" />
+
+    <!-- Never install on top of the NSIS setup (review O55-04). Both packages
+         register under one ARP key; stacked, uninstalling either one deletes
+         the other's Settings entry (and the setup's uninstaller deletes the
+         files and the HKLM\Software\TheVolundexAuthors\Volundex key the MSI's
+         PathEntry lives in). Only the setup writes the InstallDir value, so
+         its presence means the setup is installed. "Installed" keeps repair
+         and removal of an existing MSI install working regardless. The setup
+         refuses the mirror case itself (MsiEnumRelatedProducts by UpgradeCode). -->
+    <Property Id="VOLUNDEX_SETUP_INSTALLDIR">
+      <RegistrySearch Id="VolundexSetupInstallDir" Root="HKLM"
+                      Key="Software\TheVolundexAuthors\Volundex" Name="InstallDir"
+                      Type="raw" Win64="yes" />
+    </Property>
+    <Condition Message="Volundex is already installed by the setup program (volundex-setup). Remove it in Settings &gt; Apps first; the setup program and this MSI cannot be installed on top of each other.">
+      <![CDATA[Installed OR NOT VOLUNDEX_SETUP_INSTALLDIR]]>
+    </Condition>
+    <!-- ARPNOMODIFY is NOT authored here. WixUI_InstallDir authors it (=1) and
+         WixUI_Advanced does not; that single property is what decides whether
+         Windows registers the product as modifiable at all. Measured, not
+         assumed: with InstallDir the installed ARP row carried NoModify=1 and
+         ModifyPath=MsiExec.exe /X, and the Property table showed ARPNOMODIFY=1
+         although this file never wrote it. -->
+    <!-- No ARPSYSTEMCOMPONENT and no hand-written ARP row. Suppressing the
+         installer's row and authoring a twin under Uninstall\Volundex produced
+         two entries for one product, and the suppressed one still said
+         NoModify=1 in the registry - anything enumerating ARP saw it. The
+         native row, with ALLUSERS=1 and a real feature tree, carries Modify
+         and Repair by itself. -->
+
+    <!-- WixUI_InstallDir: licence -> install dir -> progress -> finish, and on
+         a second run MaintenanceWelcomeDlg -> MaintenanceTypeDlg (Change /
+         Repair / Remove). It authors ARPNOMODIFY=1 (WixUI_InstallDir.wxs:76 in
+         the extension library), which makes Windows register the product as
+         non-modifiable; that single row is stripped from the built MSI's
+         Property table by deployment/strip-arnomodify.ps1. WixUI_Advanced does
+         not author it, but hardcodes [ProgramFilesFolder] (x86) for an x64
+         package, so it is not usable here. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <UIRef Id="WixUI_InstallDir" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <!-- 64-bit Program Files: the exe is x64 and the package is per-machine.
+           With ALLUSERS=1 ProgramFiles64Folder resolves to %ProgramFiles%. -->
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="Volundex">
+
+          <!-- Per-machine installs key file components on the file itself;
+               repair then detects and restores the keypath binary. -->
+          <Component Id="MainExecutable" Guid="81C7FB12-DD26-5E6F-9AB7-19B0935A784B" Win64="yes">
+            <File Id="VolundexExe"
+                  Name="volundex.exe"
+                  KeyPath="yes"
+                  Source="..\build\installer-payload\volundex.exe"
+                  Vital="yes" />
+            <RemoveFolder Id="RemoveINSTALLDIR" Directory="INSTALLDIR" On="uninstall" />
+          </Component>
+
+          <!-- The app: opens Volundex without a console window. uuid5(dns,
+               "dendro.component.permachine.x64:AppExecutable"). -->
+          <Component Id="AppExecutable" Guid="FB9FBFF4-1F75-5A2D-BE62-D0E2B6D08D7D" Win64="yes">
+            <File Id="VolundexAppExe"
+                  Name="VolundexApp.exe"
+                  KeyPath="yes"
+                  Source="..\build\installer-payload\VolundexApp.exe"
+                  Vital="yes" />
+          </Component>
+
+          <Component Id="Documentation" Guid="60A5DFFB-E24E-59A7-A47F-80D18D1F59CE" Win64="yes">
+            <File Id="LicenseFile" Name="LICENSE" KeyPath="yes" Source="..\build\installer-payload\LICENSE" />
+            <File Id="NoticeFile" Name="NOTICE" Source="..\build\installer-payload\NOTICE" />
+            <File Id="ReadmeFile" Name="README.md" Source="..\build\installer-payload\README.md" />
+          </Component>
+
+          <!-- Optional machine-PATH entry; referenced by PathFeature below.
+               Machine scope on purpose: the estate installs as SYSTEM, and a
+               per-user (HKCU) PATH entry would land in the SYSTEM profile,
+               where no interactive user ever benefits from it. The volundex-path
+               helper used by the NSIS setup targets the same value
+               (HKLM\...\Session Manager\Environment\Path) so both installers
+               add the same machine PATH entry. -->
+          <Component Id="PathEnvironment" Guid="2C0C3050-8583-58C4-B923-334004C3B78A" Win64="yes">
+            <Environment Id="VolundexPath"
+                         Name="PATH"
+                         Value="[INSTALLDIR]"
+                         Permanent="no"
+                         Part="last"
+                         Action="set"
+                         System="yes" />
+            <!-- HKLM keypath: the Environment value is machine data
+                 (System="yes"), and the KeyPath must match that scope. The
+                 PathFeature is opt-in, so the Environment value only lands on
+                 machines where the feature was explicitly enabled with
+                 ADDLOCAL=PathFeature.
+                 GUID note: this GUID was regenerated when the component moved
+                 from a user-PATH (HKCU keypath) to a machine-PATH keypath - a
+                 GUID must always describe the same keypath
+                 (uuid5(dns, "dendro.component.permachine.x64:PathEnvironmentMachine")). -->
+            <RegistryValue Root="HKLM"
+                           Key="Software\TheVolundexAuthors\Volundex"
+                           Name="PathEntry"
+                           Type="integer"
+                           Value="1"
+                           KeyPath="yes" />
+          </Component>
+
+        </Directory>
+      </Directory>
+
+      <!-- Start Menu (all-users Start Menu under ALLUSERS=1) -->
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="VolundexMenuFolder" Name="Volundex">
+          <Component Id="StartMenuShortcuts" Guid="914E6DC8-5228-5917-A913-3331EDF1201F" Win64="yes">
+            <!-- VolundexApp.exe needs no arguments: it starts volundex.exe hidden,
+                 on a port the OS picks, so two sessions on an RDS/AVD host do
+                 not fight over 8787 (internal audit M10). -->
+            <Shortcut Id="GuiShortcut"
+                      Name="Volundex"
+                      Description="See what fills your disk"
+                      Target="[INSTALLDIR]VolundexApp.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="VolundexIcon.ico" />
+            <Shortcut Id="CliShortcut"
+                      Name="Volundex CLI"
+                      Description="Command prompt in the Volundex install folder"
+                      Target="[SystemFolder]cmd.exe"
+                      Arguments="/k cd /d &quot;[INSTALLDIR]&quot;"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="VolundexIcon.ico" />
+            <RemoveFolder Id="RemoveVolundexMenuFolder" Directory="VolundexMenuFolder" On="uninstall" />
+            <!-- Shortcuts are per-user objects: ICE38/ICE43/ICE57 require the
+                 component's KeyPath to be an HKCU value even in a per-machine
+                 package (Windows Installer writes it to the installing user's
+                 hive and removes it on uninstall). -->
+            <RegistryValue Root="HKCU"
+                           Key="Software\TheVolundexAuthors\Volundex"
+                           Name="StartMenu"
+                           Type="integer"
+                           Value="1"
+                           KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <!-- Intune / SCCM / third-party detection commonly reads InstallLocation
+         from the Add/Remove Programs row. Windows Installer only writes it when
+         ARPINSTALLLOCATION is set during the install: measured on the live
+         machine, the 1.0.0 package left InstallLocation empty (battery3:
+         "FAIL InstallLocation set"). Set it after CostFinalize so it carries
+         the real directory, in both sequences. -->
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize" Sequence="both" />
+
+    <Feature Id="ProductFeature" Title="Volundex" Level="1" Display="expand">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="AppExecutable" />
+      <ComponentRef Id="Documentation" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+
+    <!--
+      OPTIONAL, OFF BY DEFAULT (Level 1000): append the install folder to the
+      MACHINE PATH and remove it again on uninstall. Enable with:
+          msiexec /i volundex-1.0.0.msi ADDLOCAL=PathFeature
+      Machine scope, matching the NSIS setup's PATH checkbox: a silent estate
+      install runs as SYSTEM, and a per-user PATH entry would land in the
+      SYSTEM profile where no user benefits from it. Known Windows Installer
+      caveat: the Environment table can rewrite PATH as REG_SZ, which would
+      freeze other products' %VAR% entries on machines whose PATH is
+      REG_EXPAND_SZ - prefer the volundex-path helper (deployment ships it inside
+      the NSIS setup) if that matters on the target estate.
+    -->
+    <Feature Id="PathFeature"
+             Title="Add Volundex to the machine PATH"
+             Description="Append the install folder to the system PATH so 'volundex' works in any terminal."
+             Level="1000">
+      <ComponentRef Id="PathEnvironment" />
+    </Feature>
+
+  </Product>
+</Wix>
