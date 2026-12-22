@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 # ---------------------------------------------------------------- version
-# src/volundex_version.h is the single source of truth (internal audit B4).
+# src/volundex_version.h is the single source of truth.
 # Read it here so the CMake project version, the VERSIONINFO resource and the
 # installer build all agree with what `volundex --version` prints.
 set(VOLUNDEX_VERSION_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/src/volundex_version.h")

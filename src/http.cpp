@@ -28,7 +28,7 @@ namespace volundex {
 namespace {
 constexpr size_t kMaxHeader = 64 * 1024;
 constexpr size_t kMaxBody   = 64ull * 1024 * 1024;
-// Fixed worker pool (audit M1): at most this many threads ever serve requests,
+// Fixed worker pool: at most this many threads ever serve requests,
 // so idle sockets can no longer grow the process one thread at a time.
 constexpr int kMaxWorkers = 64;
 // Connections waiting for a worker. Beyond this the accept loop closes the
@@ -819,7 +819,7 @@ void HttpServer::serve_one(uintptr_t sock) {
     SOCKET s = (SOCKET)sock;
     // Everything below - recv_exact/parse included - lives inside the try:
     // an escaping bad_alloc from a 64 MiB body used to reach std::terminate
-    // and kill every in-flight scan with the process (audit M1).
+    // and kill every in-flight scan with the process.
     try {
         Conn c{s, {}};
         std::string remote;

@@ -54,7 +54,7 @@ Unicode true
 ; --- Product metadata -------------------------------------------------------
 ; APP_VERSION comes from build-installers.ps1, which reads it from volundex.exe's
 ; VERSIONINFO - which CMake generated from src\volundex_version.h. That is the one
-; version source; do not hard-code a number here (internal audit B4).
+; version source; do not hard-code a number here.
 !define APP_NAME        "Volundex"
 !ifndef APP_VERSION
   !error "APP_VERSION is undefined: pass /DAPP_VERSION=x.y.z (installer\build-installers.ps1 does this and reads it from volundex.exe)."
@@ -150,7 +150,7 @@ VIAddVersionKey "LegalCopyright"  "${APP_COPYRIGHT}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_GUI}"
 ; No --port: the server asks the OS for a free port and opens the browser at the
 ; port it actually bound, so a second user session on RDS/AVD/Citrix does not
-; fail to bind 8787 and silently show nothing (internal audit M10).
+; fail to bind 8787 and silently show nothing.
 !define MUI_FINISHPAGE_RUN_TEXT "Start Volundex now"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 

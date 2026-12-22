@@ -49,7 +49,7 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
 
   <!--
-    IDENTITY - read before touching the two GUIDs below (internal audit B4).
+    IDENTITY - read before touching the two GUIDs below.
 
     UpgradeCode {F707E891-D18F-4C33-803E-E0BF16A31C2E} is the product lineage.
       NEVER change it. It is how a newer MSI finds and removes the older one;
@@ -230,7 +230,7 @@
           <Component Id="StartMenuShortcuts" Guid="914E6DC8-5228-5917-A913-3331EDF1201F" Win64="yes">
             <!-- VolundexApp.exe needs no arguments: it starts volundex.exe hidden,
                  on a port the OS picks, so two sessions on an RDS/AVD host do
-                 not fight over 8787 (internal audit M10). -->
+                 not fight over 8787. -->
             <Shortcut Id="GuiShortcut"
                       Name="Volundex"
                       Description="See what fills your disk"

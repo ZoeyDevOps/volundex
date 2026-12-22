@@ -342,7 +342,7 @@ std::wstring task_xml(const std::wstring& desc, const std::wstring& exe,
 // port 0, read back what it was given, close it. The server socket uses
 // SO_EXCLUSIVEADDRUSE, so a fixed port means the second user session on an
 // RDS/AVD/Citrix host fails to bind, prints an error and exits - the shortcut
-// then appears to do nothing (internal audit M10). An OS-chosen port gives every
+// then appears to do nothing. An OS-chosen port gives every
 // session its own. The probe and the real bind are two calls, so the caller
 // retries with a fresh port if the server reports a bind failure.
 bool pick_free_port(const std::string& bind_addr, int& port) {

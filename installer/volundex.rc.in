@@ -5,7 +5,7 @@
 // version Windows (and Intune, and `Install-Volundex.ps1`) reads is the same
 // number `volundex --version` prints. Before this resource existed the exe had no
 // version metadata at all, so ARP entries and Intune detection rules could not
-// tell one build from another (internal audit B4, R-5).
+// tell one build from another.
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO

@@ -30,7 +30,7 @@
 //     recognised after opendir() resolved it (fstat on the directory fd), so
 //     the walk stops instead of growing until the process dies.
 //
-// Invariants kept from walk.cpp (audit M6, M8):
+// Invariants kept from walk.cpp:
 //
 //   * every dedupe and cycle key is (device, inode);
 //   * which name of a multi-name inode owns its bytes is decided after the

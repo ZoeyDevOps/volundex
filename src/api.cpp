@@ -324,7 +324,7 @@ static bool icontains_blob(const wchar_t* hay, size_t hay_len,
     return false;
 }
 
-// Data directory (audit B3): every path-taking endpoint resolves against
+// Data directory: every path-taking endpoint resolves against
 // exactly one directory, so the API cannot be turned into an arbitrary-path
 // file write. `data_dir` is the base (usually ...\Volundex); snapshots live in
 // its "snapshots" subdirectory, history in "history.tsv" and schedules in
@@ -575,7 +575,7 @@ inline wchar_t lower_w(wchar_t c) {
     return (c >= L'A' && c <= L'Z') ? (wchar_t)(c + (L'a' - L'A')) : c;
 }
 
-// Shared validation for every path that arrives in a request (audit B3):
+// Shared validation for every path that arrives in a request:
 //   - "\"-prefixed paths are refused outright: leading \\ is either UNC (which
 //     would make Windows hand out the user's NTLM hash to a remote host) or an
 //     NT object-manager prefix such as \??\, which used to sail past the old
@@ -661,7 +661,7 @@ bool canonical_request_path(const std::string& raw, const std::string& base_dir,
     return true;
 }
 
-// The resolver for every path that arrives in a request body (audit B3): the
+// The resolver for every path that arrives in a request body: the
 // path must name something inside `base_dir`. Relative names ("x.volundex") land
 // in the snapshot directory, which is what the UI wants.
 bool resolve_confined(const std::string& raw, const std::string& base_dir,
@@ -826,7 +826,7 @@ bool resolve_confined(const std::string& raw, const std::string& base_dir,
     return true;
 }
 
-// Constant-time token comparison (audit minor): the old `!=` let a local
+// Constant-time token comparison: the old `!=` let a local
 // process measure response-time deltas to recover the token one character at
 // a time. Length-independent accumulate-then-compare; the caller treats any
 // non-zero accumulator as "mismatch".
@@ -1460,7 +1460,7 @@ void emit_tree(Json& j, const Tree& t, uint32_t id, int depth, int max_depth, in
 // True when a Host/Origin authority names this machine's loopback interface.
 // Parses the host token exactly - a prefix test would accept
 // "127.0.0.1:8899.evil.com", which is precisely the rebinding trick.
-// `listen_port` pins the port (audit minor): the old code accepted any port,
+// `listen_port` pins the port: the old code accepted any port,
 // so "Origin: http://localhost:9999" plus a stolen cookie answered 200.
 // `require_port` is set for Origin, which a browser always sends with an
 // explicit non-default port; Host may legally omit it.
@@ -1762,7 +1762,7 @@ std::string presented_token(const Request& req, int listen_port) {
 }
 
 // One gate for the whole API. It runs twice on every request: in HttpServer's
-// pre-body gate (audit M1 - on the request line + headers, before a byte of
+// pre-body gate (on the request line + headers, before a byte of
 // the body is read, so an unauthenticated 60 MB POST is refused without ever
 // buffering it) and again at dispatch as defence in depth. Returns false and
 // fills `res` to reject.
@@ -1781,7 +1781,7 @@ bool api_preflight(const Request& req, Response& res, const std::string& token,
     // and Sec-Fetch-Site names plainly when the request came from
     // another site. Without this, any web page could drive the local API
     // - including the snapshot writer's file path. The port is compared too:
-    // "http://localhost:9999" used to pass (audit minor).
+    // "http://localhost:9999" used to pass.
     auto origin = req.headers.find("origin");
     if (origin != req.headers.end() && !local_authority(origin->second, listen_port, true, names)) {
         fail(res, 403, "cross-origin request rejected");
@@ -1822,7 +1822,7 @@ bool api_preflight(const Request& req, Response& res, const std::string& token,
         token_equal(req.q("key"), close_key))
         return true;
     const std::string got = presented_token(req, listen_port);
-    // Constant-time compare (audit minor); an address never carries the token.
+    // Constant-time compare; an address never carries the token.
     if (!token_equal(got, token)) { fail(res, 401, "unauthorized"); return false; }
     return true;
 }
@@ -3413,7 +3413,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
     }));
 
     srv.route("POST", "/api/v1/diff", auth([snap_root](const Request& req, Response& res) {
-        // Same confined resolver as the snapshot writer (audit B3/minor):
+        // Same confined resolver as the snapshot writer:
         // loading "\??\C:\...\x.volundex" used to pass and "\??\UNC\..." would
         // have reached the SMB redirector. Snapshot files must now live in the
         // snapshot directory.

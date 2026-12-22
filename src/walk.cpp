@@ -6,7 +6,7 @@
 // syscall pattern but returns no allocation size, forcing a per-file open.
 //
 // Two invariants make the result reproducible and bounded, and both used to be
-// violated (audit M6, M8):
+// violated:
 //
 //   * every dedupe and cycle key is (volume serial, file reference number). The
 //     serial is what stops a followed mount point from welding unrelated files on

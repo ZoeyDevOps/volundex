@@ -3,7 +3,7 @@
 # Exit code is the contract with Intune/SCCM: 0 only when everything that was
 # asked for actually happened. The previous version ended in `exit 0` on every
 # path, so a locked file, a denied registry write or a surviving directory was
-# reported to the fleet as a successful removal (internal audit).
+# reported to the fleet as a successful removal.
 #
 # It also removes the `volundex schedule` tasks that point at the exe being
 # deleted - otherwise every device keeps a Task Scheduler entry whose action is

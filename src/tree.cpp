@@ -177,7 +177,7 @@ void Tree::aggregate() {
 // Naming one owner is what stops hardlinks from inflating a directory total, but
 // *which* name was named used to be "whichever worker saw the inode first", so
 // the same tree attributed the same bytes to different directories on different
-// runs (audit M6: WinSxS moved by 100-200 MB between identical scans, and a
+// runs (WinSxS moved by 100-200 MB between identical scans, and a
 // weekly diff reported growth that never happened). The rule below is a function
 // of the names alone - the lexicographically smallest full path - so it cannot
 // depend on the thread schedule.
@@ -1014,7 +1014,7 @@ std::wstring scanned_file(const std::string& utf8_path) {
 // Hand-parsed rather than handed to strtod. strtod also accepts "inf", "nan",
 // "0x10" and exponent forms, and converting any of those - or a negative value,
 // or 1e30 - to uint64_t is undefined behaviour, which is exactly what the old
-// version did with "--min-size 1e30" (audit MINOR: unchecked float conversion).
+// version did with "--min-size 1e30" (unchecked float conversion).
 // Only "digits [. digits] [unit]" is a size, every digit is range-checked, and
 // the final multiply is checked in integer arithmetic, so a size either fits in
 // 64 bits or is rejected.
@@ -1090,7 +1090,7 @@ uint64_t parse_size(const std::string& s, bool* ok) {
 //
 // Deliberately not parse_size. "--port 8k" used to mean 8192 because the port
 // went through the size parser, and values above 65535 or below 1 were truncated
-// into an int and handed to bind() (audit MINOR: the same parser reads --port).
+// into an int and handed to bind() (the same parser reads --port).
 // The error text names the problem so the caller can print it verbatim.
 bool parse_port(const std::string& s, int& port, std::string& err) {
     err.clear();
@@ -1492,7 +1492,7 @@ bool owner_selftest(std::string& report) {
 
     // ------------------------------------------------------------- size parsing
     // Every one of these used to be either undefined behaviour or a silently
-    // wrong number (audit MINOR: unchecked float conversion, "--port 8k").
+    // wrong number (unchecked float conversion, "--port 8k").
     {
         struct sc { const char* in; uint64_t want; bool ok; };
         static const sc cases[] = {
@@ -1837,7 +1837,7 @@ bool owner_selftest(std::string& report) {
     }
 
     // A second name is not a second file: the rollup must agree with
-    // ScanStats.files, which counts inodes (audit MINOR: the API returned two
+    // ScanStats.files, which counts inodes (the API returned two
     // different `files` values for one scan).
     {
         Tree t;

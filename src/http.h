@@ -68,7 +68,7 @@ class HttpServer {
 public:
     using Handler = std::function<void(const Request&, Response&)>;
     // Runs on the request line + headers alone, before a single byte of the
-    // body is read (audit M1). Return false and fill `res` to reject the
+    // body is read. Return false and fill `res` to reject the
     // request without ever buffering its body.
     using Gate = std::function<bool(const Request&, Response&)>;
     // Observes every finished response (including gate rejections and the

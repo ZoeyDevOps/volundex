@@ -45,7 +45,7 @@ function Get-ExeVersion {
     # generates from src\volundex_version.h. It is the only value Intune, SCCM,
     # ARP and Detect-Volundex.ps1 can compare, so refuse a binary without one:
     # silently registering "1.0.0" (the old fallback) meant every future release
-    # was indistinguishable from the first (internal audit B4, R-5).
+    # was indistinguishable from the first.
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { throw "volundex.exe not found at $Path." }
     $info = (Get-Item -LiteralPath $Path).VersionInfo
@@ -178,7 +178,7 @@ function Set-StartMenuShortcut {
     # arguments and passes no --port. The server asks the OS for a free port and opens the browser at the
     # one it actually bound. A fixed 8787 plus SO_EXCLUSIVEADDRUSE means the second
     # user session on an RDS/AVD/Citrix host fails to bind, prints an error into a
-    # console that closes, and the user sees nothing at all (internal audit M10).
+    # console that closes, and the user sees nothing at all.
     $target = Join-Path $InstallDir 'VolundexApp.exe'
     # A shortcut to a missing VolundexApp.exe opens nothing (and used to be saved
     # as a dead .lnk while the install still reported success). The payload is
@@ -543,8 +543,7 @@ if (-not (Test-Path -LiteralPath $uninstSrc)) {
 # Stop only instances of THIS install path. The old blanket
 # `Get-Process volundex | Stop-Process -Force` killed every user's session and
 # every per-user copy on the box, which on an RDS/AVD host is a room full of
-# people losing their window - and it did it without a word
-# (internal audit "Install kills other users' sessions").
+# people losing their window - and it did it without a word.
 $mine = @()
 $foreign = @()
 foreach ($proc in @(Get-Process -Name volundex -ErrorAction SilentlyContinue)) {

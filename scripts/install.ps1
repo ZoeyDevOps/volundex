@@ -230,7 +230,7 @@ Write-Host "Installed $target"
 $sizeKb = [int][math]::Ceiling((Get-Item -LiteralPath $target).Length / 1KB)
 
 # Version from the binary, not from a constant: DisplayVersion is what Settings >
-# Apps, Intune detection and support scripts compare (internal audit B4).
+# Apps, Intune detection and support scripts compare.
 if (-not $Version) {
     $versionInfo = (Get-Item -LiteralPath $target).VersionInfo
     if ([string]::IsNullOrWhiteSpace($versionInfo.ProductVersion)) {

@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Two GUIDs decide how Windows Installer identifies the package, and they
-    follow opposite rules (internal audit B4):
+    follow opposite rules:
 
       UpgradeCode  One per product, for life. It is how a newer MSI finds and
                    removes the older one. Changing it makes two packages
