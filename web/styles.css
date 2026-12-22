@@ -1419,6 +1419,14 @@ select.input.tiny { width: auto; min-width: 0; padding-right: var(--space-5); }
   font-size: var(--fs-label); color: var(--dim);
 }
 .mini-crumb .cseg { padding: 0 0; border-radius: var(--r-s); border: 0; background: none; color: var(--dim); font: inherit; min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The usual width: name, views and Up on the first row, the summary and the
+   download button on the second. The folder name gives way, never a button. */
+@container (max-width: 460px) {
+  .tm-panel .pane-hd .grow { display: none; }
+  .tm-panel .mini-crumb { flex: 1 1 56px; }
+  .tm-panel #tm-meta { flex: 1 1 140px; order: 9; }
+  .tm-panel #tm-export { order: 10; }
+}
 /* Very narrow pane (e.g. both side panes open during a live resize): fall
    back to wrapping the header instead of spilling past the pane edge. */
 @container (max-width: 330px) {

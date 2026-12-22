@@ -1183,8 +1183,10 @@
 
   function fmtDur(s) {
     if (s === undefined || s === null || isNaN(s)) return '—';
+    if (s > 0 && s < 0.005) return '< 0.01 s';
     if (s < 60) return s.toFixed(2) + ' s';
-    if (s < 3600) return Math.floor(s / 60) + 'm ' + pad2(Math.round(s % 60)) + 's';
+    s = Math.round(s);   // first, or 119.7 becomes "1m 60s"
+    if (s < 3600) return Math.floor(s / 60) + 'm ' + pad2(s % 60) + 's';
     return Math.floor(s / 3600) + 'h ' + pad2(Math.floor((s % 3600) / 60)) + 'm';
   }
 

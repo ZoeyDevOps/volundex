@@ -132,6 +132,8 @@ def main() -> int:
     ap.add_argument("--exe", type=Path, help="volundex, to write a good index and a good report")
     ap.add_argument("--seconds", type=int, default=60, help="time for each reader (default 60)")
     ap.add_argument("--targets", default="", help="comma-separated; default: every reader of this system")
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                    help="readers at the same time (default: half the processors, so the computer stays usable)")
     ap.add_argument("--work", type=Path, help="keep the inputs here and go on from them next time")
     a = ap.parse_args()
     fuzz = a.bin.resolve()
@@ -145,8 +147,7 @@ def main() -> int:
     images.mkdir(parents=True, exist_ok=True)
     for f in sorted(IMAGES.glob("*.gz")):
         (images / f.stem).write_bytes(gzip.decompress(f.read_bytes()))
-    # One reader for each two processors, so that the computer stays usable.
-    limit = max(1, (os.cpu_count() or 2) // 2)
+    limit = max(1, a.jobs)
     waiting, running, bad = list(want), {}, 0
     start = {t: seeds(t, a.exe.resolve() if a.exe else None, made(work / "scratch" / t)) for t in want}
     print(f"{len(want)} readers, {a.seconds} s each, {min(limit, len(want))} at a time; work folder {work}")

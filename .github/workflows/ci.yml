@@ -405,7 +405,7 @@ jobs:
       - name: Feed damaged input to the readers
         run: |
           python3 tools/fuzz.py --bin build-fuzz/fuzz_readers --exe build-fuzz/volundex \
-              --seconds 60 --work fuzz-work
+              --seconds 60 --jobs 4 --work fuzz-work
 
       - name: Keep the input that failed
         if: failure()

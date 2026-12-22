@@ -210,11 +210,15 @@ def run(a) -> int:
                                  "--window-size=1440,900", "about:blank"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         port_file = profile / "DevToolsActivePort"
-        for _ in range(150):
-            if port_file.exists() and port_file.read_text().strip():
+        port = ""
+        for _ in range(600):    # a busy computer can need half a minute to start a browser
+            try:
+                port = port_file.read_text().split()[0]
                 break
-            time.sleep(0.1)
-        port = port_file.read_text().split()[0]
+            except (OSError, IndexError):    # not there yet, or still being written
+                time.sleep(0.1)
+        if not port:
+            sys.exit(f"check_ui: the browser did not start within a minute (exit code {view.poll()})")
         tabs = json.load(urlopen(f"http://127.0.0.1:{port}/json", timeout=10))
         page = Page(next(t for t in tabs if t["type"] == "page")["webSocketDebuggerUrl"])
         page.call("Runtime.enable")
