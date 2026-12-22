@@ -66,7 +66,7 @@ def source_fingerprint(src: Path) -> str:
     the two builds is reported as changed source rather than non-determinism."""
     h = hashlib.sha256()
     roots = [src / "CMakeLists.txt", src / "installer" / "volundex.rc.in",
-             src / "installer" / "volundex.ico"]
+             src / "installer" / "volundex.ico", src / "installer" / "event-messages.bin"]
     for sub in ("src", "web", "cmake"):
         base = src / sub
         if base.is_dir():

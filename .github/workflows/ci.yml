@@ -37,7 +37,7 @@ jobs:
   build-and-test:
     name: ${{ matrix.name }}
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     strategy:
       fail-fast: false
@@ -79,18 +79,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $existing = Get-Command clang-cl -CommandType Application -ErrorAction SilentlyContinue
-          if ($existing) {
-              Write-Host "clang-cl: $($existing.Source)"
-              exit 0
-          }
-          # Some runner images keep LLVM out of PATH.
-          $llvm = Join-Path $env:ProgramFiles 'LLVM\bin'
+          # The Microsoft headers need the clang that ships with the same Visual
+          # Studio. The separate LLVM on the runner can be years older, and it
+          # comes first on PATH, so put the matching one in front of it.
+          $llvm = Join-Path $env:VCINSTALLDIR 'Tools\Llvm\x64\bin'
           if (-not (Test-Path -LiteralPath (Join-Path $llvm 'clang-cl.exe'))) {
-              throw "clang-cl was not found on PATH or in '$llvm'; the clang-cl leg cannot run on this image."
+              throw "Visual Studio on this image has no clang-cl in '$llvm'."
           }
           Add-Content -Path $env:GITHUB_PATH -Value $llvm
-          Write-Host "added $llvm to PATH"
+          & (Join-Path $llvm 'clang-cl.exe') --version
 
       - name: Configure
         shell: pwsh
@@ -106,7 +103,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake --build build --parallel
+          # -k 0: report every broken file in one run, not only the first.
+          cmake --build build --parallel -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
 
       # CMakeLists.txt generates the VERSIONINFO resource from

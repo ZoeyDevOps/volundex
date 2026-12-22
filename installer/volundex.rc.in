@@ -37,17 +37,12 @@ BEGIN
     END
 END
 
-// Message table (RT_MESSAGETABLE = 11) for the Windows Event Log. Event Viewer
-// reads it from the exe that `volundex --register-source` names and fills in the
-// text Volundex logged. One block for ids 1001-1002 (kEventScanFailed,
-// kEventAudit in src/eventlog.h); each entry is a 16-byte Unicode "%1\r\n".
-1 11
-BEGIN
-    1L,                                     // number of blocks
-    1001L, 1002L, 16L,                      // low id, high id, offset of entries
-    16, 1, 0x25, 0x31, 0x0D, 0x0A, 0, 0,    // 1001: length, Unicode, "%1\r\n"
-    16, 1, 0x25, 0x31, 0x0D, 0x0A, 0, 0     // 1002
-END
+// Message table (type 11) for the Windows Event Log. Event Viewer reads it from
+// the exe that `volundex --register-source` names and fills in the text Volundex
+// logged. One block for ids 1001-1002 (kEventScanFailed, kEventAudit in
+// src/eventlog.h); both entries are the Unicode text "%1\r\n". It is a file of
+// 48 bytes because Microsoft's rc.exe takes a message table only from a file.
+1 11 "@VOLUNDEX_MESSAGES_PATH@"
 
 // The application icon, so the All Users shortcut (which points its icon at the
 // exe) shows the Volundex icon rather than the generic executable one.

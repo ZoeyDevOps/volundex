@@ -63,10 +63,11 @@ add_custom_target(volundex_assets DEPENDS "${ASSET_H}" "${ASSET_CPP}")
 set(VOLUNDEX_RES_RC "${CMAKE_BINARY_DIR}/gen/volundex.rc")
 set(VOLUNDEX_VERSION_COMMA "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0")
 set(VOLUNDEX_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/installer/volundex.ico")
+set(VOLUNDEX_MESSAGES_PATH "${CMAKE_CURRENT_SOURCE_DIR}/installer/event-messages.bin")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/installer/volundex.rc.in" "${VOLUNDEX_RES_RC}" @ONLY)
 # The resource compiler reports no dependencies: without this a new icon does
 # not reach an exe that was built before.
-set_source_files_properties("${VOLUNDEX_RES_RC}" PROPERTIES OBJECT_DEPENDS "${VOLUNDEX_ICON_PATH}")
+set_source_files_properties("${VOLUNDEX_RES_RC}" PROPERTIES OBJECT_DEPENDS "${VOLUNDEX_ICON_PATH};${VOLUNDEX_MESSAGES_PATH}")
 
 # ---------------------------------------------------------------- executable
 option(VOLUNDEX_STUB_MFT "Compile the stub NTFS engine instead of the real reader" OFF)
@@ -142,7 +143,7 @@ target_compile_definitions(volundex PRIVATE
     _CRT_SECURE_NO_WARNINGS)
 
 if(MSVC)
-    target_compile_options(volundex PRIVATE /W4 /permissive- /utf-8 /MP)
+    target_compile_options(volundex PRIVATE /W4 /permissive- /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
     target_link_libraries(volundex PRIVATE ws2_32 shell32 advapi32 netapi32 vssapi ole32 winspool gdi32 version propsys)
     set_property(TARGET volundex PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
     # /Brepro: deterministic PE timestamp and PDB identity (docs/REPRODUCIBLE-BUILDS.md).
@@ -234,7 +235,7 @@ target_compile_definitions(xmlio_harness PRIVATE
     _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(xmlio_harness PRIVATE ws2_32 shell32 advapi32 netapi32 version propsys)
 if(MSVC)
-    target_compile_options(xmlio_harness PRIVATE /W4 /permissive- /utf-8 /MP)
+    target_compile_options(xmlio_harness PRIVATE /W4 /permissive- /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 else()
     target_compile_options(xmlio_harness PRIVATE -Wall -Wextra -Wno-unused-parameter -O2)
 endif()
@@ -270,7 +271,7 @@ target_compile_definitions(vss_harness PRIVATE
     _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(vss_harness PRIVATE vssapi ole32)
 if(MSVC)
-    target_compile_options(vss_harness PRIVATE /W4 /permissive- /utf-8 /MP)
+    target_compile_options(vss_harness PRIVATE /W4 /permissive- /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 else()
     target_compile_options(vss_harness PRIVATE -Wall -Wextra -Wno-unused-parameter -O2)
     if(MINGW)
@@ -329,7 +330,7 @@ target_compile_definitions(fleet_harness PRIVATE
     _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(fleet_harness PRIVATE ws2_32 shell32 advapi32 netapi32 version propsys ole32)
 if(MSVC)
-    target_compile_options(fleet_harness PRIVATE /W4 /permissive- /utf-8 /MP)
+    target_compile_options(fleet_harness PRIVATE /W4 /permissive- /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 else()
     target_compile_options(fleet_harness PRIVATE -Wall -Wextra -Wno-unused-parameter -O2)
 endif()
@@ -359,7 +360,7 @@ target_compile_definitions(print_harness PRIVATE
     _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(print_harness PRIVATE winspool gdi32 advapi32)
 if(MSVC)
-    target_compile_options(print_harness PRIVATE /W4 /permissive- /utf-8 /MP)
+    target_compile_options(print_harness PRIVATE /W4 /permissive- /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 else()
     target_compile_options(print_harness PRIVATE -Wall -Wextra -Wno-unused-parameter -O2)
 endif()
