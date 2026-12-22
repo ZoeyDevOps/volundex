@@ -29,6 +29,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Python prints UTF-8 on every runner, also where Windows defaults to a code page.
+  PYTHONUTF8: "1"
   # Windows cannot silently lose a suite. Linux sets its own minimum below.
   # Allow for differences in VSS coverage on elevated runners.
   MIN_SELFTEST_CHECKS: "1420"

@@ -552,6 +552,8 @@ def run(a) -> int:
 
 
 def main() -> int:
+    # Labels hold signs such as "≥", which the default Windows code page cannot print.
+    sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exe", help="the program to test (default build-cli)")
     ap.add_argument("--browser", help="the browser to use (default: Edge, else Chrome)")

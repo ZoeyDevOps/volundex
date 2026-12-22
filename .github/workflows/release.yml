@@ -37,6 +37,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Python prints UTF-8 on every runner, also where Windows defaults to a code page.
+  PYTHONUTF8: "1"
   # Pinned so a release binary is attributable to a known compiler. Bump
   # deliberately: this decides which UCRT/libc++ the shipped exe carries.
   # The same one as deployment/Release.ps1 uses, so both build the same program.
