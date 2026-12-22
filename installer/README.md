@@ -106,11 +106,11 @@ the other active docs) from `tools/pins.json` and fails the release unless
 `tools/check_docs_truth.py` is clean. Treat the literals below as release outputs,
 not hand-maintained values.
 
-The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](../docs/RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log.
+Test results and open items for the current packages are in [RELEASE-RUN.md](../docs/RELEASE-RUN.md).
 `selftest` is **1428 PASS / 0 FAIL**, exit 0. Payload
 `build2/volundex.exe` is 6,240,256 B, SHA-256 `d07a07d5…` (identical to `build-cli`);
-`dist/volundex-1.0.0.msi` is 3,104,768 B `8d7e7001…`, `dist/volundex-setup-1.0.0.exe` is
-2,237,868 B `da665740…`, and `tools/sbom.py --verify` passes on both SBOM copies. The
+`dist/volundex-1.0.0.msi` is 3,080,192 B `2fbe2519…`, `dist/volundex-setup-1.0.0.exe` is
+2,217,928 B `e9762453…`, and `tools/sbom.py --verify` passes on both SBOM copies. The
 pending checks and the 1.0.1 upgrade result are in [the current run](../docs/RELEASE-RUN.md). Switches: `-BinPath <path-to-volundex.exe>` (default
 `build2\volundex.exe`, then `build\volundex.exe`) and `-SkipHelper`.
 
@@ -140,16 +140,10 @@ WDAC/AppLocker publisher rules would not match (independent review O55-02).
 
 Before the first signed build:
 
-1. Set the public URL. It replaces the `https://github.com/<owner>/volundex`
-   placeholder in `installer\publisher.json` (both installers' Help/About
-   links), `README.md`, `CHANGELOG.md` and `SECURITY.md`:
-
-   ```powershell
-   python tools\publisher_url.py --set https://github.com/OWNER/volundex
-   python tools\publisher_url.py --check
-   ```
-
-   `-Sign` refuses to run while the placeholder remains.
+1. Check the configured publisher URL in `installer\publisher.json` with
+   `python tools\publisher_url.py --check`. Run 27 used
+   `https://github.com/ZoeyDevOps/volundex`. The repository is private.
+   Confirm that the intended audience has access to Help and About before release.
 
 2. Put the code-signing certificate where signtool can select it without a
    password on the command line: the certificate store (`/sha1 THUMBPRINT`)

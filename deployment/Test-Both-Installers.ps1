@@ -316,7 +316,7 @@ Check 'NSIS upgrade protects unrelated registrations' `
     ($nsi.Contains('Call CheckPreviousSetup') -and
      $nsi.Contains('ReadRegDWORD $4 HKLM "${ARP_ROOT}\$3" "WindowsInstaller"') -and
      $nsi.Contains('StrCmp $4 1 conflict') -and
-     $nsi.Contains('DeleteRegKey /ifempty HKLM "${ARP_ROOT}\$previousArpId"') -and
+     $nsi.Contains('DeleteRegKey /ifnosubkeys HKLM "${ARP_ROOT}\$previousArpId"') -and
      $nsi.Contains('WriteRegStr HKLM "${PRODUCT_KEY}" "ArpId"')) 'MSI guard, previous key, private marker'
 Check 'volundex.nsi shows a license page' ($nsi -match 'MUI_PAGE_LICENSE') 'MUI_PAGE_LICENSE'
 $licenseRtf = Join-Path $repoRoot 'installer\License.rtf'
@@ -338,6 +338,31 @@ if ($nsi -match 'About 1\.3 MB') {
     Check 'volundex.nsi has no invented "About 1.3 MB" size string' $true 'absent; the summary page uses the build-computed APP_SIZE_KB'
 }
 
+# NSIS stores the input file times. CI and local builds have different clocks.
+# Compare every byte with our staged files before using the package timestamps
+# on private copies. A difference must fail even if the script would compile.
+$payloadReplay = Join-Path $workDir 'payload-replay'
+New-Item -ItemType Directory -Path $payloadReplay | Out-Null
+$wizard = Join-Path (Split-Path -Parent $makensis) 'Contrib\Graphics\Wizard\win.bmp'
+foreach ($file in 'volundex.exe','VolundexApp.exe','LICENSE','NOTICE','README.md','volundex-path.exe','modern-wizard.bmp') {
+    $source = Join-Path $repoRoot "build\installer-payload\$file"
+    $inside = Join-Path $nsisExtract $file
+    if ($file -in 'volundex-path.exe','modern-wizard.bmp') {
+        $inside = Join-Path $nsisExtract ('$PLUGINSDIR\' + $file)
+    }
+    # The NSIS wizard embeds the date of the compiler's default image too.
+    if ($file -eq 'modern-wizard.bmp') { $source = $wizard }
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { Fail "Missing reference input $source" }
+    if (-not (Test-Path -LiteralPath $inside -PathType Leaf)) { Fail "Missing setup input $file" }
+    $digest = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+    $matched = (Get-FileHash -LiteralPath $inside -Algorithm SHA256).Hash -eq $digest
+    Check "NSIS $file matches the reference input" $matched $digest
+    if (-not $matched) { Fail "Setup input differs from reference: $file" }
+    $copy = Join-Path $payloadReplay $file
+    Copy-Item -LiteralPath $source -Destination $copy
+    [IO.File]::SetLastWriteTimeUtc($copy, [IO.File]::GetLastWriteTimeUtc($inside))
+}
+
 # deterministic recompile: same defines installer\build-installers.ps1 passes
 $sizeKb = 0
 foreach ($file in 'volundex.exe', 'VolundexApp.exe', 'LICENSE', 'NOTICE', 'README.md') {
@@ -351,7 +376,8 @@ Push-Location (Join-Path $repoRoot 'installer')
 try {
     & $makensis '/V2' "/DAPP_VERSION=$version" "/DAPP_ARP_ID=$expectedProductCode" "/DAPP_SIZE_KB=$sizeKb" `
         "/DAPP_URL=$publisherUrl" '/DAPP_UPGRADE_CODE={F707E891-D18F-4C33-803E-E0BF16A31C2E}' `
-        "/DPAYLOAD=$repoRoot\build\installer-payload" "/DDIST=$recompileDir" 'volundex.nsi' | Out-Null
+        "/DMUI_WELCOMEFINISHPAGE_BITMAP=$payloadReplay\modern-wizard.bmp" `
+        "/DPAYLOAD=$payloadReplay" "/DDIST=$recompileDir" 'volundex.nsi' | Out-Null
     $mkExit = $LASTEXITCODE
 } finally {
     Pop-Location

@@ -10,11 +10,11 @@ elevation and install to `%ProgramFiles%\Volundex`; there is no per-user install
 | **Per-machine — NSIS setup** (`dist\volundex-setup-1.0.0.exe`) | same identity as the MSI: `%ProgramFiles%\Volundex`, same ProductCode/ARP row, `/S` silent | Yes (`requireAdministrator`) | vendors that prefer a classic setup.exe |
 
 All routes copy the same two programs. `VolundexApp.exe` (about 0.4 MB) only opens the app window; `volundex.exe` does the work: `6,240,256 B`, sha256 `d07a07d5…`, the payload
-in both current packages. The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](../docs/RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log. The previous 2026-12-14 `dist/` packages carried
+in both current packages. Test results and open items for the current packages are in [RELEASE-RUN.md](../docs/RELEASE-RUN.md). The previous 2026-12-14 `dist/` packages carried
 `4,027,904 B`, sha256 `92776cfc…` (superseded). The installers register no service, scheduled
 task, driver or shell extension; the optional `volundex service install` and `volundex schedule`
 are opt-in per machine. The MFT engine, VSS snapshots and Event Log writes are measured elevated
-by `Elevated-Measure.ps1` ([RELEASE-RUN.md](../docs/RELEASE-RUN.md) §7). Still UNVERIFIED: the 1.0.1 upgrade path.
+by `Elevated-Measure.ps1` ([RELEASE-RUN.md](../docs/RELEASE-RUN.md) section 0). On one Windows x64 PC, MSI and NSIS each upgraded from 1.0.0 to an unsigned 1.0.1 test build. The hosted 1.0.0 MSI was restored. See [run 27](../docs/RELEASE-RUN.md).
 
 ## Payload layout for Intune / SCCM
 

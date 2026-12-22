@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 PINS_PATH = TOOLS / "pins.json"
 CHECK_DOCS = TOOLS / "check_docs_truth.py"
-MAX_HISTORY = 10
+MAX_HISTORY = 32
 
 ARTIFACTS = [
     ("exe", "build2/volundex.exe"),

@@ -20,7 +20,7 @@ $pass = 0; $fail = 0
 function Say($s) { Add-Content -Path $log -Value $s -Encoding UTF8; Write-Host $s }
 function Check($n, $ok, $d) { if ($ok) { $script:pass++; Say "PASS  $n  $d" } else { $script:fail++; Say "FAIL  $n  $d" } }
 function Sha($p) { if (Test-Path -LiteralPath $p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower() } else { 'MISSING' } }
-function Msi($a) { (Start-Process msiexec -ArgumentList $a -Wait -PassThru).ExitCode }
+function Msi($a) { (Start-Process msiexec -WindowStyle Hidden -ArgumentList $a -Wait -PassThru).ExitCode }
 function Until([scriptblock]$ok, [int]$sec) { $t = [DateTime]::UtcNow.AddSeconds($sec); while ([DateTime]::UtcNow -lt $t) { if (& $ok) { return $true }; Start-Sleep -Milliseconds 200 }; return [bool](& $ok) }
 function Answers { try { (Invoke-WebRequest "http://127.0.0.1:$port/healthz" -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { $false } }
 function Installed { @($want.Keys | Where-Object { (Sha (Join-Path $pf $_)) -ne (Sha $want[$_]) }).Count -eq 0 }
@@ -37,17 +37,53 @@ public static class AppWindow {
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
   [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
-  [DllImport("user32")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+  [DllImport("user32")] static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
   [DllImport("kernel32")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
   [DllImport("advapi32")] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr t);
   [DllImport("advapi32")] static extern bool GetTokenInformation(IntPtr t, int what, out int value, int size, out int need);
-  // The browser window that shows Volundex, or zero.
+  // The desktop can already contain browser tabs or Electron apps with a
+  // similar title. Only a new, unambiguous app window may receive WM_CLOSE.
+  static readonly System.Collections.Generic.HashSet<IntPtr> existing =
+      new System.Collections.Generic.HashSet<IntPtr>();
+  public static void Snapshot() {
+    existing.Clear();
+    if (!EnumWindows((w, p) => { existing.Add(w); return true; }, IntPtr.Zero))
+      throw new InvalidOperationException("Cannot inventory existing windows");
+  }
+  static bool Matches(IntPtr window, out uint pid) {
+    pid = 0;
+    if (existing.Contains(window) || !IsWindowVisible(window)) return false;
+    var c = new StringBuilder(100);
+    GetClassName(window, c, c.Capacity);
+    if (!c.ToString().StartsWith("Chrome_WidgetWin", StringComparison.Ordinal)) return false;
+    var title = new StringBuilder(300);
+    GetWindowText(window, title, title.Capacity);
+    if (title.ToString() != "Volundex") return false;
+    if (GetWindowThreadProcessId(window, out pid) == 0) return false;
+    try {
+      using (var browser = System.Diagnostics.Process.GetProcessById((int)pid)) {
+        return String.Equals(browser.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) ||
+               String.Equals(browser.ProcessName, "chrome", StringComparison.OrdinalIgnoreCase);
+      }
+    } catch (ArgumentException) { return false; }
+      catch (InvalidOperationException) { return false; }
+      catch (System.ComponentModel.Win32Exception) { return false; }
+  }
   public static IntPtr Find() {
-    IntPtr found = IntPtr.Zero;
-    EnumWindows((w, p) => { var t = new StringBuilder(300); var c = new StringBuilder(100); GetWindowText(w, t, 300); GetClassName(w, c, 100);
-      if (IsWindowVisible(w) && t.ToString().StartsWith("Volundex") && c.ToString().StartsWith("Chrome_WidgetWin")) { found = w; return false; } return true; }, IntPtr.Zero);
-    return found;
+    IntPtr result = IntPtr.Zero;
+    int count = 0;
+    bool ok = EnumWindows((w, p) => {
+      uint pid;
+      if (Matches(w, out pid)) { result = w; ++count; }
+      return true;
+    }, IntPtr.Zero);
+    return ok && count == 1 ? result : IntPtr.Zero;
+  }
+  public static bool CloseTestWindow(IntPtr window, uint expectedPid) {
+    uint pid;
+    return window != IntPtr.Zero && window == Find() && Matches(window, out pid) &&
+           pid == expectedPid && PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
   }
   // 1 = administrator rights, 0 = ordinary rights, -1 = cannot tell.
   public static int Elevated(uint pid) {
@@ -73,16 +109,28 @@ Check 'Explorer entry would open the app' ($menuCmd.Contains('"' + (Join-Path $p
 $p = Open-Volundex
 Check 'Volundex is open (MSI)' ((Answers) -and -not $p.HasExited) "pid $($p.Id)"
 # Started as administrator, the app must not give the browser those rights.
-if ([AppWindow]::Find() -ne [IntPtr]::Zero) { Check 'browser rights: no Volundex window open before the test' $false '' } else {
-  $a = Start-Process $exe -ArgumentList @('serve', '--app', '--no-history') -WindowStyle Hidden -PassThru
-  [void](Until { [AppWindow]::Find() -ne [IntPtr]::Zero } 20)
-  $w = [AppWindow]::Find(); $bp = [uint32]0; [void][AppWindow]::GetWindowThreadProcessId($w, [ref]$bp)
-  Check 'the app window opens from an administrator process' ($w -ne [IntPtr]::Zero) "browser pid $bp"
-  Check 'its browser has ordinary rights, Volundex has administrator rights' ([AppWindow]::Elevated($bp) -eq 0 -and [AppWindow]::Elevated([uint32]$a.Id) -eq 1) ("browser {0}, Volundex {1}" -f [AppWindow]::Elevated($bp), [AppWindow]::Elevated([uint32]$a.Id))
-  $line = "$((Get-CimInstance Win32_Process -Filter "ProcessId=$bp").CommandLine)"
-  Check 'no access token on the command line of the browser' ($line -notmatch '[?&]token=') ''
-  if ($w -ne [IntPtr]::Zero) { [void][AppWindow]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
-  Check 'closing the window ends Volundex' ($a.WaitForExit(20000)) "pid $($a.Id)"
+$a = $null
+try {
+  [AppWindow]::Snapshot()
+  $a = Start-Process $exe -ArgumentList @('serve', '--app', '--no-history') -WindowStyle Hidden -PassThru -ErrorAction Stop
+  [void](Until { $a.HasExited -or [AppWindow]::Find() -ne [IntPtr]::Zero } 20)
+  $w = [AppWindow]::Find()
+  $bp = [uint32]0
+  [void][AppWindow]::GetWindowThreadProcessId($w, [ref]$bp)
+  $opened = $w -ne [IntPtr]::Zero -and $bp -ne 0 -and -not $a.HasExited
+  Check 'the app window opens from an administrator process' $opened "browser pid $bp"
+  if ($opened) {
+    $browserLevel = [AppWindow]::Elevated($bp)
+    $appLevel = [AppWindow]::Elevated([uint32]$a.Id)
+    Check 'its browser has ordinary rights, Volundex has administrator rights' ($browserLevel -eq 0 -and $appLevel -eq 1) "browser $browserLevel, Volundex $appLevel"
+    $line = (Get-CimInstance Win32_Process -Filter "ProcessId=$bp" -ErrorAction Stop).CommandLine
+    Check 'no access token on the command line of the browser' (-not [string]::IsNullOrWhiteSpace($line) -and $line -notmatch '[?&]token=') ''
+    $closed = [AppWindow]::CloseTestWindow($w, $bp)
+    Check 'closing the window ends Volundex' ($closed -and $a.WaitForExit(20000)) "pid $($a.Id)"
+  }
+} catch {
+  Check 'browser rights test completed' $false $_.Exception.Message
+} finally {
   Close-Volundex $a
 }
 $rc = Msi @('/i', "`"$msi`"", 'REINSTALL=ALL', 'REINSTALLMODE=amus', '/qn', '/norestart')
@@ -94,16 +142,16 @@ $rc = Msi @('/x', $code, '/qn', '/norestart')
 Check 'MSI uninstalls' ($rc -in 0, 3010 -and (Until { -not (Test-Path -LiteralPath $exe) } 20)) "rc=$rc"
 
 # ---- setup
-$q = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+$q = Start-Process $setup -WindowStyle Hidden -ArgumentList '/S' -Wait -PassThru
 Check 'setup installs both programs' ($q.ExitCode -eq 0 -and (Until { Installed } 30)) "rc=$($q.ExitCode)"
 Check 'setup Start menu opens the app' ((Target) -eq (Join-Path $pf 'VolundexApp.exe')) (Target)
 $p = Open-Volundex
 Check 'Volundex is open (setup)' ((Answers) -and -not $p.HasExited) "pid $($p.Id)"
-$q = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+$q = Start-Process $setup -WindowStyle Hidden -ArgumentList '/S' -Wait -PassThru
 $aside = @(Get-ChildItem -LiteralPath $pf -Filter '*.tmp' -File -ErrorAction SilentlyContinue)
 Check 'setup over an open Volundex succeeds' ($q.ExitCode -eq 0 -and (Installed)) "rc=$($q.ExitCode)"
 Check 'the open Volundex was moved aside and still answers' ($aside.Count -eq 1 -and (Answers) -and -not $p.HasExited) (($aside | ForEach-Object Name) -join ',')
-$u = Start-Process (Join-Path $pf 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+$u = Start-Process (Join-Path $pf 'uninstall.exe') -WindowStyle Hidden -ArgumentList '/S' -Wait -PassThru
 # The uninstaller continues from a copy in %TEMP%, so its exit code comes early.
 $gone = Until { -not (Test-Path -LiteralPath $exe) -and -not (Test-Path -LiteralPath (Join-Path $pf 'VolundexApp.exe')) -and -not (Test-Path $arp) -and -not (Test-Path -LiteralPath $menu) } 40
 Check 'uninstall with Volundex open removes everything but the running copy' $gone "rc=$($u.ExitCode)"
