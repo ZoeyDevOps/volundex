@@ -94,6 +94,10 @@ $pinTest = & python3 (Join-Path $Repo 'tools\pin_release.py') --selftest 2>&1
 Check 'pin preview leaves documents intact' ($LASTEXITCODE -eq 0) ($pinTest -join ' ')
 if ($fail) { exit 1 }
 
+$upTest = & python3 (Join-Path $Repo 'tools\check_setup_upgrade.py') 2>&1
+Check 'setup replaces an older version' ($LASTEXITCODE -eq 0) (($upTest | Select-Object -Last 1) -join '')
+if ($fail) { $upTest | ForEach-Object { Write-Host "  $_" }; exit 1 }
+
 Step '3/6 stage the installer payload'
 $payload = Join-Path $Repo 'build\installer-payload'
 New-Item -ItemType Directory -Force -Path $payload | Out-Null

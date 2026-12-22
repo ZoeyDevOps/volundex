@@ -452,7 +452,7 @@ Section "Volundex (required)" SEC_MAIN
   ; entry in place, and the installer reports the failure to its caller.
   IfErrors registrationFailed
   StrCmp $previousArpId "" registered
-  DeleteRegKey /ifempty HKLM "${ARP_ROOT}\$previousArpId"
+  DeleteRegKey /ifnosubkeys HKLM "${ARP_ROOT}\$previousArpId"
   IfErrors registrationFailed
   ${LogWrite} "Retired previous setup registration $previousArpId"
 registered:

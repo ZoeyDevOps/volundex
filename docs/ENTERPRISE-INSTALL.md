@@ -123,6 +123,8 @@ and any PATH entry the package added.
 Upgrade 1.0.0 → 1.0.1: deploy the 1.0.1 MSI as an update; `MajorUpgrade`
 (UpgradeCode above) removes 1.0.0 in place — no duplicate ARP entry, no
 side-by-side install. Downgrades are blocked with a clear error.
+With the setup program, run the new setup over the old one. It replaces the
+entry in Settings > Apps. Do not mix the two: each refuses to install over the other.
 
 ## Company Portal notes
 
