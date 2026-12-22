@@ -5,7 +5,7 @@
 namespace volundex::cli {
 
 void silence_console_for_silent_run() {
-    // TreeSize /NOGUI: no window and no taskbar entry. A console process owns
+    // --nogui: no window and no taskbar entry. A console process owns
     // its console window; FreeConsole detaches it (the window disappears when
     // this is the only attached process and the parent console is unaffected).
     // File outputs keep working because their handles are not console handles.
@@ -317,7 +317,7 @@ int cmd_schedule(const Args& a) {
     const std::wstring snapdir = root + L"\\snapshots";
     const std::wstring taskdir = root + L"\\tasks";
 
-    // ---- run the task's plan immediately, in-process (TreeSize's "Run now")
+    // ---- run the task's plan immediately, in-process (--run-now)
     // The saved task stays registered; this only executes its plan file with
     // the same code path `volundex run --plan` uses (scan + snapshot + exports).
     if (a.has("run-now")) {
@@ -339,7 +339,7 @@ int cmd_schedule(const Args& a) {
         return cmd_run(ra);
     }
 
-    // ---- aggregate task list (row 211)
+    // ---- aggregate task list
     if (a.has("list")) {
         std::string out, err;
         const int rc = run_capture(L"schtasks /query /fo CSV /v /nh", out, err);
@@ -475,7 +475,7 @@ int cmd_schedule(const Args& a) {
         return 0;
     }
 
-    // ---- create: build the task plan (row 203)
+    // ---- create: build the task plan
     SchedulePlan plan;
     if (a.has("plan")) {
         const std::string pf = a.get("plan");
@@ -890,7 +890,7 @@ bool schedule_selftest(std::string& report) {
                                    fine, err),
               err);
     }
-    // O55-06: helpers are started by absolute image path, never by search.
+    // Helpers are started by absolute image path, never by search.
     {
         wchar_t sys[MAX_PATH] = {0};
         const UINT n = GetSystemDirectoryW(sys, MAX_PATH);

@@ -689,16 +689,24 @@ struct JNode {
     double num = 0;
     std::string s;
     std::vector<JNode> items;
-    // (key, key byte offset, value)
-    std::vector<std::pair<std::string, std::pair<size_t, JNode>>> keys;
+    struct Member;       // a key, the byte offset it starts at, and its value
+    std::vector<Member> keys;
     size_t offset = 0;   // byte offset where this value starts
 
-    const JNode* find(const std::string& k) const {
-        for (const auto& kv : keys)
-            if (kv.first == k) return &kv.second.second;
-        return nullptr;
-    }
+    const JNode* find(const std::string& k) const;
 };
+
+struct JNode::Member {
+    std::string name;
+    size_t offset = 0;
+    JNode value;
+};
+
+inline const JNode* JNode::find(const std::string& k) const {
+    for (const Member& m : keys)
+        if (m.name == k) return &m.value;
+    return nullptr;
+}
 
 std::string tname(const JNode& v) {
     switch (v.type) {
@@ -906,7 +914,7 @@ private:
             ++i_;
             JNode v;
             if (!value(v, depth + 1)) return false;
-            out.keys.emplace_back(std::move(k), std::make_pair(key_off, std::move(v)));
+            out.keys.push_back({std::move(k), key_off, std::move(v)});
             skip();
             if (i_ < t_.size() && t_[i_] == ',') {
                 ++i_;
@@ -1020,13 +1028,13 @@ bool build_settings(const JNode& root, RunSettings& out, std::string& err) {
         return false;
     }
     for (const auto& kv : root.keys) {
-        if (!is_known_key(kv.first)) {
-            err = "unknown key '" + kv.first + "' (at byte " +
-                  std::to_string(kv.second.first) + ")";
+        if (!is_known_key(kv.name)) {
+            err = "unknown key '" + kv.name + "' (at byte " +
+                  std::to_string(kv.offset) + ")";
             return false;
         }
     }
-    for (const auto& kv : root.keys) out.present_keys.push_back(kv.first);
+    for (const auto& kv : root.keys) out.present_keys.push_back(kv.name);
     ScanProfile& p = out.profile;
     if (const JNode* v = root.find("targets"))
         if (!j_strlist(*v, "targets", p.targets, err)) return false;
@@ -1077,10 +1085,10 @@ bool build_settings(const JNode& root, RunSettings& out, std::string& err) {
             bool ok = false;
             for (const char* k : {"format", "out", "columns", "depth", "min-size",
                                   "elements"})
-                if (kv.first == k) { ok = true; break; }
+                if (kv.name == k) { ok = true; break; }
             if (!ok) {
-                err = "export: unknown key '" + kv.first + "' (at byte " +
-                      std::to_string(kv.second.first) + ")";
+                err = "export: unknown key '" + kv.name + "' (at byte " +
+                      std::to_string(kv.offset) + ")";
                 return false;
             }
         }
@@ -1442,9 +1450,9 @@ bool build_policy(const JNode& root, PolicySettings& out, std::string& err) {
         return false;
     }
     for (const auto& kv : root.keys) {
-        if (!is_policy_key(kv.first)) {
-            err = "unknown key '" + kv.first + "' (at byte " +
-                  std::to_string(kv.second.first) + ")";
+        if (!is_policy_key(kv.name)) {
+            err = "unknown key '" + kv.name + "' (at byte " +
+                  std::to_string(kv.offset) + ")";
             return false;
         }
     }

@@ -39,7 +39,7 @@ struct HistoryPoint {
 // first, capped to the most recent `limit` when limit > 0.
 std::vector<HistoryPoint> history_points(const std::string& root, int limit);
 
-// History line chart (parity row 130): a standalone SVG or a
+// History line chart: a standalone SVG or a
 // self-contained HTML page drawing size / allocated over time with axes, grid
 // lines, labelled extremes and data points. Pure string functions over the
 // points, so the suite never touches the disk.

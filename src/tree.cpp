@@ -372,7 +372,7 @@ std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>> by_age(const 
         // Zero-byte files belong to an age band; a second name of a file does
         // not, or the bands add up to more files than the scan reports.
         if (n.is_dir() || (n.flags & NF_HARDLINK)) continue;
-        int64_t age = now - n.mtime;
+        const int64_t age = age_seconds(now, n.mtime);
         if (n.mtime <= 0) { out[5].second.first += n.size; out[5].second.second += 1; continue; }
         int bucket = 5;
         for (int b = 0; b < 5; ++b) {
@@ -1322,8 +1322,7 @@ static void prune_nodes(Tree& t, const std::vector<char>& drop, ScanStats* stats
 // Costs: ext and newer are pure arithmetic over the arena. owner resolves
 // through GetNamedSecurityInfoW per file (cached per node id) and the archive
 // bit through GetFileAttributesW per file (cached) - both are I/O bound on
-// large volumes, which is inherent to the feature: TreeSize's /USERFILTER and
-// /ARCHIVEBITFILESONLY pay the same.
+// large volumes, which is inherent to the feature.
 bool tree_apply_include_only(Tree& t, const IncludeOnly& f, ScanStats* stats) {
     if (!f.any() || t.nodes.size() <= 1) return true;
 
@@ -1334,7 +1333,7 @@ bool tree_apply_include_only(Tree& t, const IncludeOnly& f, ScanStats* stats) {
     normalise_exts(f.exts, exts);
     const bool has_exts = !exts.empty();
     const bool has_newer = f.newer_days > 0;
-    const int64_t cutoff = has_newer ? (int64_t)time(nullptr) - f.newer_days * 86400 : 0;
+    const int64_t cutoff = has_newer ? days_before((int64_t)time(nullptr), f.newer_days) : 0;
     const bool has_owner = !f.owner.empty();
     std::wstring owner_pat = has_owner ? utf8_to_wide(f.owner) : std::wstring();
     const bool has_archive = f.archive_bit;
@@ -1407,7 +1406,7 @@ bool tree_apply_include_only(Tree& t, const IncludeOnly& f, ScanStats* stats) {
     return true;
 }
 
-// Typed exclusion rules (parity row 105): every node matching the
+// Typed exclusion rules: every node matching the
 // compiled query predicate is removed with its subtree, then the arena is
 // compacted and re-aggregated. Matching a directory drops the whole directory
 // (its descendants are gone from the tree, not left as orphans). The scan root

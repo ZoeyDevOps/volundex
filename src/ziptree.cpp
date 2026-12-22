@@ -1,4 +1,4 @@
-// Volundex - a .zip archive as a scan target (TreeSize parity)
+// Volundex - a .zip archive as a scan target
 // SPDX-License-Identifier: Apache-2.0
 //
 // The tree is built from the central directory alone. Nothing here opens an
@@ -361,8 +361,8 @@ bool build_tree_from_zip(const std::wstring& path, Tree& out, std::string& err,
     std::string path8 = wide_to_utf8(path);
     if (path8.empty()) { err = "archive path is empty"; return false; }
 
-    // Basename of the archive, the root node's name (TreeSize shows the file
-    // as the top of the archive tree).
+    // Basename of the archive, the root node's name: the file
+    // is the top of the archive tree.
     std::string base = path8;
     const size_t slash = base.find_last_of("/\\");
     if (slash != std::string::npos) base = base.substr(slash + 1);
@@ -499,8 +499,8 @@ bool ziptree_selftest(std::string& report) {
                      : "staging failed");
     }
 
-    // ---- hostile names are refused with a counted, printed tally (pentest
-    // F-1): LF/CR/TAB names and traversal/absolute components leave a note
+    // ---- hostile names are refused with a counted, printed tally:
+    // LF/CR/TAB names and traversal/absolute components leave a note
     // naming each one, display-escaped, and the totals balance. Silence was
     // the bug: a root-only 0-byte report with exit 0 and no warning.
     {
@@ -540,7 +540,7 @@ bool ziptree_selftest(std::string& report) {
     }
 
     // ---- a NUL in a stored name is refused and displayed escaped, never
-    // truncated to "nul" and never merged with a shorter lookalike (F-2).
+    // truncated to "nul" and never merged with a shorter lookalike.
     {
         Tree t;
         std::string err;
@@ -565,8 +565,8 @@ bool ziptree_selftest(std::string& report) {
     }
 
     // ---- a directory chain too deep for the reader's 4096-byte name cap is
-    // refused and counted, never silently cut at an arbitrary depth (F-4,
-    // archive side: one entry name carries the whole chain).
+    // refused and counted, never silently cut at an arbitrary depth
+    // (one entry name carries the whole chain).
     {
         Tree t;
         std::string err;

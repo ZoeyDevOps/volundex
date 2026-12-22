@@ -80,7 +80,7 @@ public:
                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                nullptr, OPEN_EXISTING, 0, nullptr);
         if (h == INVALID_HANDLE_VALUE) {
-            // Bounded, non-absolute echo (pentest P-04): this text reaches a
+            // Bounded, non-absolute echo: this text reaches a
             // 400 body through the archive routes, so it names the file, not
             // the resolved absolute path.
             const size_t s = path.find_last_of("\\/");
@@ -1259,9 +1259,8 @@ bool zip_selftest(std::string& report) {
         check("zip/read-deflate", dok && got == payload, dok ? got : rerr);
 
         // A stored entry has no compression to hide corruption in, so its CRC
-        // is the only integrity signal. The QA pass listed "stored entries skip
-        // CRC validation" as an unverified minor; the reader does check it, and
-        // this pins that so it cannot regress.
+        // is the only integrity signal. The reader checks it, and this pins that
+        // so it cannot regress.
         {
             BuiltEntry bad = es[0];
             bad.crc = a.crc ^ 1u;
@@ -1553,7 +1552,7 @@ bool zip_selftest(std::string& report) {
               ok ? ar.entries[0].mtime_text() : err);
     }
 
-    // ---- display form of a stored name (pentest F-2): control bytes escape
+    // ---- display form of a stored name: control bytes escape
     // as %XX so a NUL cannot truncate a C-string render and LF/CR/TAB cannot
     // break the line; two names that differ only after a NUL stay distinct.
     {

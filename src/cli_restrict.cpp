@@ -5,10 +5,9 @@
 namespace volundex::cli {
 
 // ------------------------------------------------------------ global excludes
-// Global typed exclude rules (parity row 62): a small editable rule
+// Global typed exclude rules: a small editable rule
 // list in the query language, applied to a scan/search only when the run opts
-// in with --use-excludes (per-search opt-in, matching TreeSize's global
-// exclude editor). The file is data: one rule per line, '#' comments allowed,
+// in with --use-excludes (per-search opt-in). The file is data: one rule per line, '#' comments allowed,
 // every rule compiled before it is stored or used.
 std::string excludes_store_path() {
     std::wstring base;
@@ -109,7 +108,7 @@ bool excludes_load_active(std::vector<std::string>& rules, std::string& err) {
 }
 
 // ------------------------------------------------------------ read-only mode
-// parity row 109 (/READONLYMODE, "reporting only"): Volundex never
+// Read-only mode ("reporting only"): Volundex never
 // writes to the scanned tree by construction; this lockdown additionally
 // refuses the configuration/automation side effects (settings mutation,
 // Task Scheduler registration, context-menu/event-log registration, global
@@ -137,7 +136,7 @@ bool readonly_blocks_action(const std::string& action) {
 }
 
 // --------------------------------------------------------- restricted mode
-// parity row 221 (/RESTRICTEDMODE true): hide the administrator
+// Restricted mode: hide the administrator
 // surface from non-admin users. --restricted-mode (or VOLUNDEX_RESTRICTED=1) is
 // a CLI/env switch, not a policy key: it refuses schedule create/remove,
 // context-menu registration, --register-source, settings import/reset/init,

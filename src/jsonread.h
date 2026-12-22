@@ -24,16 +24,24 @@ struct JsonValue {
     double num = 0;
     std::string s;
     std::vector<JsonValue> items;
-    // (key, key byte offset, value)
-    std::vector<std::pair<std::string, std::pair<size_t, JsonValue>>> keys;
+    struct Member;       // a key, the byte offset it starts at, and its value
+    std::vector<Member> keys;
     size_t offset = 0;   // byte offset where this value starts
 
-    const JsonValue* find(const std::string& k) const {
-        for (const auto& kv : keys)
-            if (kv.first == k) return &kv.second.second;
-        return nullptr;
-    }
+    const JsonValue* find(const std::string& k) const;
 };
+
+struct JsonValue::Member {
+    std::string name;
+    size_t offset = 0;
+    JsonValue value;
+};
+
+inline const JsonValue* JsonValue::find(const std::string& k) const {
+    for (const Member& m : keys)
+        if (m.name == k) return &m.value;
+    return nullptr;
+}
 
 inline std::string json_kind(const JsonValue& v) {
     switch (v.type) {
@@ -257,7 +265,7 @@ private:
             ++i_;
             JsonValue v;
             if (!value(v, depth + 1)) return false;
-            out.keys.emplace_back(std::move(k), std::make_pair(key_off, std::move(v)));
+            out.keys.push_back({std::move(k), key_off, std::move(v)});
             skip();
             if (i_ < t_.size() && t_[i_] == ',') {
                 ++i_;

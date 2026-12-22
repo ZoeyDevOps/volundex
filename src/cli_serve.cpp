@@ -201,7 +201,7 @@ bool launch_app_window(const std::string& url, bool force_default, std::string& 
 }
 
 // Pins the program a helper command line starts with to an absolute image path,
-// so CreateProcessW never searches for it (review O55-06, CWE-427).
+// so CreateProcessW never searches for it (CWE-427).
 // With a NULL lpApplicationName, Windows looks in the application directory
 // and the parent's current directory BEFORE System32: `volundex schedule` run
 // from a folder holding a planted schtasks.exe would start that file instead,

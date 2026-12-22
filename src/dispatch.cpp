@@ -93,7 +93,7 @@ bool scan_dispatch(const ScanOptions& opt, Tree& tree, ScanStats& st, ScanResult
     set_root(tree, opt.path);
 
     // Engine names are a closed set everywhere (API too): an unknown value
-    // must not quietly fall through to the walker (review round 4).
+    // must not quietly fall through to the walker.
     if (opt.engine != "auto" && opt.engine != "mft" && opt.engine != "walk" &&
         opt.engine != "vhd") {
         out.error = "engine: expected auto, mft or walk (got '" + opt.engine + "')";
@@ -117,7 +117,7 @@ bool scan_dispatch(const ScanOptions& opt, Tree& tree, ScanStats& st, ScanResult
     // the central directory means a 50 GB zip costs milliseconds, not minutes.
     if (looks_like_zip(opt.path)) {
         // An explicit disk engine cannot read an archive; saying so beats
-        // printing "engine mft" and quietly scanning it as a zip (round 4).
+        // printing "engine mft" and quietly scanning it as a zip.
         if (opt.engine != "auto") {
             out.error = "--engine " + opt.engine + " cannot scan an archive (" +
                         wide_to_utf8(opt.path) + "); drop --engine (auto detects zip)";

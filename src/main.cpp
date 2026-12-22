@@ -764,9 +764,8 @@ int main() {
     // A negative value for a numeric option used to be swallowed by Args::num():
     // parse_size() fails on "-5", num() falls back to the default, and the run
     // proceeds as if the flag had never been given. `--threads 4294967296` was
-    // refused with exit 2 while `--threads=-5` silently meant 32 threads (final
-    // review R-04). Same class of bug as the pentest's silent-acceptance
-    // findings, so it is refused here, before any work starts.
+    // refused with exit 2 while `--threads=-5` silently meant 32 threads,
+    // so it is refused here, before any work starts.
     {
         static const char* const numeric[] = {
             "threads", "depth", "min-size", "min-delta", "limit", "count", "top",
@@ -785,8 +784,8 @@ int main() {
 
     // Every numeric option is validated before dispatch, whatever the command:
     // Args::num() falls back to the default when parse_size() fails, so an
-    // unparsable value used to disable a filter silently and report success
-    // (S5-03). Size flags use the parse_size grammar, integer flags digits
+    // unparsable value used to disable a filter silently and report success.
+    // Size flags use the parse_size grammar, integer flags digits
     // only, and the age flags keep the documented AGE grammar (30d, 6w, 3m, 1y).
     {
         auto digits_only = [](const std::string& v) {
@@ -875,7 +874,7 @@ int main() {
         }
     }
 
-    // Silent scheduled run (row 206, TreeSize /NOGUI): detach from the console
+    // Silent scheduled run (--nogui): detach from the console
     // so no window or taskbar entry remains. File outputs keep working.
     if (a.has("nogui")) silence_console_for_silent_run();
 

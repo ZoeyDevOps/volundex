@@ -9,9 +9,9 @@
 namespace volundex {
 
 // ---------------------------------------------------------------------------
-// TextOptions (parity row 180: /TEXT, fixed-width tab-separated)
+// TextOptions (/TEXT, fixed-width tab-separated)
 // ---------------------------------------------------------------------------
-// The default renders the TreeSize-style /TEXT layout: columns padded to a
+// The default renders a fixed-width layout: columns padded to a
 // shared width and separated by tabs, with a header row. Switching the
 // separator to comma/semicolon/space plus pad=false degenerates the writer
 // into a plain delimited list.

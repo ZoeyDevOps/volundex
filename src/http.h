@@ -39,8 +39,8 @@ struct Request {
     long long qi(const std::string& k, long long def = 0) const {
         auto it = query.find(k);
         if (it == query.end() || it->second.empty()) return def;
-        // strtoll returns 0 for "abc", which every route then clamped to 1
-        // (S5-12). Only a complete base-10 integer counts; anything else uses
+        // strtoll returns 0 for "abc", which every route then clamped to 1.
+        // Only a complete base-10 integer counts; anything else uses
         // the caller's default. Valid negatives keep their value so existing
         // callers clamp them exactly as before.
         const char* s = it->second.c_str();
@@ -88,6 +88,9 @@ public:
     // The port actually bound (may differ from the requested one when port 0
     // was passed); valid after start() returns true.
     int port() const { return port_.load(); }
+    // The request line and headers (`head`, without the blank line) and the body
+    // as a Request. Touches no socket.
+    static Request parse(std::string head, std::string body);
 
 private:
     struct Route { std::string method, path; Handler handler; };
@@ -97,12 +100,11 @@ private:
     void serve_one(uintptr_t sock);
     Response dispatch(const Request& req);
     void send_response(uintptr_t sock, const Response& res, bool head_only, bool keep_alive);
-    static Request parse(std::string head, std::string body);
 
     std::vector<Route> routes_;
     std::thread accept_;
     std::vector<std::thread> pool_;
-    // Fast lane (pentest P-02): /healthz connections recognised on the socket
+    // Fast lane: /healthz connections recognised on the socket
     // itself are served from their own tiny pool, so parked unauthenticated
     // sockets can never take every worker and stall the health endpoint.
     std::vector<std::thread> fast_pool_;

@@ -3,7 +3,7 @@
 //
 // vss.h - public interface of the shadow-copy target.
 //
-// TreeSize can scan a point-in-time view of a volume. This module lists the
+// Scanning a point-in-time view of a volume. This module lists the
 // shadow copies Windows already holds (via IVssBackupComponents::Query) and
 // rewrites a live path onto a shadow device path
 // (\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\...), which the existing

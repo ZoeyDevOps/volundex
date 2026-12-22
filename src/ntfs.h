@@ -318,8 +318,8 @@ enum file_attr : uint32_t {
 
 // Cloud-tiered files: Windows sets these on OneDrive / Azure File Sync / HSM
 // placeholders, where the bytes live in the cloud and *any* read pulls them
-// back down. A content scan that opens such a file triggers the download (the
-// "recall storm" TreeSize's file-search options let you switch off), so the
+// back down. A content scan that opens such a file triggers the download (a
+// "recall storm"), so the
 // scanners mark them and the hashing paths skip them.
 constexpr uint32_t kFileCloudPlaceholder = kFileRecallOnOpen | kFileRecallOnDataAccess;
 

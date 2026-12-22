@@ -29,12 +29,12 @@
 //   path   full path of the node, same rules as name
 //   ext    extension including the dot, canonical lowercase, "(none)" when
 //          the name has no usable suffix; the value is folded, so .JPG works
-//   group  file-type group mapped from the extension (TreeSize's "File Type"
+//   group  file-type group mapped from the extension (a file-type
 //          filter): Video files, Audio files, Image files, Archive files,
 //          Document files, Executable files, Email files. Short names and
 //          common synonyms work case-insensitively (video, music, pictures,
 //          docs, apps, mail...). Operators = and != (a set membership test);
-//          directories never match either form. The TreeSize spelling
+//          directories never match either form. The spelling
 //          `group:Video files` is accepted: '=' is implicit for group and a
 //          known group name may contain spaces (longest name match wins, so
 //          `group:Video files size:>1G` still ANDs size:>1G).

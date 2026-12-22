@@ -17,7 +17,7 @@
 namespace volundex {
 
 // Which algorithm the full-content confirmation pass runs. sha256 is the
-// default; md5 exists for parity with the classic duplicate finders.
+// default; md5 exists for comparing with the classic duplicate finders.
 enum class HashAlgo { sha256, md5 };
 
 namespace hashx {

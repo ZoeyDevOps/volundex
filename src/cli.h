@@ -306,7 +306,7 @@ bool serve_stop_bounded(std::shared_ptr<HttpServer> srv, DWORD grace_ms);
 
 // ---- cli_schedule.cpp
 int cmd_schedule(const Args& a);
-// Scheduler helpers/self-test (rows 203/206/209/211), defined after the suite.
+// Scheduler helpers/self-test, defined after the suite.
 bool schedule_selftest(std::string& report);
 int cmd_run(const Args& a);
 void silence_console_for_silent_run();

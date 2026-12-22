@@ -39,7 +39,7 @@ constexpr size_t kMaxConns = 128;
 // calls, so a slowloris cannot hold a worker indefinitely the way a per-call
 // SO_RCVTIMEO could.
 constexpr int kRequestDeadlineMs = 30000;
-// Header budget (pentest P-02): the request line plus headers must arrive
+// Header budget: the request line plus headers must arrive
 // within a few seconds, not the body's 30. A trickling socket therefore holds
 // a worker for at most this long instead of parking it for a full wave, and
 // eight idle connections can no longer stall the service for 30 s at a time.
@@ -49,13 +49,13 @@ constexpr int kHeaderDeadlineMs = 5000;
 // recv() is asked for at most this many bytes at a time. A header block that
 // arrives together with its terminator can therefore overshoot kMaxHeader by
 // at most one read - the cap is ±1-recv tolerant, and nothing beyond that is
-// ever parsed (see recv_until; pentest P-05 header-cap item).
+// ever parsed (see recv_until).
 constexpr size_t kMaxRecv = 16384;
 // /healthz fast lane: two workers serve nothing but connections whose peeked
 // request line is "GET /healthz". Even if every main worker is parked on idle
 // sockets, the unauthenticated health endpoint stays answerable.
 constexpr int kHealthzWorkers = 2;
-// Keep-alive (P2-10): an HTTP/1.1 connection stays open between requests until
+// Keep-alive: an HTTP/1.1 connection stays open between requests until
 // the client says Connection: close, the idle wait between requests elapses,
 // or the per-connection request cap is reached. The idle wait is sliced in
 // wait_readable() polls so stop() does not wait a full idle period.
@@ -105,8 +105,8 @@ bool recv_until(Conn& c, const char* delim, std::string& out, size_t cap, int de
             c.in.erase(0, off);
             // The cap is only enforceable at read granularity: a single recv
             // can deliver the terminator together with the bytes that push the
-            // block past `cap`. That ±1-read overshoot is accepted (pentest
-            // P-05 header-cap item) and anything larger is not.
+            // block past `cap`. That overshoot of one
+            // read is accepted and anything larger is not.
             if (out.size() > cap + kMaxRecv) return false;
             return true;
         }
@@ -599,7 +599,7 @@ std::string gzip_encode(const std::string& raw) {
 }
 
 HttpServer::HttpServer() {
-    // Pentest P-02: eight workers meant eight trickling sockets could park the
+    // Eight workers meant eight trickling sockets could park the
     // whole pool. More headroom, plus the /healthz fast lane below, keeps the
     // service answerable while idle sockets time out.
     workers_ = 16;
@@ -664,7 +664,7 @@ void HttpServer::accept_loop() {
         DWORD tv = 30000;
         setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
         setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
-        // Pentest P-02: recognise a /healthz connection on the socket itself,
+        // Recognise a /healthz connection on the socket itself,
         // before any byte is consumed. MSG_PEEK leaves the request in place for
         // serve_one(); a socket that has not spoken within 20 ms (a parked
         // trickler) is handled by the main pool and bounded there by the
@@ -836,13 +836,13 @@ void HttpServer::serve_one(uintptr_t sock) {
             if (observer_) observer_(rq, rs);
             send_response(sock, rs, rq.method == "HEAD", keep_alive);
         };
-        // P2-10: serve requests on one connection until the client closes,
+        // Serve requests on one connection until the client closes,
         // asks for Connection: close, goes idle, or hits the request cap.
         for (int served = 0;; ++served) {
             std::string head;
             bool have_head = false;
             if (served == 0) {
-                // Header phase (pentest P-02): a trickling socket must lose
+                // Header phase: a trickling socket must lose
                 // its worker within seconds, not after the full body deadline.
                 have_head = recv_until(c, "\r\n\r\n", head, kMaxHeader, kHeaderDeadlineMs);
             } else {
@@ -950,7 +950,7 @@ Response HttpServer::dispatch(const Request& req) {
             return res;
         }
     }
-    // HEAD on a GET route (pentest P-05): same handler, same headers, and
+    // HEAD on a GET route: same handler, same headers, and
     // send_response() already suppresses the body when the method is HEAD.
     if (req.method == "HEAD") {
         for (auto& r : routes_) {

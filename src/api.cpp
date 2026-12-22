@@ -144,7 +144,7 @@ std::vector<std::string> jarr(const std::string& b, const std::string& key) {
 }
 
 // Type-aware checks for request fields whose wrong type used to be silently
-// replaced by a default and drop a filter (S5-01). We only inspect the first
+// replaced by a default and drop a filter. We only inspect the first
 // occurrence of the key, matching the lightweight style of jstr/jint/jbool.
 enum class JType { Invalid, String, Number, Bool, Null, Array, Object };
 
@@ -260,7 +260,7 @@ void send_json(Response& r, const Json& j, int status = 200) {
     r.body = j.out;
 }
 
-// Bounded, non-absolute error detail (pentest P-04): error bodies are built
+// Bounded, non-absolute error detail: error bodies are built
 // partly from unvalidated request data, and they used to echo a 40 KB path
 // verbatim and resolved absolute paths that leaked the server's cwd. What a
 // 4xx body may carry is a short, sanitised basename of the caller's own input
@@ -286,7 +286,7 @@ std::string error_detail(const std::string& raw, size_t cap = 64) {
 
 // One ceiling for every message that reaches an error body, wherever the text
 // came from: no single field can turn a 400 into a response-amplification
-// primitive (pentest P-04: a 40 KB path came back as a 40 KB body).
+// primitive (a 40 KB path came back as a 40 KB body).
 std::string cap_message(const std::string& msg, size_t cap = 240) {
     if (msg.size() <= cap) return msg;
     return msg.substr(0, cap) + "...";
@@ -333,7 +333,7 @@ static bool icontains_blob(const wchar_t* hay, size_t hay_len,
 // default LOCALAPPDATA of a service account is otherwise hard to find.
 // (The user-facing flag does not exist yet: `volundex --data-dir` answers
 // "unknown option"; only the VOLUNDEX_DATA_DIR variable and the internal
-// register_api argument select the directory - review O55-20.)
+// register_api argument select the directory.)
 //
 // Base data directory (usually ...\Volundex) without creating it: explicit
 // --data-dir wins, then VOLUNDEX_DATA_DIR, then %LOCALAPPDATA%\Volundex. Shared by
@@ -670,12 +670,12 @@ bool resolve_confined(const std::string& raw, const std::string& base_dir,
     err.clear();
     // GetFullPathNameW strips a trailing dot or space from the last component
     // and Windows rewrites such names anywhere, so validate every component
-    // of the name AS TYPED before canonicalising (round 4 + red-team: the
+    // of the name AS TYPED before canonicalising (the
     // resolved check alone missed "x.volundex." and "sub.\ok.volundex").
     {
         // Cap the raw name before touching the filesystem: a component past
         // Windows' limit used to fail inside snapshot_save and answer 500 with
-        // the resolved path in the body (S5-06).
+        // the resolved path in the body.
         if (raw.size() > 222) {
             err = "snapshot name is too long";
             return false;
@@ -685,7 +685,7 @@ bool resolve_confined(const std::string& raw, const std::string& base_dir,
         for (auto& c : w) if (c == L'/') c = L'\\';
 #endif
         // An embedded NUL is kept by jstr's \u0000 decode and by UTF-8->wide;
-        // Win32 would truncate at it and open a different file (S5-05).
+        // Win32 would truncate at it and open a different file.
         if (raw.find('\0') != std::string::npos) {
             err = "snapshot name must be a plain file name (no ':' and no trailing dot or space)";
             return false;
@@ -704,7 +704,7 @@ bool resolve_confined(const std::string& raw, const std::string& base_dir,
         }
         // Windows refuses (or silently rewrites) control characters and
         // < > " | ? * in a file name. Rejecting them here makes the answer a
-        // 400 that names the rule instead of a 500 from CreateFile (S5-06).
+        // 400 that names the rule instead of a 500 from CreateFile.
         for (wchar_t c : w) {
             if (c < 0x20 || c == L'<' || c == L'>' || c == L'"' || c == L'|' ||
                 c == L'?' || c == L'*') {
@@ -747,7 +747,7 @@ bool resolve_confined(const std::string& raw, const std::string& base_dir,
     // compared plen-1 characters, which dropped the separator and let any
     // sibling whose name merely starts with the same text through:
     // `...\Volundex\snapshots-PWNED.volundex` passed containment and was written
-    // outside the snapshot directory (found by pentest P-01, reproduced live).
+    // outside the snapshot directory.
     const size_t plen = base_w.size();
     if (resolved.size() <= plen) {
         err = "snapshot path must be inside the snapshot directory";
@@ -767,7 +767,7 @@ bool resolve_confined(const std::string& raw, const std::string& base_dir,
     // alternate-data-stream colon, a reserved device name, or a trailing
     // dot/space on ANY component is silently rewritten by Windows, so
     // "ok.volundex:stream", "CON.volundex" or "sub.\ok.volundex" would not be the
-    // path that was asked for (review round 4 + red-team follow-up).
+    // path that was asked for.
     const std::wstring leaf = resolved.substr(plen);
     static const wchar_t* const kReserved[] = {
         L"CON", L"PRN", L"AUX", L"NUL", L"COM1", L"COM2", L"COM3", L"COM4",
@@ -879,7 +879,7 @@ bool resolve_archive_path(const std::string& raw, std::string& out, std::string&
     const std::string cand = wide_to_utf8(w);
     const DWORD attr = GetFileAttributesW(w.c_str());
     if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) {
-        // Bounded, non-absolute echo (pentest P-04): the caller knows what it
+        // Bounded, non-absolute echo: the caller knows what it
         // sent; the body only needs to name the offender.
         err = "archive is not a readable file: " + error_detail(raw);
         return false;
@@ -1204,7 +1204,7 @@ bool normalise_target(const std::string& in, std::wstring& out, std::string& err
     // IS a UNC target, so it must keep its leading backslashes for the UNC
     // refusal below. Stripping first used to turn it into the relative-looking
     // "UNC\host\share", which slipped past both refusals and failed closed only
-    // because the relative name did not exist (pentest P-03).
+    // because the relative name did not exist.
     if (w.size() >= 4 && w.compare(0, 4, L"\\\\?\\") == 0) {
         const wchar_t* rest = w.c_str() + 4;
         const bool unc = w.size() >= 7 &&
@@ -1234,7 +1234,7 @@ bool normalise_target(const std::string& in, std::wstring& out, std::string& err
     // A UNC target makes Windows authenticate to a remote host, which leaks the
     // user's NTLM hash to whoever the path names. That is fine when the user
     // types it into the CLI, and unacceptable as an unauthenticated HTTP verb.
-    // The path is echoed back bounded and sanitised (pentest P-04): it is the
+    // The path is echoed back bounded and sanitised: it is the
     // caller's own input, but it must not become a response amplifier.
     if (w.size() >= 2 && w[0] == L'\\' && w[1] == L'\\') {
         err = "network (UNC) targets are refused; scan a local path, or map the share to a drive letter first";
@@ -1257,7 +1257,7 @@ bool normalise_target(const std::string& in, std::wstring& out, std::string& err
     const DWORD attr = GetFileAttributesW(w.c_str());
 #endif
     if (attr == INVALID_FILE_ATTRIBUTES) {
-        // Pentest P-04: this message used to carry the RESOLVED path - a
+        // This message used to carry the RESOLVED path - a
         // relative input therefore disclosed the server's cwd - and an
         // oversize input was echoed in full. Bounded, non-absolute leaf only.
         err = "target does not exist: " + error_detail(in);
@@ -1374,7 +1374,7 @@ void ScanRegistry::remove(const std::string& id) {
     if (it == jobs_.end()) return;
     it->second->cancel = true;
     // Drop the registry entry immediately for a running scan too, not only
-    // for a finished one (S5-04). The worker keeps its own shared_ptr, so the
+    // for a finished one. The worker keeps its own shared_ptr, so the
     // job stays alive until run_job returns; GET now answers 404 as documented.
     jobs_.erase(it);
 }
@@ -1719,7 +1719,7 @@ std::string presented_token(const Request& req, int listen_port) {
     auto it = req.headers.find("authorization");
     if (it != req.headers.end()) {
         // The auth scheme is case-insensitive (RFC 9110 §11): "bearer" is the
-        // same scheme as "Bearer" and used to answer 401 (pentest P-05).
+        // same scheme as "Bearer" and used to answer 401.
         const std::string& a = it->second;
         const size_t sp = a.find(' ');
         if (sp != std::string::npos) {
@@ -1734,8 +1734,8 @@ std::string presented_token(const Request& req, int listen_port) {
     if (!got.empty()) return got;
     auto c = req.headers.find("cookie");
     if (c == req.headers.end()) return got;
-    // Parse ;-separated name=value pairs and match the cookie NAME exactly
-    // (S5-14). The old substring find("volundex_token=") also accepted
+    // Parse ;-separated name=value pairs and match the cookie NAME exactly.
+    // The old substring find("volundex_token=") also accepted
     // xvolundex_token=<tok> and other=volundex_token=<tok>.
     const std::string own = token_cookie_name(listen_port);
     const std::string& raw = c->second;
@@ -2233,14 +2233,14 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
         ScanRequest sr;
         size_t vpos = 0;
         // Type-check request fields when the key is present: a wrong JSON type
-        // is a 400, never a silently dropped filter (S5-01).
+        // is a 400, never a silently dropped filter.
         if (json_value_pos(req.body, "engine", vpos) &&
             json_type_at(req.body, vpos) != JType::String) {
             fail(res, 400, "field 'engine' must be a string");
             return;
         }
         // Remaining typed scan fields: a wrong JSON type must never be
-        // silently dropped as a default (sweepverify6 S5-01 residual).
+        // silently dropped as a default.
         {
             struct TCheck { const char* key; JType t; const char* what; };
             const TCheck checks[] = {
@@ -2348,7 +2348,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
         }
 #endif
         // Engine names are a closed set over the API too: reject, don't coerce
-        // (round-4 red-team: "bogus"/"zip"/"" silently became auto).
+        // ("bogus"/"zip"/"" silently became auto).
         if (sr.engine != "auto" && sr.engine != "mft" && sr.engine != "walk") {
             fail(res, 400, "engine: expected auto, mft or walk (got '" + sr.engine + "')");
             return;
@@ -2668,7 +2668,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
                                    qe.message);
                 return;
             }
-            // Multi-root (TreeSize parity: "search across several roots at
+            // Multi-root ("search across several roots at
             // once"): ?roots=<id>,<id> (GET) or {"roots":["s1","s2"]} (POST
             // body) sweeps each named scan's finished tree with the same
             // compiled query and reports the owning root on every hit. The
@@ -2784,7 +2784,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
         }
 
         if (seg[1] == "meta") {
-            // Metadata filters (TreeSize parity, parity D):
+            // Metadata filters:
             // document and camera properties extracted read-only from the
             // files this scan saw, bounded at 32 MB per file, reparse points
             // refused. ?q= is the query language - the five metadata
@@ -2935,8 +2935,8 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
             const std::string braw = req.q("bounds");
             if (!braw.empty()) {
                 // Count comma-separated tokens first: more than 50 cuts is a
-                // 400 instead of silently truncating while echoing every cut
-                // (S5-13), and an empty token (trailing/double comma) is
+                // 400 instead of silently truncating while echoing every cut,
+                // and an empty token (trailing/double comma) is
                 // malformed and falls back to the default buckets below.
                 size_t tokens = 1;
                 for (char c : braw) if (c == ',') ++tokens;
@@ -3599,7 +3599,7 @@ std::string http_roundtrip(int port, const std::string& req, double* secs = null
 
 // Selftest group for the HTTP API surface. The target/prefix checks are pure
 // function; the protocol checks boot the real server on a scratch port in the
-// 8950-8999 band and talk raw HTTP, the same way the pentest scripts did.
+// 8950-8999 band and talk raw HTTP, the way a hostile client would.
 // Where the platform keeps history.tsv, so the suite can point it at scratch.
 #if defined(_WIN32)
 #define SELFTEST_DATA_ENV L"LOCALAPPDATA"
@@ -3618,7 +3618,7 @@ bool api_selftest(std::string& report) {
         if (!cond) ok = false;
     };
 
-    // ---- pentest P-03: every device/UNC spelling is refused or resolved
+    // ---- Every device/UNC spelling is refused or resolved
     // consistently. The bug was ordering: the \\?\ strip ran before the \??\ prefix
     // and UNC refusals, so \\?\UNC\host\share became the relative-looking
     // "UNC\host\share" and slipped past both.
@@ -3678,7 +3678,7 @@ bool api_selftest(std::string& report) {
 #endif
     }
 
-    // ---- pentest P-04: error text is bounded and never absolute.
+    // ---- Error text is bounded and never absolute.
     check("err/detail-leaf", error_detail("C:" VOLUNDEX_SEP "no" VOLUNDEX_SEP "such" VOLUNDEX_SEP "dir" VOLUNDEX_SEP "zzz") == "zzz",
           error_detail("C:" VOLUNDEX_SEP "no" VOLUNDEX_SEP "such" VOLUNDEX_SEP "dir" VOLUNDEX_SEP "zzz"));
     check("err/detail-empty", error_detail("C:" VOLUNDEX_SEP) == "(no name)");
@@ -3777,7 +3777,7 @@ bool api_selftest(std::string& report) {
         aopt.session->begin(awake_ms());
         aopt.open_key = std::make_shared<OpenKey>();
         register_api(srv, tok, data_dir, false, aopt);
-        // Scratch band only (8950-8999): the live pentest ports live in
+        // Scratch band only (8950-8999): other live tests use ports in
         // 8880-8949 and must never be touched from here.
         bool started = false;
         std::string serr;
@@ -3791,7 +3791,7 @@ bool api_selftest(std::string& report) {
             const std::string host = "Host: 127.0.0.1:" + std::to_string(port) + "\r\n";
             const std::string closeh = "Connection: close\r\n\r\n";
 
-            // ---- reopen a saved scan as a browsable target (row 8): POST
+            // ---- reopen a saved scan as a browsable target: POST
             // /api/v1/scans {"snapshot": name} loads a snapshot from the
             // confined snapshot directory into the registry as a finished job.
             {
@@ -3831,7 +3831,7 @@ bool api_selftest(std::string& report) {
                 DeleteFileW(utf8_to_wide(snap_path).c_str());
             }
 
-            // ---- pentest P-05: the auth scheme is case-insensitive.
+            // ---- The auth scheme is case-insensitive.
             const auto bearer_probe = [&](const std::string& scheme) {
                 const std::string req = "GET /api/v1/meta HTTP/1.1\r\n" + host +
                                         "Authorization: " + scheme + " " + tok + "\r\n" + closeh;
@@ -3847,7 +3847,7 @@ bool api_selftest(std::string& report) {
             check("auth/bearer-exact-still-works",
                   bearer_probe("Bearer").find("HTTP/1.1 200") == 0);
 
-            // ---- pentest P-05: HEAD on a GET route - same headers, no body.
+            // ---- HEAD on a GET route - same headers, no body.
             const std::string hz_get =
                 http_roundtrip(port, "GET /healthz HTTP/1.1\r\n" + host + closeh);
             const std::string hz_head =
@@ -3872,7 +3872,7 @@ bool api_selftest(std::string& report) {
                   http_roundtrip(port, "HEAD /api/v1/meta HTTP/1.1\r\n" + host + closeh)
                       .find("HTTP/1.1 401") == 0);
 
-            // ---- pentest P-05: the header cap tolerates one recv overshoot
+            // ---- The header cap tolerates one recv overshoot
             // and nothing beyond. kMaxHeader + kMaxRecv is the acceptance line.
             const std::string junk1 = "GET /healthz HTTP/1.1\r\n" + host + "X-Junk: " +
                                       std::string(66 * 1024, 'a') + "\r\n\r\n";
@@ -3883,7 +3883,7 @@ bool api_selftest(std::string& report) {
             check("http/header-cap-beyond-refused",
                   http_roundtrip(port, junk2).find("HTTP/1.1") == std::string::npos);
 
-            // ---- pentest P-04: no absolute path, no 40 KB echo in a 4xx body.
+            // ---- No absolute path, no 40 KB echo in a 4xx body.
             const std::string big_path =
 #if defined(_WIN32)
                 "{\"path\":\"C:\\\\no\\\\such\\\\dir\\\\zzz" + std::string(40000, 'x') + "\"}";
@@ -3959,9 +3959,9 @@ bool api_selftest(std::string& report) {
                 _wfopen_s(&tf, utf8_to_wide(target_file).c_str(), L"wb");
                 if (tf) { fputs("hello-b", tf); fclose(tf); }
             }
-            // ---- red-team follow-up: the API engine field is a closed set
+            // ---- the API engine field is a closed set
             // (auto|mft|walk); an unknown value is refused 400, never coerced
-            // to auto (round-4 API gap).
+            // to auto.
             {
                 const std::string bogus_body = "{\"path\":\"" + Json::esc(target_dir) +
                                                "\",\"engine\":\"bogus\"}";
@@ -4038,7 +4038,7 @@ bool api_selftest(std::string& report) {
                       std::to_string(hist_size_before));
             history_set_enabled(true);
 
-            // ---- sweep 5 API findings: typed fields, DELETE semantics,
+            // ---- typed fields, DELETE semantics,
             // embedded NUL / illegal snapshot names, strict node ids, numeric
             // query defaults and cookie-name matching.
             {
@@ -4046,7 +4046,7 @@ bool api_selftest(std::string& report) {
                     return api_req("POST", "/api/v1/scans",
                                    "{\"path\":\"" + Json::esc(target_dir) + "\"" + extra + "}");
                 };
-                // S5-01: wrong-typed filters are 400, never silently dropped.
+                // Wrong-typed filters are 400, never silently dropped.
                 const std::string exstr = scan_post(",\"excludes\":\"*.txt\"");
                 check("api/scan-excludes-string-400",
                       exstr.find("HTTP/1.1 400") == 0 &&
@@ -4078,7 +4078,7 @@ bool api_selftest(std::string& report) {
                               std::string::npos,
                       engnum.substr(0, 120));
 
-                // S5-01 residuals: the remaining typed scan fields are checked
+                // The remaining typed scan fields are checked
                 // too, so none of them can be silently dropped as a default.
                 const std::string ownnum = scan_post(",\"only_owner\":5");
                 check("api/scan-only-owner-number-400",
@@ -4119,7 +4119,7 @@ bool api_selftest(std::string& report) {
                           residual_done.find("\"state\":\"done\"") != std::string::npos,
                       residual_resp.substr(0, 120));
 
-                // S5-01 control: arrays/strings of the documented types still
+                // Arrays/strings of the documented types still
                 // work and only_ext actually filters (a.txt kept, b.bin gone).
                 const std::string typed_resp = api_req(
                     "POST", "/api/v1/scans",
@@ -4135,7 +4135,7 @@ bool api_selftest(std::string& report) {
                           typed_done.find("\"files\":1") != std::string::npos,
                       typed_resp.substr(0, 120));
 
-                // S5-04: unknown DELETE is 404; deleting a job drops it from
+                // Unknown DELETE is 404; deleting a job drops it from
                 // the registry so GET is 404 too.
                 const std::string del_unknown =
                     api_req("DELETE", "/api/v1/scans/nosuch", "");
@@ -4171,7 +4171,7 @@ bool api_selftest(std::string& report) {
                           get_fin.substr(0, 120));
                 }
 
-                // S5-05: an embedded NUL is refused, never truncated by Win32.
+                // An embedded NUL is refused, never truncated by Win32.
                 const std::string nul_scan = api_req(
                     "POST", "/api/v1/scans",
                     "{\"path\":\"" + Json::esc(target_dir) + "\\u0000junk\"}");
@@ -4212,7 +4212,7 @@ bool api_selftest(std::string& report) {
                           nul_arch.find("path contains a NUL byte") != std::string::npos,
                       nul_arch.substr(0, 120));
 
-                // S5-06: illegal Windows filename chars and overlong names are
+                // Illegal Windows filename chars and overlong names are
                 // a 400 with no resolved server path in the body.
                 const std::string ill_lt = api_req(
                     "POST", "/api/v1/scans/" + scan_id + "/snapshot",
@@ -4242,7 +4242,7 @@ bool api_selftest(std::string& report) {
                           ill_long.find("snapshot name is too long") != std::string::npos,
                       ill_long.substr(0, 120));
 
-                // S5-11: strict node ids, no hex prefix / 32-bit wrap.
+                // Strict node ids, no hex prefix / 32-bit wrap.
                 const std::string kids_hex = api_req(
                     "GET", "/api/v1/scans/" + scan_id + "/children/0x10", "");
                 check("api/children-hex-node-400",
@@ -4269,7 +4269,7 @@ bool api_selftest(std::string& report) {
                 check("api/children-zero-ok", kids_zero.find("HTTP/1.1 200") == 0,
                       kids_zero.substr(0, 80));
 
-                // S5-12: ?limit=abc uses the default, not the 1-row clamp.
+                // ?limit=abc uses the default, not the 1-row clamp.
                 const std::string top_default =
                     api_req("GET", "/api/v1/scans/" + scan_id + "/top", "");
                 const std::string top_bad =
@@ -4282,7 +4282,7 @@ bool api_selftest(std::string& report) {
                           resp_body(top_bad).find("b.bin") != std::string::npos,
                       resp_body(top_bad).substr(0, 160));
 
-                // S5-14: only a cookie named exactly volundex_token authenticates.
+                // Only a cookie named exactly volundex_token authenticates.
                 auto cookie_probe = [&](const std::string& cookie) {
                     const std::string req = "GET /api/v1/meta HTTP/1.1\r\n" + host +
                                             "Cookie: " + cookie + "\r\n" + closeh;
@@ -4593,7 +4593,7 @@ bool api_selftest(std::string& report) {
                 RemoveDirectoryW(utf8_to_wide(many_dir).c_str());
             }
 
-            // ---- red-team follow-up: /ages?bounds= must count zero-byte
+            // ---- /ages?bounds= must count zero-byte
             // files in a band, same as the default ages view (the custom
             // bounds loop used to skip nd.size == 0).
             {
@@ -4697,7 +4697,7 @@ bool api_selftest(std::string& report) {
             else
                 _wputenv_s(SELFTEST_DATA_ENV, L"");
 
-            // ---- pentest P-02: eight trickling sockets must not stall
+            // ---- Eight trickling sockets must not stall
             // /healthz. Each trickle sends the request line + Host, then one
             // header byte every 400 ms - no terminator, so under the old
             // 30 s deadline the worker stayed parked the whole wave.

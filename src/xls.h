@@ -100,7 +100,7 @@ bool xls_valid_sheet_name(const std::string& name, std::string& err);
 // under the 4 KiB cutoff.
 std::string xls_write(const std::vector<XlsSheet>& sheets, std::string& err);
 
-// Modern .xlsx named sheets / append (parity row 183). The default
+// Modern .xlsx named sheets / append. The default
 // single-sheet writer report_xlsx() in report.cpp is unchanged; this entry
 // point adds:
 //   - sheet_name: name the flat table sheet (default "Nodes") or the sheet

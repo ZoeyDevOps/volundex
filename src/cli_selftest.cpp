@@ -45,7 +45,7 @@ bool internal_selftest(std::string& out) {
     check("snapshot/no-ext", !is_snapshot_name("volundex"));
     check("snapshot/too-short", !is_snapshot_name(".den"));
 
-    // API snapshot path resolver (round 4): only a plain NTFS leaf inside the
+    // API snapshot path resolver: only a plain NTFS leaf inside the
     // snapshot directory is accepted. Windows rewrites ADS colons, reserved
     // device names and trailing dots/spaces at open time, so those are refused
     // by name instead of writing a different file than the caller asked for.
@@ -256,7 +256,7 @@ bool internal_selftest(std::string& out) {
             bool loaded = snapshot_load(sp, t2, err);
             check("snapshot/roundtrip", loaded && t2.nodes.size() == t.nodes.size() &&
                                             t2.nodes[0].size == t.nodes[0].size && t2.path_of(2) == t.path_of(2));
-            // R-07: refusal provenance survives save -> load -> report_json,
+            // Refusal provenance survives save -> load -> report_json,
             // which is the path `export` takes after a snapshot round trip.
             SnapshotProvenance pv;
             pv.refused_entries = 6;
@@ -285,7 +285,7 @@ bool internal_selftest(std::string& out) {
     }
 
     // views: a zero-byte file still belongs to the extension and age views; a
-    // previous filter dropped it from both (review round 4).
+    // previous filter dropped it from both.
     {
         Tree t;
         t.nodes[0].flags = NF_DIR;   // scan_dispatch() marks the root as a folder
@@ -309,6 +309,11 @@ bool internal_selftest(std::string& out) {
         }
         check("view/zero-extensions", zext && oext && ext_files == 2,
               std::to_string(ext_files) + " extension file(s)");
+        check("tree/ages-of-damaged-dates",
+              age_seconds(1700000000, INT64_MIN) == INT64_MAX && age_seconds(1700000000, 1699999990) == 10 &&
+                  age_seconds(10, 1700000000) == -1699999990 &&
+                  days_before(1700000000, INT64_MAX) == days_before(1700000000, 1000000) &&
+                  days_before(1700000000, 1) == 1699913600);
         const auto ages = by_age(t);
         bool young_zero = false;
         uint64_t age_files = 0, age_bytes = 0;
@@ -322,7 +327,7 @@ bool internal_selftest(std::string& out) {
     }
 
     // dispatch: engine names are a closed set and an archive target refuses an
-    // explicit disk engine instead of quietly scanning the zip (round 4).
+    // explicit disk engine instead of quietly scanning the zip.
     {
         wchar_t tdir[MAX_PATH + 1] = {0};
         const DWORD tn = GetTempPathW(MAX_PATH, tdir);
@@ -372,7 +377,7 @@ bool internal_selftest(std::string& out) {
         check("json/escape", j.out.find("\\n") != std::string::npos && j.out.find("\\\"") != std::string::npos);
     }
 
-    // ---- search result list (parity row 54): query hits as a
+    // ---- search result list: query hits as a
     // structured, persistable JSON list with the same fields the UI/API use.
     {
         Tree ft;
@@ -401,7 +406,7 @@ bool internal_selftest(std::string& out) {
         check("find/json-empty", empty_doc.find("\"count\":0") != std::string::npos &&
                                      empty_doc.find("\"results\":[]") != std::string::npos);
 
-        // Basic search box matching + kind selection (row 147): plain terms
+        // Basic search box matching + kind selection: plain terms
         // are case-insensitive substrings, wildcard terms are globs, and
         // files/folders/both are distinct choices.
         check("find/search-substring",
@@ -419,7 +424,7 @@ bool internal_selftest(std::string& out) {
             const bool k4 = !find_kind_from_arg("nonsense", wf, wd);
             check("find/kind-values", k1 && k2 && k3 && k4);
         }
-        // Multi-root search result JSON (row 156): roots array plus per-hit root.
+        // Multi-root search result JSON: roots array plus per-hit root.
         {
             Tree mt;
             mt.nodes[mt.root].flags = NF_DIR;
@@ -529,7 +534,7 @@ bool internal_selftest(std::string& out) {
         }
     }
 
-    // ---- saved search templates + search-settings files (row 156). Uses a
+    // ---- saved search templates + search-settings files. Uses a
     // temp LOCALAPPDATA so the user's real template store is never touched.
     {
         wchar_t tmp[MAX_PATH + 1] = {0};
@@ -748,7 +753,7 @@ bool internal_selftest(std::string& out) {
         }
     }
 
-    // ---- restricted mode (row 221, /RESTRICTEDMODE): --restricted-mode or
+    // ---- restricted mode: --restricted-mode or
     // VOLUNDEX_RESTRICTED=1 refuses the admin surface with exit 2 while scans and
     // report output keep working.
     {
@@ -866,7 +871,7 @@ bool internal_selftest(std::string& out) {
         }
     }
 
-    // ---- global typed excludes (row 62) and read-only lockdown (row 109)
+    // ---- global typed excludes and read-only lockdown
     {
         std::vector<std::string> rules;
         std::string xerr;
@@ -1109,7 +1114,7 @@ bool internal_selftest(std::string& out) {
                                                   !stray_argument(e, "scan", why) && !stray_argument(plain, "export", why));
     }
 
-    // ---- settings export/import (row 220): the real command, against temp
+    // ---- settings export/import: the real command, against temp
     // files only -- the user's active settings at %LOCALAPPDATA%\\Volundex are
     // never touched, because --apply's destination is redirected with --out.
     {
@@ -1305,9 +1310,8 @@ bool internal_selftest(std::string& out) {
             const int rc_v = cmd_serve(sv);
             check("policy/cli-serve-default-deny", rc_v == 2, std::to_string(rc_v));
 
-            // Every scan-backed command must use exit 2 for a policy refusal
-            // (review round 2, RR2-05): du and top reach do_scan directly and
-            // used to flatten it to 1.
+            // Every scan-backed command must use exit 2 for a policy refusal.
+            // du and top reach do_scan directly and used to flatten it to 1.
             env_set(L"VOLUNDEX_POLICY_FILE", pol_w);
             Args sd;
             sd.command = L"du";
@@ -1336,7 +1340,7 @@ bool internal_selftest(std::string& out) {
             RemoveDirectoryW(base.c_str());
         }
     }
-    // ---- chart export (row 192): the real command against a snapshot of a
+    // ---- chart export: the real command against a snapshot of a
     // small fixture tree, BMP and PNG written and their headers read back.
     {
         wchar_t tmp[MAX_PATH + 1] = {0};
@@ -1551,7 +1555,7 @@ bool internal_selftest(std::string& out) {
               " cleanup=" + (clean && removed ? "ok" : "failed"));
     }
 
-    // ---- depth-cap loudness (pentest F-4): a chain deeper than the walker's
+    // ---- depth-cap loudness: a chain deeper than the walker's
     // hard cap stops AT the cap, counts every refused dir, leaves a "depth
     // cap" note and flags the result - it must never silently under-report
     // (the old behaviour: 1024 dirs / 0 files, exit 0, nothing printed).
@@ -1566,12 +1570,33 @@ bool internal_selftest(std::string& out) {
             std::wstring cur = L"\\\\?\\" + base;   // \\?\ so NTFS accepts the deep path
             // Never reuse a directory left by another process or failed run.
             const bool owned = CreateDirectoryW(cur.c_str(), nullptr) != FALSE;
+            // Built and taken down in parts of 64 levels that are moved into each
+            // other: with 4,196 levels, one full path per folder takes minutes.
+            const std::wstring top = cur;
+            constexpr uint32_t kPart = 64, kLevels = kWalkMaxDepth + 100;
+            std::wstring part;
+            for (uint32_t i = 0; i < kPart; ++i) part += L"\\d";
+            auto move = [](const std::wstring& from, const std::wstring& to) {
+                for (int i = 0; i < 100; ++i) {   // a virus scanner can hold a new folder for a moment
+                    if (MoveFileExW(from.c_str(), to.c_str(), 0)) return true;
+                    Sleep(20);
+                }
+                return false;
+            };
             bool made = owned;
-            for (uint32_t i = 0; i < kWalkMaxDepth + 100 && made; ++i) {
-                const auto next = cur + L"\\d";
-                made = CreateDirectoryW(next.c_str(), nullptr) != FALSE;
-                if (made) cur = next;
+            uint32_t levels = 0;
+            while (made && levels < kLevels) {
+                // `down` first, so that the part built last ends up on top.
+                if (levels) made = move(top + L"\\d", top + L"\\down");
+                std::wstring at = top;
+                for (uint32_t i = 0; i < kPart && made; ++i) {
+                    at += L"\\d";
+                    made = CreateDirectoryW(at.c_str(), nullptr) != FALSE;
+                }
+                if (levels && made) made = move(top + L"\\down", at + L"\\d");
+                if (made) levels += kPart;
             }
+            for (uint32_t i = 0; i < levels; ++i) cur += L"\\d";
             // leaf.txt at the very bottom: past the cap, so never visited
             const HANDLE fh = made ? CreateFileW((cur + L"\\leaf.txt").c_str(), GENERIC_WRITE,
                                      0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)
@@ -1602,16 +1627,14 @@ bool internal_selftest(std::string& out) {
                   note);
             check("walk/depth-cap-flagged", ok && res.depth_capped);
 
-            // cleanup: unlink the leaf, then strip the chain bottom-up.
+            // cleanup: the leaf, then part after part from the top
             if (fh != INVALID_HANDLE_VALUE) DeleteFileW((cur + L"\\leaf.txt").c_str());
-            while (cur.size() > (std::wstring(L"\\\\?\\") + base).size()) {
-                const size_t cut = cur.find_last_of(L'\\');
-                if (cut == std::wstring::npos || cut < (std::wstring(L"\\\\?\\") + base).size()) break;
-                const std::wstring at = cur.substr(0, cut);
-                if (!RemoveDirectoryW(cur.c_str()) &&
-                    GetLastError() != ERROR_FILE_NOT_FOUND)
-                    break;
-                cur = at;
+            for (bool more = owned; more;) {
+                more = GetFileAttributesW((top + part + L"\\d").c_str()) != INVALID_FILE_ATTRIBUTES &&
+                       move(top + part + L"\\d", top + L"\\rest");
+                for (std::wstring at = top + part; at.size() > top.size(); at.resize(at.size() - 2))
+                    RemoveDirectoryW(at.c_str());
+                if (more) more = move(top + L"\\rest", top + L"\\d");
             }
             check("walk/depth-cap-cleanup", owned && RemoveDirectoryW(base.c_str()));
         }
@@ -1769,7 +1792,7 @@ bool web_selftest(std::string& report) {
     return ok;
 }
 
-// Static asset delivery + API cache separation (UX review P2-10): a live
+// Static asset delivery + API cache separation: a live
 // server on a scratch port checks that embedded assets advertise a strong ETag
 // and revalidate with 304, that Accept-Encoding: gzip negotiates a cached gzip
 // representation (Content-Encoding, Vary, per-representation ETag, exact
@@ -1789,7 +1812,7 @@ bool http_selftest(std::string& report) {
     check("http/winsock", wsa_ok);
     if (!wsa_ok) return false;
 
-    // ---- P2-10 gzip encoder: RFC 1952 header/trailer and roundtrip through
+    // ---- RFC 1952 header/trailer and roundtrip through
     // the repo's own inflate for every embedded text asset.
     {
         auto le32 = [](const std::string& s, size_t at) -> uint32_t {
@@ -1973,7 +1996,7 @@ bool http_selftest(std::string& report) {
                   header_of(hz, "Cache-Control") == "no-store",
               "unauth=" + unauth.substr(0, unauth.find("\r\n") == std::string::npos ? 24 : unauth.find("\r\n")));
 
-        // 5. P2-10: Accept-Encoding: gzip negotiates a cached gzip
+        // 5. Accept-Encoding: gzip negotiates a cached gzip
         //    representation of each embedded asset, with Content-Encoding,
         //    Vary, a representation-specific ETag and Content-Length of the
         //    compressed body; the repo's inflate reproduces the raw asset.
@@ -2103,7 +2126,7 @@ bool http_selftest(std::string& report) {
                   header_of(js_head_gz, "Content-Length") == std::to_string(js_gz_body.size()),
               "no body, compressed Content-Length");
 
-        // 6. P2-10: HTTP/1.1 keep-alive. Two requests over one socket succeed
+        // 6. HTTP/1.1 keep-alive. Two requests over one socket succeed
         //    with Connection: keep-alive and Content-Length framing; a later
         //    Connection: close is honoured (EOF right after the response).
         struct KeepSock { SOCKET s = INVALID_SOCKET; std::string in; };
@@ -2190,7 +2213,7 @@ bool http_selftest(std::string& report) {
         check("http/keep-alive-close-honored", ka_close, "EOF after Connection: close response");
 
         // Two Content-Length fields with different values are refused with 400
-        // before a byte of body is read (RFC 9112 section 6.3; review O55-17).
+        // before a byte of body is read (RFC 9112 section 6.3).
         {
             KeepSock kc;
             std::string r400;
@@ -2361,7 +2384,7 @@ bool scan_source_selftest(std::string& report) {
 }
 
 // The suites work in %TEMP%, and their files used to stay behind after a green
-// run (review O55-16). Removes what this run left there, recognised by its own
+// run. Removes what this run left there, recognised by its own
 // process id: a second selftest may be running, and its files are in use.
 void remove_selftest_leftovers() {
     wchar_t tmp[MAX_PATH] = {0};
@@ -2477,7 +2500,7 @@ int cmd_selftest() {
     return ok ? 0 : 1;
 }
 
-// ---- CLI argument parsing, validation and output contract (sweep 5)
+// ---- CLI argument parsing, validation and output contract
 // Every case spawns the real executable so main()'s pre-dispatch validation
 // and the command dispatch are both exercised, exactly as a user types them.
 bool cli_selftest(std::string& report) {
@@ -2576,7 +2599,7 @@ bool cli_selftest(std::string& report) {
     int rc = run(L"snapshot " + quote_w(fx) + L" --out " + quote_w(snap) + L" --no-history", out);
     check("cli/snapshot-fixture", rc == 0, "rc=" + std::to_string(rc) + " " + out.substr(0, 120));
 
-    // S5-02: both --min-size and --min_size filter; invalid values exit 2.
+    // Both --min-size and --min_size filter; invalid values exit 2.
     const std::wstring o1 = base + L"\\min1.csv";
     const std::wstring o2 = base + L"\\min2.csv";
     rc = run(L"export " + quote_w(snap) + L" --format csv --min-size 1M --out " + quote_w(o1), out);
@@ -2610,7 +2633,7 @@ bool cli_selftest(std::string& report) {
     check("cli/no-open-conflict", rc == 2 && out.find("--no-open conflicts") != std::string::npos);
     rc = run(L"serve --no-open --app", out);
     check("cli/no-open-app-conflict", rc == 2 && out.find("--no-open conflicts") != std::string::npos);
-    // S5-03: unparsable numeric/closed-set option values exit 2, whatever the command.
+    // Unparsable numeric/closed-set option values exit 2, whatever the command.
     rc = run(L"find " + quote_w(fx) + L" --name *.txt --min-size abc", out);
     check("cli/find-min-size-abc",
           rc == 2 && out.find("--min-size must be a size") != std::string::npos,
@@ -2667,7 +2690,7 @@ bool cli_selftest(std::string& report) {
         }
         check("cli/numeric-invalid-values", all_bad, first_fail);
     }
-    // S5-03 residuals: a flag with no following value and an integer beyond
+    // A flag with no following value and an integer beyond
     // 32-bit are refused with exit 2 before any work starts.
     rc = run(L"top " + quote_w(fx) + L" --min-size", out);
     check("cli/top-min-size-missing-value",
@@ -2689,7 +2712,7 @@ bool cli_selftest(std::string& report) {
                   std::string::npos,
           "rc=" + std::to_string(rc) + " " + out.substr(0, 120));
 
-    // S5-08: --limit alias, --json FILE, --csv/--html refusal for top/du.
+    // --limit alias, --json FILE, --csv/--html refusal for top/du.
     rc = run(L"top " + quote_w(fx) + L" --limit 1 --no-history", out);
     check("cli/top-limit-alias",
           rc == 0 && out.find("big.bin") != std::string::npos &&
@@ -2721,7 +2744,7 @@ bool cli_selftest(std::string& report) {
           rc == 2 && out.find("du does not support --csv/--html") != std::string::npos,
           "rc=" + std::to_string(rc) + " " + out.substr(0, 120));
 
-    // S5-07: --json stdout starts at the JSON document, no banner line.
+    // --json stdout starts at the JSON document, no banner line.
     rc = run(L"shares --json", out);
     check("cli/shares-json-pure",
           rc == 0 && !out.empty() && out[0] == '{',
@@ -2731,7 +2754,7 @@ bool cli_selftest(std::string& report) {
           rc == 0 && !out.empty() && out[0] == '{',
           "rc=" + std::to_string(rc) + " first=" + out.substr(0, 20));
 
-    // S5-16: VOLUNDEX_NO_HISTORY=1 suppresses the History first run line.
+    // VOLUNDEX_NO_HISTORY=1 suppresses the History first run line.
     env_set(L"VOLUNDEX_NO_HISTORY", L"1");
     rc = run(L"scan " + quote_w(fx) + L" --engine walk", out);
     const bool history_file =
@@ -2742,14 +2765,14 @@ bool cli_selftest(std::string& report) {
           "rc=" + std::to_string(rc) + " " + out.substr(0, 160));
     env_set(L"VOLUNDEX_NO_HISTORY", save_no_hist);
 
-    // S5-09: the scan header reports the walker's effective 64-thread clamp.
+    // The scan header reports the walker's effective 64-thread clamp.
     rc = run(L"scan " + quote_w(fx) + L" --threads 129 --no-history", out);
     check("cli/header-thread-clamp",
           rc == 0 && out.find("64 threads") != std::string::npos &&
               out.find("129 threads") == std::string::npos,
           "rc=" + std::to_string(rc) + " " + out.substr(0, 160));
 
-    // S5-10: bare --json does not borrow a settings export.out destination.
+    // Bare --json does not borrow a settings export.out destination.
     {
         const std::wstring cfg = base + L"\\configured.csv";
         const std::wstring setf = base + L"\\settings.json";
@@ -2780,7 +2803,7 @@ bool cli_selftest(std::string& report) {
               "rc=" + std::to_string(rc) + " " + out.substr(0, 160));
     }
 
-    // S5-15: diff arity, -h/--help, unknown command diagnostics.
+    // Diff arity, -h/--help, unknown command diagnostics.
     rc = run(L"diff", out);
     check("cli/diff-noargs",
           rc == 2 && out.find("diff needs two snapshot paths") != std::string::npos,

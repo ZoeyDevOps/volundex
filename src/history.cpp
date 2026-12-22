@@ -231,7 +231,7 @@ std::string history_json(const std::string& root, int limit) {
 // True when a history file exists and holds at least one record.
 bool history_has_data() { return !read_lines(history_file()).empty(); }
 
-// ---- points, chart and HTML (parity row 130) --------------------
+// ---- points, chart and HTML --------------------
 std::vector<HistoryPoint> history_points(const std::string& root, int limit) {
     std::vector<std::string> lines = read_lines(history_file());
     std::vector<HistoryPoint> out;

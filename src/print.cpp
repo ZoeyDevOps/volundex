@@ -214,7 +214,7 @@ bool draw_page(HDC dc, HFONT font, HFONT bold_font, int page, int pages, int tex
     return true;
 }
 
-// The chart page (row 190 graphics): title, a labelled horizontal bar per
+// The chart page: title, a labelled horizontal bar per
 // top-level child, filled rectangles, baseline and a value label. Drawn with
 // GDI on the same printer DC the text pages use.
 bool draw_chart_page(HDC dc, HFONT font, HFONT bold_font, int page, int pages,
@@ -955,7 +955,7 @@ bool print_selftest(std::string& report) {
               !print_parse_printer_list(nullptr, 2, got));
     }
 
-    // ---- formatting and chart-page preparation (row 190)
+    // ---- formatting and chart-page preparation
     {
         const auto bars = print_make_bars({{"beta", 500}, {"alpha", 1000}, {"gamma", 250}}, 2000, 2);
         check("style/bar-top-and-fractions",

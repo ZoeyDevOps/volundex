@@ -1,4 +1,4 @@
-// Volundex - streaming ZIP writer + paths-list reader (TreeSize parity rows 196/197)
+// Volundex - streaming ZIP writer + paths-list reader
 // SPDX-License-Identifier: Apache-2.0
 //
 // Row 196 "Zip the results / archive found files" needs a writer; row 197

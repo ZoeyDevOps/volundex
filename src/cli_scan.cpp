@@ -275,7 +275,7 @@ int cmd_scan_paths(const Args& a) {
 
 // A machine-policy refusal is an exit-2 condition in EVERY command, like a
 // malformed policy file: 2 = "configuration refused", 1 = "the run failed".
-// du/top/dupes/find used to return 1 for policy errors (review round 2, RR2-05).
+// du/top/dupes/find used to return 1 for policy errors.
 int scan_fail_code(const std::string& err) {
     if (err.rfind("policy ", 0) == 0 || err.rfind("VSS ", 0) == 0 ||
         err.rfind("engine:", 0) == 0 || err.rfind("--engine ", 0) == 0) return 2;
@@ -402,8 +402,8 @@ bool do_scan(const Args& a, Tree& tree, ScanResult& out, ScanStats& st, std::str
     o.include_only.archive_bit = a.has("only-archive-bit") ||
                                  (prof && prof->only_archive_bit);
     if (o.engine != "auto" && o.engine != "mft" && o.engine != "walk") {
-        // An unknown engine name is a usage error, not "auto" (review round 4:
-        // `du --engine bogus` used to scan anyway and print engine auto).
+        // An unknown engine name is a usage error, not "auto":
+        // `du --engine bogus` used to scan anyway and print engine auto.
         err = "engine: expected auto, mft or walk (got '" + o.engine + "')";
         return false;
     }
@@ -591,7 +591,7 @@ bool do_scan(const Args& a, Tree& tree, ScanResult& out, ScanStats& st, std::str
             printf("  Directory opens denied by Windows (error 5): %llu\n", (unsigned long long)denied);
         // A truncated tree or a refusal inside an archive is a warning the
         // user must see even when the scan "succeeded"; silence is the bug
-        // the hostile-input pentest flagged (F-1, F-4).
+        // hostile input can trigger.
         {
             std::lock_guard<std::mutex> g(st.err_mu);
             if (out.depth_capped && !st.depth_note.empty())
@@ -604,7 +604,7 @@ bool do_scan(const Args& a, Tree& tree, ScanResult& out, ScanStats& st, std::str
         if (st.links)
             printf("  %llu extra hardlink name(s) not counted twice (%s reclaimed from the total)\n",
                    (unsigned long long)st.links.load(), human_bytes(st.link_saved.load()).c_str());
-        // Compression ratio reporting (rows 102/133): a summary line when the
+        // Compression ratio reporting: a summary line when the
         // tree carries NTFS-compressed or sparse files; derived from the
         // logical/allocated pair both engines already capture.
         {
@@ -750,8 +750,8 @@ int cmd_scan(const Args& a) {
         if (!a.has("quiet")) printf("Profile: %s\n", file.c_str());
     } else {
         // No --profile, no --settings: the active settings file that
-        // `volundex settings import --apply` wrote (if any) is applied at start,
-        // exactly like TreeSize's /OPTIONS. Policy then overrides the user
+        // `volundex settings import --apply` wrote (if any) is applied at start.
+        // Policy then overrides the user
         // store silently (the store is not an explicit override attempt).
         std::string store, serr;
         RunSettings rs;
@@ -945,8 +945,8 @@ int cmd_scan(const Args& a) {
         if (!a.has(exports[i].flag)) continue;
         std::string p = a.get(exports[i].flag);
         // `--json` with no path must behave the same with or without a
-        // settings export block: a bare --json needs an explicit output path
-        // (S5-10). Never borrow export.out across a CLI format flag.
+        // settings export block: a bare --json needs an explicit output path.
+        // Never borrow export.out across a CLI format flag.
         if (p.empty() && have_profile && prof.exp.format == exports[i].flag &&
             std::string(exports[i].flag) != "json")
             p = prof.exp.out;
@@ -1206,7 +1206,7 @@ int cmd_top(const Args& a) {
     return 0;
 }
 
-// Basic search box matching (row 147): a plain term is a case-insensitive
+// Basic search box matching: a plain term is a case-insensitive
 // substring of the entry name, while * and ? terms are globs. Pure helper so
 // the suite can pin both forms without scanning.
 bool basic_search_match(const std::wstring& name, const std::wstring& term) {
@@ -1221,7 +1221,7 @@ bool basic_search_match(const std::wstring& name, const std::wstring& term) {
     return n.find(t) != std::wstring::npos;
 }
 
-// --kind files|folders|both for find (row 147). Returns false on a bad value.
+// --kind files|folders|both for find. Returns false on a bad value.
 bool find_kind_from_arg(const std::string& raw, bool& want_files, bool& want_dirs) {
     std::string v;
     for (char c : raw) v.push_back((char)tolower((unsigned char)c));

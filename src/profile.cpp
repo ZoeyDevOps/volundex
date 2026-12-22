@@ -78,9 +78,9 @@ bool build_profile(const JsonValue& root, ScanProfile& p, std::string& err) {
     for (const auto& kv : root.keys) {
         bool ok = false;
         for (const char* k : known)
-            if (kv.first == k) { ok = true; break; }
+            if (kv.name == k) { ok = true; break; }
         if (!ok) {
-            err = "unknown key '" + kv.first + "'";
+            err = "unknown key '" + kv.name + "'";
             return false;
         }
     }
@@ -118,9 +118,9 @@ bool build_profile(const JsonValue& root, ScanProfile& p, std::string& err) {
         for (const auto& kv : v->keys) {
             bool ok = false;
             for (const char* k : ekeys)
-                if (kv.first == k) { ok = true; break; }
+                if (kv.name == k) { ok = true; break; }
             if (!ok) {
-                err = "export: unknown key '" + kv.first + "'";
+                err = "export: unknown key '" + kv.name + "'";
                 return false;
             }
         }
@@ -352,8 +352,8 @@ bool schedule_plan_parse(const std::string& text, SchedulePlan& out, std::string
     };
     for (const auto& kv : root.keys) {
         bool ok = false;
-        for (const char* k : known) if (kv.first == k) { ok = true; break; }
-        if (!ok) { err = "unknown key '" + kv.first + "'"; return false; }
+        for (const char* k : known) if (kv.name == k) { ok = true; break; }
+        if (!ok) { err = "unknown key '" + kv.name + "'"; return false; }
     }
     SchedulePlan p;
     if (const JsonValue* v = root.find("name")) if (!j_str(*v, "name", p.name, err)) return false;
@@ -633,7 +633,7 @@ bool profile_selftest(std::string& report) {
         }
     }
 
-    // Scheduler plan (rows 203/209/211): full round-trip, unknown-key refusal,
+    // Scheduler plan: full round-trip, unknown-key refusal,
     // invalid format/time refusal.
     {
         SchedulePlan sp;

@@ -1,4 +1,4 @@
-// Volundex - RTF report writer (parity row 188)
+// Volundex - RTF report writer
 // SPDX-License-Identifier: Apache-2.0
 // A single {\rtf1 ...} document: font/colour tables, a title paragraph
 // honouring ReportStyle::title, one bold bordered header row, one table row

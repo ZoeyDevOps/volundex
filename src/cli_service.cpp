@@ -5,8 +5,7 @@
 namespace volundex::cli {
 
 // ------------------------------------------------------------------ service
-// Minimal in-binary Windows service host (parity row "Windows
-// service hosting"). Install registers the running exe itself as the service
+// Minimal in-binary Windows service host. Install registers the running exe itself as the service
 // "Volundex" with the binary path `"<exe>" service run` and stores the API token
 // and port in the service's Environment registry value (HKLM\SYSTEM\
 // CurrentControlSet\Services\Volundex\Environment, read by services.exe before
@@ -24,14 +23,14 @@ const wchar_t* const kVolundexServiceName = L"Volundex";
 
 // The service key's Environment value holds the API bearer token. The inherited
 // services-key DACL lets Builtin Users read it, so install replaces it with a
-// protected SYSTEM + Administrators DACL (round 4). Success path is elevated
-// and UNVERIFIED; the string is pinned by service/key-sddl.
+// protected SYSTEM + Administrators DACL. Success path is elevated
+// and tested by deployment/Elevated-Checks.ps1; the string is pinned by service/key-sddl.
 const wchar_t* const kServiceKeySddl = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)";
 
 // The service-token fallback file (%ProgramData%\Volundex\service-token.txt)
 // holds the same bearer token. It is created WITH this protected DACL so the
 // bytes never exist under the inherited ProgramData ACL that grants Builtin
-// Users read (round-4 red-team follow-up). Pinned by service/token-file-sddl.
+// Users read. Pinned by service/token-file-sddl.
 const wchar_t* const kServiceTokenFileSddl = L"D:P(A;;FA;;;SY)(A;;FA;;;BA)";
 
 // Its folder: the same, handed down to what is made in it.
@@ -329,7 +328,7 @@ bool service_write_token_file(const std::string& path, const std::string& token,
         return false;
     // Create the file WITH its restrictive DACL (SYSTEM + Administrators
     // only) so the token never exists under the inherited ProgramData ACL
-    // that grants Builtin Users read (round-4 red-team follow-up).
+    // that grants Builtin Users read.
     const std::wstring wpath = utf8_to_wide(path);
     PSECURITY_DESCRIPTOR sd = nullptr;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -384,7 +383,7 @@ bool service_secure_token_file(const std::string& path) {
 // The API token a starting service enforces. A valid token from the service
 // Environment (what `service install` stored and the administrator was given)
 // always wins; the ProgramData file is only a fallback for a missing or invalid
-// one. Review O55-22: a missing file used to count as "cannot be secured", so
+// one. A missing file used to count as "cannot be secured", so
 // the first start silently replaced the install token with a fresh one.
 // Returns an empty string when no token could be established and persisted.
 // The file counts only when administrators own both it and its folder.
@@ -437,7 +436,7 @@ bool service_report(DWORD state, DWORD accepted, DWORD checkpoint, DWORD wait_hi
 }
 
 // Must return promptly: the SCM relays this return value to whoever asked for
-// the stop. Review O55-21: exiting the process from in here left sc stop and
+// the stop. Exiting the process from in here left sc stop and
 // Stop-Service with an error although the service did stop.
 DWORD WINAPI volundex_service_ctrl(DWORD control, DWORD, LPVOID, LPVOID) {
     switch (control) {
@@ -624,8 +623,8 @@ int cmd_service_install(const Args& a) {
         HKEY hk = nullptr;
         const wchar_t* key = L"SYSTEM\\CurrentControlSet\\Services\\Volundex";
         // Create with the restrictive DACL already attached: no window where
-        // the key inherits the services-key ACL that grants Builtin Users read
-        // (round-4 red-team). For a pre-existing key, set the DACL and verify
+        // the key inherits the services-key ACL that grants Builtin Users read.
+        // For a pre-existing key, set the DACL and verify
         // it BEFORE any value is written below.
         PSECURITY_DESCRIPTOR sd = nullptr;
         const bool have_sd = ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -731,7 +730,7 @@ int cmd_service_uninstall() {
     CloseServiceHandle(svc);
     CloseServiceHandle(scm);
     // The ProgramData token file from `service install` goes with the service
-    // (it was created SYSTEM+Administrators-only; round-4 follow-up).
+    // (it was created SYSTEM+Administrators-only).
     const std::wstring left = utf8_to_wide(service_token_file_path());
     DeleteFileW(left.c_str());
     RemoveDirectoryW(left.substr(0, left.find_last_of(L'\\')).c_str());   // only when nothing else is in it
@@ -819,7 +818,7 @@ bool service_selftest(std::string& report) {
           service_token_valid("abc-123_XYZ") && !service_token_valid("") &&
               !service_token_valid("a b") && !service_token_valid("a\nb") &&
               !service_token_valid(std::string(1025, 'x')));
-    // O55-07: the service binary's location must not be writable by a
+    // The service binary's location must not be writable by a
     // non-administrator. Synthetic descriptors pin the evaluator's rules.
     {
         std::vector<std::vector<BYTE>> u;
@@ -892,8 +891,8 @@ bool service_selftest(std::string& report) {
         check("service/location-live-system32-ok", sn > 0 && sys_why.empty() && !canon.empty(),
               sys_why.empty() ? wide_to_utf8(canon) : sys_why);
     }
-    // The service-key DACL (round 4): protected, SYSTEM + Administrators only.
-    // The elevated RegSetKeySecurity success path is UNVERIFIED here; the
+    // The service-key DACL: protected, SYSTEM + Administrators only.
+    // The elevated RegSetKeySecurity success path is tested by deployment/Elevated-Checks.ps1; the
     // constant at least has to parse into a real security descriptor.
     {
         PSECURITY_DESCRIPTOR ksd = nullptr;
@@ -1099,7 +1098,7 @@ bool service_selftest(std::string& report) {
         }
         check("service/owner-decides-trust", service_owned_by_admins(sys) && !user_dir);
     }
-    // O55-22: the token `service install` stored is the one enforced; the file
+    // The token `service install` stored is the one enforced; the file
     // is only read or minted when the Environment has none.
     {
         wchar_t tmp[MAX_PATH] = {0};
@@ -1139,7 +1138,7 @@ bool service_selftest(std::string& report) {
         DeleteFileW(spath.c_str());
         RemoveDirectoryW(sdir.c_str());
     }
-    // O55-21: the control handler answers the SCM and leaves the process alone
+    // The control handler answers the SCM and leaves the process alone
     // (it used to exit right here, which would end this selftest).
     {
         HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);

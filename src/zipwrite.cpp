@@ -1,4 +1,4 @@
-// Volundex - streaming ZIP writer + paths-list reader (TreeSize parity rows 196/197)
+// Volundex - streaming ZIP writer + paths-list reader
 // SPDX-License-Identifier: Apache-2.0
 //
 // The writer emits the three zip structures by hand - local file headers as
@@ -810,7 +810,7 @@ bool zipwrite_selftest(std::string& report) {
         check("zipwrite/name-guards", ok, err);
     }
 
-    // ---- 6b. source-archive entry names (row 196)
+    // ---- 6b. source-archive entry names
     {
         const bool ok =
             zip_source_entry_name("C:\\data", "C:\\data\\reports\\q1.csv") == "files/reports/q1.csv" &&

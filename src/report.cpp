@@ -87,9 +87,9 @@ enum Col : uint32_t {
     C_Name = 0, C_Size, C_Alloc, C_Files, C_Dirs, C_Pct, C_Mtime, C_Ext,
     C_Owner, C_Attrs, C_Path, C_Level, C_RelLevel, C_Optical, C_Errors,
     C_Growth, C_PctGrowth,
-    // TreeSize-parity detail columns (rows 133/102).
+    // Detail columns.
     C_Md5, C_Sha256, C_Link, C_Pathlen, C_Created, C_Compr, C_Saved,
-    // Extended detail columns (row 133): permissions, hardlink count, version
+    // Extended detail columns: permissions, hardlink count, version
     // resource, Windows Property System.
     C_Acl, C_Hardlinks, C_FileVersion, C_Filedesc, C_ItemType, C_CameraModel,
     C_Newest,            // date of the newest file below a folder
@@ -560,7 +560,7 @@ size_t count_selected(const Tree& t, const ReportOptions& o) {
 } // namespace
 
 // ===========================================================================
-// Detail column side data (rows 133 / 102): content hashes, link targets,
+// Detail column side data: content hashes, link targets,
 // permissions, hardlink counts, version resources and Property System values.
 // ===========================================================================
 // True for the leaf names an Explorer version column applies to.
@@ -1056,7 +1056,7 @@ bool report_options_from_params(const std::string& columns, const std::string& d
             return false;
         }
     }
-    // ---- presentation options (parity row 194) ---------------------
+    // ---- presentation options ---------------------
     opts.style.title = title;
     if (!unit.empty()) {
         std::string u;
@@ -1137,7 +1137,7 @@ std::string report_scope_label(const ReportOptions& opts) {
 }
 
 // ===========================================================================
-// Presentation plumbing shared by the text-carrying writers (rows 180/194)
+// Presentation plumbing shared by the text-carrying writers
 // ===========================================================================
 // Which writer honours which field of ReportOptions::style / no_headers, and
 // why the rest ignore it:
@@ -1605,7 +1605,7 @@ std::string tm_svg(const Tree& t) {
 }
 
 // Horizontal bar chart of the root's largest children, with grid lines and
-// labels (parity row 123, "Bar chart"): same palette and child order
+// labels ("Bar chart"): same palette and child order
 // as the treemap, rendered beside it in the HTML report behind a switch.
 std::string bar_svg(const Tree& t) {
     struct Bar { std::string name; uint64_t size = 0; };
@@ -1669,7 +1669,7 @@ std::string bar_svg(const Tree& t) {
     return o;
 }
 
-// ---- raster chart export (parity row 192) -------------------------
+// ---- raster chart export -------------------------
 // The same squarified layout and palette the HTML report's SVG uses, rastered
 // into 24-bit pixels and written as BMP (uncompressed) or PNG (stored
 // deflate, in-tree CRC32 + adler32, no dependency). JPEG and GIF are NOT
@@ -2199,7 +2199,7 @@ const char* const kHtmlJs = R"js((function () {
 
 } // namespace
 
-// Raster chart export (parity row 192): the squarified treemap of
+// Raster chart export: the squarified treemap of
 // the root's children as an image, same layout and palette as the HTML
 // report's SVG. BMP is uncompressed 24-bit; PNG uses stored deflate blocks
 // with in-tree CRC32/adler32 - no dependency, no fake formats. JPEG and GIF
@@ -2304,7 +2304,7 @@ std::string report_html(const Tree& t, const ReportMeta& m, const ReportOptions&
 
     // Treemap + switchable bar chart: inline SVG over the root's children, app
     // colours; click a treemap tile to filter the table to that subtree. The
-    // bar view has grid lines and value labels (row 123).
+    // bar view has grid lines and value labels.
     const std::string svg = tm_svg(t);
     const std::string bars = bar_svg(t);
     if (!svg.empty() || !bars.empty()) {
@@ -3067,7 +3067,7 @@ void xml_file(std::string& o, const XmlCtx& x, uint32_t id) {
     const Node& n = x.t.nodes[id];
     o += "<file";
     // Original arena index: lets the reader rebuild the exact row order a
-    // .volundex export has, so the two renders are byte-identical (row 186).
+    // .volundex export has, so the two renders are byte-identical.
     xml_attr(o, "id", id);
     for (Col c : x.file_attrs) xml_attr_col(o, x.t, id, c, x.total, x.owners, x.opt.baseline.get());
     // Flags that would otherwise be lost in the default column set: hardlink
@@ -3524,7 +3524,7 @@ std::string report_xml(const Tree& t, const ReportMeta& m, const ReportOptions& 
 }
 
 // ===========================================================================
-// Per-view list exports (rows 193/202)
+// Per-view list exports
 // ===========================================================================
 // Every view re-uses the aggregation that already exists in this file / the
 // analytics layer; the writers below only re-render it. Rows are built with
@@ -3567,7 +3567,7 @@ ReportTable report_view_table(const Tree& t, const ReportView v,
             break;
         }
         case ReportView::Owners: {
-            // TreeSize's Users list: files aggregated per owner. The owner of a
+            // Files aggregated per owner. The owner of a
             // file is the owner of its directory (the same rule the owner
             // column uses), so the directory-keyed cache answers every row.
             col("Owner", false);
@@ -4060,7 +4060,7 @@ bool report_selftest(std::string& report) {
     all = st_check(html_open >= 1 && html_open == html_close, report, "html/script-tags",
                    std::to_string(html_open) + "/" + std::to_string(html_close)) && all;
 
-    // ---- HTML island vs hostile zip-entry names (pentest F-3). The archive
+    // ---- HTML island vs hostile zip-entry names. The archive
     // engine keeps the "/" -> "\" rewrite (Windows semantics), which splits an
     // entry like "</script>/<img src=x onerror=alert(1)>" into a directory "<"
     // and a file "script>..."; but a name that carries "</script>" with no
@@ -4191,7 +4191,7 @@ bool report_selftest(std::string& report) {
     }
 
     // ---- text export + presentation options + per-view exports
-    // (parity rows 180/194/202). A second synthetic tree with hostile
+    //. A second synthetic tree with hostile
     // names; nothing here touches the filesystem except the two Win32 owner
     // probes the Owners view reuses, which fail fast on fake paths.
     Tree txt;
@@ -4308,7 +4308,7 @@ bool report_selftest(std::string& report) {
                        ssz == "name,size\nwide-name-1234567890,5000\nw,1\n",
                    report, "csv/sort", "name asc/desc and size desc applied") && all;
 
-    // optical column (parity row 133): 2048-byte sector rounding
+    // optical column: 2048-byte sector rounding
     // wired through the column model, CSV and JSON (5000 -> 6144, 1 -> 2048).
     {
         ReportOptions oo;
@@ -4324,7 +4324,7 @@ bool report_selftest(std::string& report) {
                        "5000 -> 6144, 1 -> 2048 in CSV and JSON") && all;
     }
 
-    // relative level column (parity row 136): same as level on a
+    // relative level column: same as level on a
     // single-root scan, and one less under a `(multi)` virtual root so each
     // named root starts at 0.
     {
@@ -4352,7 +4352,7 @@ bool report_selftest(std::string& report) {
                        "single root level==rellevel, (multi) root starts at 0") && all;
     }
 
-    // growth / pctgrowth columns (parity row 44): comparison mode as
+    // growth / pctgrowth columns: comparison mode as
     // real selectable columns, signed byte delta and signed percentage against
     // a baseline tree; new paths read "new" and keep their full size as growth.
     {
@@ -4392,7 +4392,7 @@ bool report_selftest(std::string& report) {
                        "growth cells stay empty without --compare") && all;
     }
 
-    // errors column (parity row 111): per-directory read-failure count
+    // errors column: per-directory read-failure count
     // rendered by the writers, not just a scan-wide total.
     {
         Tree et;
@@ -4411,7 +4411,7 @@ bool report_selftest(std::string& report) {
                        "per-node error count travels through CSV and JSON") && all;
     }
 
-    // ---- detail columns (parity rows 133 / 102): content hashes,
+    // ---- detail columns: content hashes,
     // link target, path length, created time, compression percent/saved bytes.
     // Uses one real temp file for the hashes; everything else is synthetic.
     {
@@ -4564,7 +4564,7 @@ bool report_selftest(std::string& report) {
         RemoveDirectoryW(dir.c_str());
     }
 
-    // ---- extended detail columns (row 133): permissions/ACL, hardlink count,
+    // ---- extended detail columns: permissions/ACL, hardlink count,
     // version resource + description, and Windows Property System values.
     // Real NTFS fixtures in one temp directory; a missing path proves the "-"
     // failure cells. Also proves every writer carries the new selection.
@@ -4772,7 +4772,7 @@ bool report_selftest(std::string& report) {
                        evh.find(".bin") != std::string::npos,
                    report, "view/text-html", "per-view text and HTML writers") && all;
 
-    // ---- per-view CLI exports (parity row 193): the depth profile
+    // ---- per-view CLI exports: the depth profile
     // and the format-agnostic renderers the new `--view` flag drives.
     {
         const ReportTable dt = report_view_table(txt, ReportView::Depth, vo, ReportOptions{});
@@ -4821,7 +4821,7 @@ bool report_selftest(std::string& report) {
                        report, "view/html", "standalone HTML list") && all;
     }
 
-    // ---- raster chart export (parity row 192): BMP and PNG written
+    // ---- raster chart export: BMP and PNG written
     // from the same squarified layout the HTML SVG uses. Structural checks:
     // the BMP header fields against the payload, every PNG chunk CRC against
     // snapshot_crc32, and the IDAT's stored-deflate blocks reassembled and
@@ -4918,7 +4918,7 @@ bool report_selftest(std::string& report) {
                        "stored blocks + adler32 verified") && all;
     }
 
-    // ---- RTF (parity row 188): document shape, escape correctness,
+    // ---- RTF: document shape, escape correctness,
     // row accounting, unit plumbing and a 500-row size sanity cap. As with the
     // PDF/ZIP/XLSX suites above, the checks are structural: a real RTF parser
     // is out of scope for the self-test.

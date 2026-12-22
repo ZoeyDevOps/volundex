@@ -177,6 +177,10 @@ bool usn_decode_buffer(const void* data, size_t bytes, std::vector<UsnRecord>& o
             err = fmt("USN record at offset %zu declares zero length", off);
             return false;
         }
+        if (len < 8) {   // shorter than the fields every version starts with
+            err = fmt("USN record at offset %zu declares only %u bytes", off, len);
+            return false;
+        }
         if (off + len > bytes) {
             // A buffer boundary can split the last record; everything before
             // it is complete and the next read restarts at the same USN.
@@ -204,10 +208,9 @@ bool usn_decode_buffer(const void* data, size_t bytes, std::vector<UsnRecord>& o
                 r.timestamp = rd64(p + off + 32);
                 r.reason = reason;
                 r.attributes = rd32(p + off + 52);
-                const wchar_t* name = reinterpret_cast<const wchar_t*>(p + off + noff);
-                size_t chars = (size_t)nlen / 2;
-                while (chars > 0 && name[chars - 1] == L'\0') --chars;   // the journal writes a NUL
-                r.name.assign(name, chars);
+                r.name.resize((size_t)nlen / 2);
+                if (nlen) std::memcpy(r.name.data(), p + off + noff, nlen);
+                while (!r.name.empty() && r.name.back() == L'\0') r.name.pop_back();   // the journal writes a NUL
                 out.push_back(std::move(r));
                 ++st.records_kept;
             } else {
@@ -1266,6 +1269,18 @@ bool usn_selftest(std::string& report) {
         UsnReadStatsLite st;
         std::string err;
         const std::string buf = usn_buffer(3, recs);
+        // The last record claims four bytes, and four are left: reading its
+        // version would go past the buffer.
+        std::string cut(4, '\0');
+        cut[0] = 4;
+        std::vector<UsnRecord> few;
+        UsnReadStatsLite fst;
+        std::string ferr;
+        const std::string cbuf = usn_buffer(3, recs + cut);
+        check("usn/decode-short-record",
+              !usn_decode_buffer(cbuf.data(), cbuf.size(), few, fst, ferr) &&
+                  ferr.find("only 4 bytes") != std::string::npos,
+              ferr);
         check("usn/decode-alignment",
               usn_decode_buffer(buf.data(), buf.size(), out, st, err) && out.size() == 2 &&
                   out[1].name == L"gone.txt" && out[1].reason == (kUsnFileDelete | kUsnClose),

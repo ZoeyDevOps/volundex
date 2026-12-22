@@ -1,7 +1,7 @@
 // Volundex - document/camera metadata extraction (OOXML, PDF, EXIF, ID3v2)
 // SPDX-License-Identifier: Apache-2.0
 //
-// The "metadata filters" parity row (parity D): a sysadmin
+// Metadata filters: a sysadmin
 // wants to find documents by author, title, company or camera model. This
 // module reads that metadata out of the files a finished scan already knows
 // about; query.cpp exposes it as five new query properties and api.cpp as

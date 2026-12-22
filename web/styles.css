@@ -1217,7 +1217,7 @@ select.input.tiny { width: auto; min-width: 0; padding-right: var(--space-5); }
 .is-start .pane-centre { flex: 1 1 auto; }
 .is-start .pane-centre > :not(.welcome) { visibility: hidden; }
 .is-start .sb:not(#brand-ver), .is-start .sb-sep { visibility: hidden; }
-/* R3-3: .welcome-in is a flex item inside .welcome. Its nowrap children (the
+/* .welcome-in is a flex item inside .welcome. Its nowrap children (the
    resume button carries the last scan path: 334 px EN / 368 px NL) used to
    widen it past the 310 px centre pane and clip h1. Cap it to the pane and
    let the text inside wrap instead of overflowing. */
@@ -1279,7 +1279,7 @@ select.input.tiny { width: auto; min-width: 0; padding-right: var(--space-5); }
 }
 .welcome .btn { margin-top: var(--space-4); }
 .welcome .btn + .btn { margin-left: var(--space-1); }
-/* R3-3: "Reopen last scan — <path>" is a single .btn (nowrap by default) and
+/* "Reopen last scan — <path>" is a single .btn (nowrap by default) and
    was 334-368 px wide inside the 310 px pane. Let the label wrap and break a
    long path anywhere; height follows the wrapped text so the 24 px target
    floor still holds. */
@@ -2560,7 +2560,7 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
   .pane-centre .toolbar:not(.tb2) { padding: 0 var(--space-2); row-gap: 0; column-gap: var(--space-1); }
   .pane-centre .toolbar:not(.tb2) > .grow { display: none; }
 
-  /* R3-4: this header was a wrapping flex row; longer FR/NL view buttons and
+  /* This header was a wrapping flex row; longer FR/NL view buttons and
      "Monter"/"Omhoog" wrapped row 1 onto a second line (46 -> 71 px, treemap
      137 -> 112). A two-row grid keeps row 1 on one line: the breadcrumb and
      the segment absorb the slack (ellipsis), never another row; the tile
@@ -2592,7 +2592,7 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 
   .insp-actions { padding: var(--space-1) var(--space-2) var(--space-1); }
 
-  /* R3-7: with the dock open this flex row took 126 px out of the workspace
+  /* With the dock open this flex row took 126 px out of the workspace
      (table 146 -> 74, treemap 137 -> 64; FR 49/39). Below 520 px height the
      OPEN dock (the #dock element without the .collapsed class that
      setDockCollapsed() toggles) becomes an overlay drawer anchored to the
@@ -2617,7 +2617,7 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
   }
 }
 
-/* R3-4 (find toolbar, German wrapping 32 -> 57 px at 764x429): under the
+/* Find toolbar (German wrapping 32 -> 57 px at 764x429): under the
    short-window rescue the compact <=1099 px control set is the one in play
    (min size / age / kind / contents are already hidden by the 1099 px rule).
    Keep the bar on one var(--toolbar-h) row in every locale: the find field
@@ -2720,7 +2720,7 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
     --ctl-border: #566370;
     --focus: #0b2f7a;
   }
-  /* R3-5: every component's own :focus-visible rule sets `outline: 2px …`
+  /* Every component's own :focus-visible rule sets `outline: 2px …`
      with higher specificity (.seg-btn:focus-visible = 0,2,0) than the old
      bare `:focus-visible { outline-width: 3px }` (0,1,0), so the measured
      ring stayed 2 px. Restate the ring on each component and win with
@@ -2782,7 +2782,7 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
     color: CanvasText;
     forced-color-adjust: none;
   }
-  /* R3-8: the base lang-select rule (select.input.lang-select) is more
+  /* The base lang-select rule (select.input.lang-select) is more
      specific and kept its transparent border/background + token muted ink. */
   select.input.lang-select {
     border-color: ButtonText;
@@ -2790,7 +2790,7 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
     color: CanvasText;
     forced-color-adjust: none;
   }
-  /* R3-2/R3-5 (topbar spill): the generic 1 px border above added a left
+  /* Topbar spill: the generic 1 px border above added a left
      border to every segment button (border: 0 in the base sheet), widening
      the topbar by 2-3 px and clipping Help. Keep the base geometry: only
      the 1 px divider between buttons, and no border on scan tabs inside
@@ -2821,7 +2821,7 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
-  /* R3-2: the selected scan tab used HighlightText on transparent over the
+  /* The selected scan tab used HighlightText on transparent over the
      wrapper's Canvas (black-on-black in HC dark, white-on-white in HC light)
      so the label disappeared. Paint the wrapper and the tab Highlight with
      HighlightText ink — the same system pair Windows uses for selection —
@@ -2899,16 +2899,16 @@ button.ms-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 }
 
 /* ===========================================================================
-   R3-1: true single-column reflow at <=665 px (320 px included).
+   True single-column reflow at <=665 px (320 px included).
    The desktop three-pane grid needs ~721 px and .app{overflow:hidden} clipped
    it; here the panes stack in one column (contents, then treemap+inspector,
    then folders), the topbar wraps every control into reachable rows, and the
    page itself scrolls vertically. .app stops clipping (overflow stays
    visible, height auto) so document.scrollWidth is the real layout width —
    no hidden overflow to fake a pass.
-   R4-1 covered the wrapped topbar + More sheet up to the 603 px the unwrapped
+   The first rule covered the wrapped topbar + More sheet up to the 603 px the unwrapped
    topbar needs.
-   R5-1: widened to 665 px; the full bar still wraps to three rows below
+   Widened to 665 px; the full bar still wraps to three rows below
    665 px (measured two-row threshold is 665 px), so the narrow layout covers
    that band.
    ========================================================================= */

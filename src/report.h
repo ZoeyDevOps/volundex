@@ -57,17 +57,16 @@ struct ReportMeta {
 //           on a single-root scan, and level-1 under a `(multi)` virtual root
 //           so each named root starts at 0
 //   optical logical size rounded up to the 2048-byte optical-media sector
-//           (TreeSize's "Optical media size" column; pure function of size)
+//           (pure function of size)
 //   errors  read failures recorded against this directory by the walker
-//   growth  signed byte delta against a baseline tree (parity row 44,
-//           "Comparison mode with Growth / %Growth columns"); empty when no
+//   growth  signed byte delta against a baseline tree (comparison mode); empty when no
 //           baseline was supplied. Requires ReportOptions::baseline.
 //   pctgrowth signed percentage change against the same baseline, two decimals
 //           ("+12.50", "-3.00"), or "new" when the baseline has no such path
 //           (or had size 0 and the current row is non-empty)
 //   md5     content MD5 of a regular file, 32 lowercase hex; "-" for folders,
 //           reparse points, cloud placeholders, unreadable files and once the
-//           per-export hash budget is exhausted (parity rows 133/102)
+//           per-export hash budget is exhausted
 //   sha256  content SHA-256, 64 lowercase hex, same guards/budget as md5
 //   link    reparse-point target (junction/symlink) or .lnk shortcut target,
 //           resolved on demand; "-" when the row is not a link or has no target
@@ -100,7 +99,7 @@ struct ReportMeta {
 // A selection is emitted in the canonical order above, not in request order,
 // so two requests for the same set always produce identical documents.
 // ---------------------------------------------------------------------------
-// Presentation options (parity row 194: title / units / sort /
+// Presentation options (title / units / sort /
 // headers). One struct threaded into the writers that render free-form text:
 // CSV, the fixed-width text writer and HTML honour every field; the
 // structured and binary formats ignore what they cannot carry (see the
@@ -146,10 +145,10 @@ struct ReportOptions {
     // CSV/HTML/XLSX: suppress the header row. JSON, XML and PDF have no
     // header row and ignore it.
     bool no_headers = false;
-    // Title / size unit / sort order (parity row 194); no_headers
+    // Title / size unit / sort order; no_headers
     // above is the fourth option of that row.
     ReportStyle style;
-    // Baseline tree for the growth / pctgrowth columns (parity row 44):
+    // Baseline tree for the growth / pctgrowth columns:
     // path -> logical size of the earlier scan. Null means no baseline, and
     // selecting a growth column then yields an empty cell (the CLI refuses the
     // combination up front instead of writing a misleading zero).
@@ -162,7 +161,7 @@ struct ReportOptions {
 };
 
 // ---------------------------------------------------------------------------
-// Per-view list exports (parity rows 193/202): the Extensions,
+// Per-view list exports: the Extensions,
 // Owners, Ages, Top-files and Duplicates views rendered as a standalone table
 // by any of the text / CSV / HTML writers. The aggregation is the existing one
 // in report.cpp (by_extension / owner cache / by_age / largest_files /
@@ -218,7 +217,7 @@ std::string report_table_html(const ReportTable& tb, const ReportMeta& m,
 const std::vector<std::string>& report_columns();
 
 // ---------------------------------------------------- detail column side data
-// TreeSize-parity detail columns (parity rows 133 and 102) that
+// Detail columns that
 // need I/O at export time: content MD5/SHA-256 and a link/reparse target.
 // One instance is created per writer call, caches per node id, and obeys a
 // hard budget so a column export over a huge tree cannot run away:
@@ -293,7 +292,7 @@ bool report_set_columns(const std::string& csv, ReportOptions& opts, std::string
 // Single parser for both front ends, so the CLI flags and the HTTP query string
 // can never drift apart. Every string may be empty ("not given"); depth is a
 // non-negative integer and min_size accepts the usual K/M/G/T suffixes. The
-// last three strings are the presentation options of parity row 194:
+// last three strings are the presentation options 
 // title (any text, empty = none), size-unit (bytes|auto|KiB|MiB|GiB|TiB,
 // case-insensitive, kB/MB/GB/TB accepted) and sort (name|size|alloc|files|
 // mtime, optionally followed by asc|desc separated by space, colon, dash,
@@ -345,7 +344,7 @@ std::string report_xlsx(const Tree& t, const ReportMeta& m, const ReportOptions&
 // canonical spelling (Summary/Files/Folders); unknown tokens are skipped.
 // Sheet names are validated by xls_valid_sheet_name before the write.
 //
-// Append (x.append): NOT a true append. TreeSize's /APPENDTOFILES adds a
+// Append (x.append): NOT a true append. That would add a
 // sheet to an existing .xls; that needs a full CFB read-modify-write of the
 // target file (parse the old FAT/miniFAT/directory, splice the Workbook
 // stream, merge the old SST with the new sheet's strings, patch every
@@ -390,7 +389,7 @@ std::string report_xml(const Tree& t, const ReportMeta& m, const ReportOptions& 
 // style.unit, rows follow style.sort; no images and no merged cells.
 std::string report_rtf(const Tree& t, const ReportMeta& m, const ReportOptions& o);
 
-// Raster chart export (parity row 192): the squarified treemap of
+// Raster chart export: the squarified treemap of
 // the root's children as an image, same layout and palette as the HTML
 // report's SVG. BMP is uncompressed 24-bit; PNG uses stored deflate blocks
 // with in-tree CRC32/adler32 - no dependency. JPEG and GIF are deliberately

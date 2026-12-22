@@ -273,7 +273,7 @@ std::string watch_delta(int64_t bytes) {
 
 // One rescan result line. With no prior measurement the byte count is the
 // whole subtree, not a change; it is labelled as such instead of being printed
-// as a positive delta that reads like growth (final review R-08).
+// as a positive delta that reads like growth.
 std::string watch_rescan_line(const std::string& path, uint64_t bytes, int64_t delta,
                               bool have_baseline) {
     if (!have_baseline)
@@ -359,7 +359,7 @@ int watch_run(const WatchOptions& opt) {
     std::map<std::wstring, uint64_t> last_size;  // long path -> last measured bytes
     // No seeded baseline: a directory first measured after a change has no
     // prior number, and inventing 0 made the whole tree print as a positive
-    // delta (final review R-08). First measurements say "no baseline".
+    // delta. First measurements say "no baseline".
     const auto run_start = std::chrono::steady_clock::now();
     bool fatal = false;
     std::string read_error;
@@ -594,7 +594,7 @@ bool watch_selftest(std::string& report) {
     check("watch/delta-neg", watch_delta(-800) == "-800 B", watch_delta(-800));
     check("watch/delta-zero", watch_delta(0) == "0 B", watch_delta(0));
 
-    // R-08: first measurement of a directory has no baseline and must say so
+    // First measurement of a directory has no baseline and must say so
     // instead of printing the whole subtree as a positive delta; a later
     // measurement against a stored baseline prints the real delta.
     {

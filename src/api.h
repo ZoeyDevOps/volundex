@@ -46,7 +46,7 @@ struct ScanJob {
 
     // Frozen at the transition out of "running" so a completed scan keeps the
     // duration it actually took instead of reporting wall-clock-since-start
-    // forever (review round 3, R3-05). -1 = not finished yet.
+    // forever. -1 = not finished yet.
     std::atomic<double> final_elapsed{-1.0};
 
     double elapsed_s() const {
@@ -73,8 +73,8 @@ class ScanRegistry {
 public:
     static ScanRegistry& instance();
     std::shared_ptr<ScanJob> create(const ScanRequest& req, std::string& err);
-    // Opens a saved .volundex snapshot as a finished, browsable scan (TreeSize
-    // "Load scan from index file"): the job carries the loaded tree and the
+    // Opens a saved .volundex snapshot as a finished, browsable scan:
+    // the job carries the loaded tree and the
     // ordinary /tree, /children, /find, /export routes work on it unchanged.
     std::shared_ptr<ScanJob> open_snapshot(const std::string& path, std::string& err);
     std::shared_ptr<ScanJob> get(const std::string& id);

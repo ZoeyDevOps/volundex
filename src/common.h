@@ -44,7 +44,7 @@ namespace volundex {
 
 // ---------------------------------------------------------------- node model
 // Flat arena, index-addressed. The MFT-breadth fields at the bottom (added for
-// TreeSize-parity ADS/compression/hardlink/slack data) plus per-node read-error
+// ADS/compression/hardlink/slack data) plus per-node read-error
 // and creation time widen the node past 120 bytes; a 20M-node volume tree then
 // stays inside ~2.6 GB. Children form an intrusive doubly linked list.
 enum NodeFlags : uint16_t {
@@ -91,7 +91,7 @@ struct Node {
     uint16_t depth       = 0;
     // Read failures that happened while enumerating THIS directory (open,
     // identity query, directory scan, reparse cycle). Zero for files and for
-    // directories that read cleanly. TreeSize's per-node "Error" column.
+    // directories that read cleanly.
     uint32_t errors      = 0;
     // ---- MFT breadth (set per record by the MFT engine; the walker leaves
     // them zero until it learns the same tricks). Counts first, then the four
@@ -167,17 +167,31 @@ struct ScanStats {
     }
 };
 
-// Include-only scan filters (TreeSize-style "only count X"): positively
+// Include-only scan filters ("only count X"): positively
 // formulated, so every total in the tree shrinks to what passed. Applied to
 // the finished tree by tree_apply_include_only() in tree.cpp, which both
 // engines get for free. All fields are optional; an empty struct filters
 // nothing.
+// The moment `days` before `now`. Saturating: a nonsense day count must not
+// overflow into "everything passes", which is what a wrapped cutoff would do.
+inline int64_t days_before(int64_t now, long long days) noexcept {
+    constexpr long long kMaxDays = 1000000LL;   // ~2700 years
+    if (days > kMaxDays) days = kMaxDays;
+    if (days < -kMaxDays) days = -kMaxDays;
+    return now - (int64_t)days * 86400;
+}
+
+// Seconds from `then` to `now`. A date in a damaged file can be any number.
+inline int64_t age_seconds(int64_t now, int64_t then) noexcept {
+    return then < now - INT64_MAX ? INT64_MAX : now - then;
+}
+
 struct IncludeOnly {
     std::vector<std::string> exts;   // "--only-ext jpg,png": keep these extensions
     long long newer_days = 0;        // "--only-newer 30d": keep files modified in the last N days
     std::string owner;               // "--only-owner DOMAIN\\user": keep files with this owner (glob, case-insensitive)
     bool archive_bit = false;        // "--only-archive-bit": keep files with the archive bit set
-    // "--only-created 30d" (TreeSize /CREATEDPASTDAYSONLY): keep files *created*
+    // "--only-created 30d": keep files *created*
     // in the last N days. The age comes from Node::ctime, not mtime, so a file
     // copied yesterday keeps the creation time NTFS gave it. Implemented by
     // include_only_created_ok() below, which the post-scan pass calls -
@@ -195,12 +209,7 @@ struct IncludeOnly {
 // already has a timestamp can pass it and keep a whole pass consistent.
 inline int64_t include_only_created_cutoff(const IncludeOnly& f, int64_t now = 0) noexcept {
     if (f.newer_created_days <= 0) return 0;
-    const int64_t base = now != 0 ? now : (int64_t)std::time(nullptr);
-    // Saturating: a nonsense day count must not overflow into "everything
-    // passes", which is what a wrapped cutoff would do.
-    constexpr long long kMaxDays = 1000000LL;   // ~2700 years
-    const long long days = f.newer_created_days > kMaxDays ? kMaxDays : f.newer_created_days;
-    return base - (int64_t)days * 86400;
+    return days_before(now != 0 ? now : (int64_t)std::time(nullptr), f.newer_created_days);
 }
 
 // Does one node pass the "--only-created" arm? True when the arm is off, so an
@@ -225,7 +234,7 @@ inline bool node_is_cloud_placeholder(const Node& n) noexcept {
 // ------------------------------------------------------- optical media size
 // ISO9660 / UDF optical media address whole 2048-byte logical sectors, so the
 // size a file would occupy there is its length rounded up to that boundary -
-// the "optical media size" column TreeSize shows next to the normal size. A
+// the "optical media size" column. A
 // pure function of the logical size, so nothing is stored per node and no
 // rollup can drift from it: call optical_size(n.size) at render time.
 inline constexpr uint64_t kOpticalSector = 2048;
@@ -514,7 +523,7 @@ struct DupGroup {
 // the tree; size groups identical lengths only and never reads file data. The
 // composite modes require every property they name: size_name is size AND
 // basename, size_date is size AND modification time, and so on. Names fold
-// case; dates compare to the second. The CLI codes are TreeSize's mnemonics -
+// case; dates compare to the second. The CLI codes are mnemonics -
 // m=size, d=date, n=name, w=without extension, c=content - so --by mdn means
 // "size+name" and --by nw means "name without extension".
 enum class DupBy {

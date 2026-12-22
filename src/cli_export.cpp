@@ -27,7 +27,7 @@ int cmd_snapshot(const Args& a) {
 }
 
 // Loads any report tree Volundex can read back: the .volundex snapshot, the XML
-// export (row 186) or the SQLite index export (row 187). One helper so
+// export or the SQLite index export. One helper so
 // `export`, `diff`, `open` and the scheduled-run compare all accept the same
 // reloadable containers.
 bool load_tree_file(const std::string& in, Tree& tree, std::string& err,
@@ -273,8 +273,8 @@ int cmd_export(const Args& given) {
     std::string err;
     std::string in = wide_to_utf8(a.path);
     // A saved scan is re-renderable from any container Volundex writes: the
-    // .volundex snapshot, its XML export (row 186) or its SQLite index export
-    // (row 187). Accepting all three is what makes them reloadable and
+    // .volundex snapshot, its XML export or its SQLite index export
+    //. Accepting all three is what makes them reloadable and
     // comparable rather than dead ends.
     TreeFileKind kind = TreeFileKind::Snapshot;
     XmlMeta xm;
@@ -294,8 +294,7 @@ int cmd_export(const Args& given) {
         m.scanned_unix = (int64_t)time(nullptr);
     }
     // The refusal tally and warnings saved with the scan travel back out of
-    // the snapshot, so an exported report still says N entries were refused
-    // (final review R-07).
+    // the snapshot, so an exported report still says N entries were refused.
     if (kind == TreeFileKind::Snapshot) {
         m.refused_entries = prov.refused_entries;
         m.depth_capped = prov.depth_capped;
@@ -316,7 +315,7 @@ int cmd_export(const Args& given) {
         fprintf(stderr, "error: %s\n", err.c_str());
         return 2;
     }
-    // Comparison mode (parity row 44): --compare FILE loads a second
+    // Comparison mode: --compare FILE loads a second
     // saved scan (.volundex, .xml or .sqlite) and feeds the Growth / %Growth
     // columns. Asking for those columns without a baseline is refused rather
     // than rendered as zero.
@@ -351,7 +350,7 @@ int cmd_export(const Args& given) {
         return 2;
     }
 
-    // ---- per-view list exports (parity row 193): one UI view as a
+    // ---- per-view list exports: one UI view as a
     // standalone list, in any of the text formats. files/folders reuse the
     // full node table with the matching elements filter; extensions/owners/
     // ages/top/dupes reuse report_view_table(); depth is the per-level
@@ -594,7 +593,7 @@ int cmd_print(const Args& a) {
     po.orientation = a.has("landscape") ? PrintOrientation::landscape
                                         : PrintOrientation::portrait;
     if (a.has("points")) po.font_points = (int)a.num("points", 10);
-    // Formatting and chart page (row 190): --bold / --color style the title,
+    // Formatting and chart page: --bold / --color style the title,
     // header and folder rows, --chart adds a labelled bar-chart page drawn on
     // the printer DC from the root's children.
     po.bold = a.has("bold");
@@ -624,7 +623,7 @@ int cmd_print(const Args& a) {
 }
 
 // `volundex chart <snap>`: the squarified treemap of the root's children as a
-// 24-bit BMP or PNG (parity row 192). The format comes from the
+// 24-bit BMP or PNG. The format comes from the
 // --out extension; JPEG and GIF are not implemented and are refused by name
 // rather than produced as something else.
 int cmd_chart(const Args& a) {
@@ -705,7 +704,7 @@ int cmd_zip(const Args& a) {
     m.warnings = prov.warnings;
     ReportOptions o;
 
-    // --files (row 196): archive the scanned files themselves (read-only: the
+    // --files: archive the scanned files themselves (read-only: the
     // files are opened for reading and copied into the zip under files/...).
     // Optional --query EXPR or --name GLOB selects the found set; otherwise
     // every file in the snapshot is included.

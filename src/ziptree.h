@@ -1,8 +1,7 @@
-// Volundex - a .zip archive as a scan target (TreeSize parity)
+// Volundex - a .zip archive as a scan target
 // SPDX-License-Identifier: Apache-2.0
 //
-// TreeSize lets you point the scanner at a .zip and browse it like a folder.
-// This header provides the same for Volundex: build_tree_from_zip() turns an
+// Point the scanner at a .zip and browse it like a folder: build_tree_from_zip() turns an
 // archive into the same Tree the MFT engine and the walker produce, from the
 // central directory alone. No entry data is ever read or inflated: sizes,
 // timestamps and the directory structure all come from the directory records,

@@ -5,8 +5,8 @@
 
 namespace volundex::cli {
 
-// ------------------------------------------- saved search templates (row 156)
-// TreeSize's user-editable search templates. Stored under
+// ------------------------------------------- saved search templates
+// User-editable search templates. Stored under
 // %LOCALAPPDATA%\Volundex\search-templates.json as strict JSON; a single
 // template can also be written to / loaded from a --search-settings file so a
 // search can be replayed with `/OPTIONS SearchSettings.xml`'s equivalent.
@@ -33,10 +33,10 @@ bool json_check_keys(const JsonValue& obj, std::initializer_list<const char*> al
     for (const auto& kv : obj.keys) {
         bool ok = false;
         for (const char* a : allowed)
-            if (kv.first == a) { ok = true; break; }
+            if (kv.name == a) { ok = true; break; }
         if (!ok) {
-            err = "unknown key '" + kv.first + "' (at byte " +
-                  std::to_string(kv.second.second.offset) + ")";
+            err = "unknown key '" + kv.name + "' (at byte " +
+                  std::to_string(kv.value.offset) + ")";
             return false;
         }
     }
@@ -408,7 +408,7 @@ void apply_template_defaults(const SearchTemplate& t, Args& fa) {
 }
 
 int cmd_find(const Args& a_in) {
-    // ---- templates and search-settings administration (row 156) ----
+    // ---- templates and search-settings administration ----
     if (a_in.has("list-templates")) {
         std::vector<SearchTemplate> list;
         std::string terr;
@@ -737,7 +737,7 @@ int cmd_find(const Args& a_in) {
             return 1;
         }
     }
-    // --kind files|folders|both (row 147). --search defaults to both (like the
+    // --kind files|folders|both. --search defaults to both (like the
     // basic search box); --name keeps its historical files-only default.
     bool want_files = true, want_dirs = false;
     if (has_search) want_dirs = true;
@@ -752,7 +752,7 @@ int cmd_find(const Args& a_in) {
         // --name matches the NAME component only. A pattern carrying a path
         // separator can never match, and an unclosed '[' is a malformed class;
         // both used to print "0 match(es)" with exit 0 - the silent-wrong-result
-        // shape (final review R-09). char(92) is a backslash.
+        // shape. char(92) is a backslash.
         const std::string pat = has_search ? search : glob;
         if (pat.find('/') != std::string::npos || pat.find((char)92) != std::string::npos) {
             fprintf(stderr, "error: %s matches the entry name only; a pattern with a path "
@@ -847,7 +847,7 @@ int cmd_find(const Args& a_in) {
         return 0;
     };
 
-    // Bounded content search (parity row 150) over the scanned files:
+    // Bounded content search over the scanned files:
     // drives the same ContentSearch the HTTP /content route uses, with the
     // plain-text/HTML/OOXML/PDF/ZIP/ODF/gzip extractors and its byte/time caps.
     if (has_content) {
@@ -964,14 +964,14 @@ int cmd_find(const Args& a_in) {
         return 0;
     }
 
-    // Basic search box mode (row 147): plain-text substring or glob over entry
+    // Basic search box mode: plain-text substring or glob over entry
     // names, files and/or folders, with the same limit/min-size/older-than
     // narrowing as --name.
     if (has_search) {
         const std::wstring term = utf8_to_wide(search);
         uint64_t min_size = (uint64_t)a.num("min-size", 0);
         long long older = a.num("older-than", 0);
-        int64_t cutoff = (int64_t)time(nullptr) - older * 86400;
+        int64_t cutoff = days_before((int64_t)time(nullptr), older);
         size_t shown = 0;
         bool truncated = false;
         std::vector<FindHit> hits;
@@ -1009,7 +1009,7 @@ int cmd_find(const Args& a_in) {
     std::wstring g = utf8_to_wide(glob);
     uint64_t min_size = (uint64_t)a.num("min-size", 0);
     long long older = a.num("older-than", 0);
-    int64_t cutoff = (int64_t)time(nullptr) - older * 86400;
+    int64_t cutoff = days_before((int64_t)time(nullptr), older);
     size_t shown = 0;
     bool truncated = false;
     std::vector<FindHit> legacy_hits;
@@ -1201,8 +1201,8 @@ int cmd_dupes(const Args& a) {
 
     DupOptions o;
     const std::string by = a.get("by", "content");
-    // TreeSize's method codes and plain words are both accepted; the codes are
-    // what its documentation uses (mm, mdn, mdd, nn, nw, mmn, mmdc).
+    // Short codes (mm, mdn, mdd, nn, nw, mmn, mmdc) and plain words are both
+    // accepted.
     if (by == "content" || by == "mmdc") o.by = DupBy::content;
     else if (by == "name" || by == "nn") o.by = DupBy::name;
     else if (by == "size" || by == "mm") o.by = DupBy::size;

@@ -171,13 +171,13 @@ bool scan_targets(const std::vector<std::wstring>& paths, const ScanOptions& opt
 }
 
 // ------------------------------------------------------------- search result
-// Structured search result list (parity row 54): the same hit list
+// Structured search result list: the same hit list
 // the CLI prints, as JSON, optionally written to a file so a search can be
 // kept and worked through after the command exits. Shape mirrors the HTTP
 // /search response so scripts can consume either surface unchanged.
 std::string find_result_json(const Tree& tree, const std::string& query_label,
                              const std::vector<FindHit>& hits, bool truncated) {
-    // Multi-root search (row 156): when the scan combined several paths under
+    // Multi-root search: when the scan combined several paths under
     // the `(multi)` virtual root, name the roots and tag each hit with the root
     // it came from, matching the HTTP /find?roots= shape.
     const std::string root_label = tree.path_of(tree.root);

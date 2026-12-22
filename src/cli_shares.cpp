@@ -309,19 +309,19 @@ bool shares_saved_parse(const std::string& text, std::vector<SavedShare>& out, s
     };
     if (root.type != JsonValue::Obj) return fail("expected an object with \"shares\"", root.offset);
     for (const auto& kv : root.keys)
-        if (kv.first != "shares") return fail("unknown key '" + kv.first + "'", kv.second.first);
+        if (kv.name != "shares") return fail("unknown key '" + kv.name + "'", kv.offset);
     const JsonValue* list = root.find("shares");
     if (!list || list->type != JsonValue::Arr) return fail("missing \"shares\" array", root.offset);
     for (const JsonValue& item : list->items) {
         if (item.type != JsonValue::Obj) return fail("expected an object for a share", item.offset);
         SavedShare s;
         for (const auto& kv : item.keys) {
-            const JsonValue& v = kv.second.second;
-            if (kv.first != "unc" && kv.first != "name")
-                return fail("unknown key '" + kv.first + "' in a share", kv.second.first);
+            const JsonValue& v = kv.value;
+            if (kv.name != "unc" && kv.name != "name")
+                return fail("unknown key '" + kv.name + "' in a share", kv.offset);
             if (v.type != JsonValue::Str)
-                return fail("'" + kv.first + "' must be a string, not " + json_kind(v), v.offset);
-            (kv.first == "unc" ? s.unc : s.name) = v.s;
+                return fail("'" + kv.name + "' must be a string, not " + json_kind(v), v.offset);
+            (kv.name == "unc" ? s.unc : s.name) = v.s;
         }
         if (!item.find("unc")) return fail("a share entry has no \"unc\"", item.offset);
         std::string norm, nerr;
@@ -560,7 +560,7 @@ int cmd_shares(const Args& a) {
         const bool editing = a.has("add") || a.has("remove");
         if (read_only_mode(a) && editing)
             return readonly_refuse("editing the saved share list");
-        // Review round 3, R3-06: every other config edit was blocked under
+        // Every other config edit was blocked under
         // restricted mode but this one slipped through.
         if (restricted_mode(a) && editing)
             return restricted_refuse("editing the saved share list");

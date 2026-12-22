@@ -1,4 +1,4 @@
-// Volundex - settings file applied at start (TreeSize "/OPTIONS" parity)
+// Volundex - settings file applied at start
 // SPDX-License-Identifier: Apache-2.0
 //
 // runsettings.h - a JSON settings file that carries the same fields a scan

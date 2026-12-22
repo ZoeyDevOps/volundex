@@ -93,7 +93,7 @@
   // full analyser; Expert adds the engine/threads/priority block and the raw
   // flag word. index.html applies the stored value before first paint.
   var COMPLEXITY_KEY = 'volundex.complex' + 'ity';
-  // P2-3: the global "/" accelerator is a single-key shortcut (WCAG 2.1.4), so
+  // The global "/" accelerator is a single-key shortcut (WCAG 2.1.4), so
   // it has a persisted off switch in the Help/About panel.
   var SHORTCUTS_KEY = 'volundex.short' + 'cuts';
   var COMPLEXITY_RANK = { simple: 0, normal: 1, expert: 2 };
@@ -1442,7 +1442,7 @@
     }
     if (msg) {
       // A render function keeps a locale-dependent message re-translatable
-      // when the language switch runs refreshFieldErrors (R4-3).
+      // when the language switch runs refreshFieldErrors.
       var render = typeof msg === 'function' ? msg : function () { return msg; };
       var shown = render();
       box._render = render;
@@ -1498,8 +1498,8 @@
   }
 
   // ------------------------------------------------------------- clipboard
-  // The contents table copies as TSV: one column per field TreeSize puts in a
-  // clipboard row, raw byte counts (not "11.8 GiB") so a spreadsheet can sum
+  // The contents table copies as TSV: one column per field,
+  // raw byte counts (not "11.8 GiB") so a spreadsheet can sum
   // them, and a local "YYYY-MM-DD HH:MM" timestamp. Ctrl+C copies the
   // selection; the Copy button copies every row the view is showing.
   var TSV_HEADER = ['Path', 'Size', 'Allocated', 'Files', 'Folders', 'Modified'];
@@ -1607,7 +1607,7 @@
   // Compose a failure sentence from the live locale. apiFetch records the raw
   // server detail and the status so the fix hint (and, for network failures,
   // the timeout/unreachable sentence) can be re-translated after a language
-  // switch instead of staying in the locale that saw the error (R4-3).
+  // switch instead of staying in the locale that saw the error.
   function scanFailureText(scan) {
     if (scan.state === 'cancelled') return xlate('scan-cancelled', 'Scan cancelled.');
     return scan.error ? friendlyError({ detail: scan.error, status: 400 })
@@ -1759,7 +1759,7 @@
     },
     recent: [],
     tabs: [],           // open scan tabs: [{id, path, name, state}] — ids/names only
-    scanNotified: {},   // R5-2: scan id -> last terminal state already toasted
+    scanNotified: {},   // scan id -> last terminal state already toasted
     colW: {},
     colDrop: {},   // columns that do not fit right now, see fitCols()
     colFit: {},
@@ -2230,8 +2230,8 @@
 
   // The banner keeps its semantic source (string or a render function that
   // composes the message from the active locale) so a language switch
-  // re-renders the visible text instead of leaving the old locale behind
-  // (R4-3). hideBanner drops the stored source along with the banner.
+  // re-renders the visible text instead of leaving the old locale behind.
+  // hideBanner drops the stored source along with the banner.
   var bannerSpec = null;
   function renderBanner() {
     var b = $('banner');
@@ -2258,7 +2258,7 @@
   }
 
   // The welcome token note only applies when the service actually requires a
-  // token. R9-06: the element is hidden by default and the token handshake
+  // token. The element is hidden by default and the token handshake
   // happens before this page loads, so in practice only the probe below keeps
   // it hidden. web/ux-token-note pins these helpers and the hidden markup, so
   // the code path stays intact rather than being deleted. /meta may report that explicitly; when it does not, a credentialed-
@@ -2689,8 +2689,11 @@
       });
       wrap.appendChild(tab);
       wrap.appendChild(x);
+      wrap.addEventListener('focusin', function () { showInStrip(list, wrap); });
       list.appendChild(wrap);
     });
+    // Drawing the strip again scrolls it back to the start.
+    showInStrip(list, list.querySelector('[data-active="true"]'));
     if (panel) {
       if (S.scanId && findScanTab(S.scanId)) {
         panel.setAttribute('aria-labelledby', scanTabDomId(S.scanId));
@@ -2701,6 +2704,13 @@
       }
     }
   }
+  // Scrolls a sideways strip just far enough to show all of one item in it.
+  function showInStrip(strip, item) {
+    if (!item) return;
+    var s = strip.getBoundingClientRect(), r = item.getBoundingClientRect();
+    if (r.right > s.right) strip.scrollLeft += Math.min(r.right - s.right, r.left - s.left);
+    else if (r.left < s.left) strip.scrollLeft -= s.left - r.left;
+  }
   // The start page: no scan on screen. Open scans keep running and stay one
   // click away in the tab strip.
   function goStart() {
@@ -2710,7 +2720,7 @@
     S.focus = null;
     renderScanTabs();
     showWelcome(true);
-    // R4-5: the welcome's Reopen button was last evaluated while a scan
+    // The welcome's Reopen button was last evaluated while a scan
     // was open (so it hid itself). Re-run the same welcome/resume sync the
     // initial load uses, then refresh the list from the service.
     syncWelcomeShortcuts();
@@ -2900,7 +2910,7 @@
     })();
   }
 
-  // R5-2: completion/terminal toasts must not depend on a poll observing the
+  // Completion/terminal toasts must not depend on a poll observing the
   // transition — short scans finish before the first poll tick (or before the
   // POST follow-up GET returns). Every path that learns a scan's terminal
   // state (openScan GET, list refresh, fast poll, resume/reopen) calls this;
@@ -3266,7 +3276,7 @@
     setScanning(true);
     setConn('busy', 'starting');
     hideBanner();
-    // R4-4: announce the start only after POST /scans accepts it (2xx), so a
+    // Announce the start only after POST /scans accepts it (2xx), so a
     // bad path shows the failure alone instead of a success toast followed
     // by the error. Accepted scans still toast as soon as the response lands.
     apiSend('POST', '/scans', body).then(function (r) {
@@ -5819,7 +5829,7 @@
     var focusLine = pick ? tmFocusLine(pick) : '';
     var viewDesc = xlatef('tm-aria-main', [tmKindWord(), (root.path || root.name), fmtInt(S.tmTop.length), tmUnitWord(S.tmTop.length), fmtBytes(root.size)]) +
       (cv && cv._tmGrouped ? xlatef('tm-aria-grouped', [fmtInt(cv._tmGrouped)]) : '');
-    // P2-5: the tile list is the stable per-view text alternative. Rebuilding
+    // The tile list is the stable per-view text alternative. Rebuilding
     // it only when the view changes keeps it out of the arrow-key announcement
     // path; #tm-desc carries the per-focus messages.
     var altKey = [root.id, root.path || root.name || '', S.tmMode, S.tmTop.length,
@@ -6120,7 +6130,7 @@
       var label = n.name || xlate('root-label', '(root)');
       if (n.id === 0) {
         // The scan root's name is its full path; the crumb needs the leaf.
-        var parts = String(n.path || n.name || '').split(/[\/]/).filter(Boolean);
+        var parts = String(n.path || n.name || '').split(/[\\/]/).filter(Boolean);
         if (parts.length) label = parts[parts.length - 1];
       }
       var b = el('button', 'cseg' + (last ? ' last' : ''), label);
@@ -8995,7 +9005,7 @@
         if (!t) return;
         var before = t.path + '\u0001' + t.name + '\u0001' + t.state;
         upsertScanTab(s);
-        // R5-2: the list refresh can be the first place a fast scan is seen
+        // The list refresh can be the first place a fast scan is seen
         // as done/error/cancelled; only scans with an open tab announce.
         notifyScanTerminal(s);
         if (t.path + '\u0001' + t.name + '\u0001' + t.state !== before) tabChanged = true;
@@ -9643,7 +9653,7 @@
     });
     p.menu.addEventListener('cancel', function () { syncMoreState(false); });
     p.menu.addEventListener('close', function () { syncMoreState(false); });
-    // R4-2: keep Tab / Shift+Tab cycling only through the dialog's visible
+    // Keep Tab / Shift+Tab cycling only through the dialog's visible
     // focusable controls. Native modal dialogs usually contain focus, but a
     // browser can drop one step to <body> from the last control, so the wrap
     // is done explicitly here instead of relying on the browser.
@@ -10078,7 +10088,7 @@
       if (hit.other) { toast(xlatef('toast-tile-groups', [tmOtherLabel(hit)], 'That tile groups {0}. Zoom into the folder to see them.')); return; }
       if (hit.node.is_dir) drillTreemap(hit.node.id, hit);
     });
-    // P2-5: the focusable group wrapper owns the keyboard and the accessible
+    // The focusable group wrapper owns the keyboard and the accessible
     // name; the canvas inside stays the role="img" drawing surface.
     var tmWrap = $('tm-wrap');
     if (tmWrap) {

@@ -161,7 +161,7 @@ uint32_t snapshot_crc32(const void* data, size_t len) {
 constexpr uint32_t kSnapshotVersion = 6;
 // Oldest version this build will load. v1 and v2 have no checksum trailer, so a
 // file whose version byte was flipped down to 1 passes no integrity check at
-// all and parses with the wrong layout - the QA pass showed that producing
+// all and parses with the wrong layout - a test showed that producing
 // zeroed aggregates with exit 0. A genuine v1/v2 file cannot be distinguished
 // from a downgraded v3, so both are refused; nothing was ever released with
 // them and re-saving recreates the file in the current format.
@@ -808,7 +808,7 @@ bool snapshot_selftest(std::string& report) {
     // Downgrade path: the same payload with the trailer stripped and the
     // version field set back to 2 must be REFUSED. v1/v2 predate the checksum,
     // so accepting them means a one-byte edit to the version turns a corrupt
-    // file into a silently wrong one (found by the QA pass; see QA-FINDINGS F-2).
+    // file into a silently wrong one.
     std::string legacy = no_prov;
     uint32_t v2 = 2;
     memcpy(legacy.data() + 8, &v2, sizeof v2);
@@ -983,7 +983,7 @@ bool snapshot_selftest(std::string& report) {
     }
 
     // v5 provenance round-trips exactly: refusal tally, depth-cap flag and
-    // every warning string survive save/load (final review R-07).
+    // every warning string survive save/load.
     {
         SnapshotProvenance pv;
         pv.refused_entries = 6;

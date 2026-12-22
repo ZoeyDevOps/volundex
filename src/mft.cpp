@@ -335,8 +335,7 @@ std::string err_at(const char* what, uint64_t idx) {
 //
 // This exists because the shipped default settings carry
 // {"exclude":["*\\node_modules\\*"]}, so `volundex scan C: --engine mft` with
-// fresh defaults used to refuse before it even looked at elevation (final
-// review R-03), and a refused --vhd scan fell through into the same error.
+// fresh defaults used to refuse before it even looked at elevation, and a refused --vhd scan fell through into the same error.
 bool mft_leaf_from_path(const std::wstring& w, std::wstring& leaf) {
     std::vector<std::wstring> segs;
     size_t i = 0;
@@ -1821,7 +1820,9 @@ bool attr_iter_next(attr_iter* it, attr_view* out) {
         return false;
     }
     const uint32_t len = rd32(rec + off + 0x04);
-    if (len < sizeof(attr_header) || (len & 7u) != 0 || len > used - off) {
+    // NTFS keeps attributes, names and values on even offsets; names are read as
+    // 16-bit characters, so an odd offset is damage.
+    if (len < sizeof(attr_header) || (len & 7u) != 0 || len > used - off || (off & 1u) != 0) {
         it->malformed = true;
         return false;
     }
@@ -1838,7 +1839,7 @@ bool attr_iter_next(attr_iter* it, attr_view* out) {
 
     if (out->name_len != 0) {
         const uint32_t need = (uint32_t)out->name_off + (uint32_t)out->name_len * 2u;
-        if (need > len) {
+        if (need > len || (out->name_off & 1u) != 0) {
             it->malformed = true;
             return false;
         }
@@ -1853,7 +1854,7 @@ bool attr_iter_next(attr_iter* it, attr_view* out) {
         const uint16_t voff = rd16(a + 0x14);
         // 64-bit math: value_len is a u32 read from an untrusted record, so
         // (uint32_t)voff + vlen can wrap and pass a 32-bit comparison.
-        if (vlen > len || voff > len - vlen) {
+        if (vlen > len || voff > len - vlen || (vlen != 0 && (voff & 1u) != 0)) {
             it->malformed = true;
             return false;
         }
@@ -2314,7 +2315,9 @@ bool scan_mft(const ScanOptions& opt, Tree& tree, ScanStats& st, std::string& er
                 const uint64_t ebytes = extents[ei].clusters * (uint64_t)bpc;
                 const int64_t ebase = extents[ei].lcn * (int64_t)bpc;
                 for (uint64_t at = 0; at < ebytes && planned < budget;) {
-                    uint64_t want = std::min<uint64_t>(ebytes - at, piece_bytes);
+                    // The table can have room behind its valid length. That part is
+                    // not read: nothing in it is a record of this volume.
+                    uint64_t want = std::min<uint64_t>({ebytes - at, piece_bytes, budget - planned});
                     // Volume handles want sector-aligned transfers.
                     want = ((want + sector - 1) / sector) * sector;
                     if (want > ebytes - at) want = ebytes - at;
@@ -2470,8 +2473,9 @@ bool scan_mft(const ScanOptions& opt, Tree& tree, ScanStats& st, std::string& er
                 ++processed;
             }
             // Keep the partial record so a record split across two reads is
-            // still parsed once.
-            if (carry == 0 && at < avail) {
+            // still parsed once. A whole record or more is left only when the loop
+            // above stopped at the end of the table; `joined` has room for one.
+            if (carry == 0 && at < avail && avail - at < rec_size) {
                 carry = avail - at;
                 std::memcpy(joined.data(), data + at, carry);
             }
@@ -3215,10 +3219,11 @@ bool mft_record_selftest(std::string& report) {
         // A fixed VHD without a partition table: boot sector, $MFT from cluster 4
         // (four 1 KiB records per cluster), 24 blank records, then `files` files.
         auto image = [&](const std::vector<std::pair<uint32_t, int64_t>>& runs, uint32_t files,
-                         bool number_wrong, uint64_t claimed = 0) {
+                         bool number_wrong, int64_t claimed = 0) {
             const uint32_t records = 24 + files;
-            uint64_t mapped = claimed;
+            uint64_t mapped = 0;   // records; `claimed` more or fewer than the runs hold
             for (const auto& r : runs) mapped += r.first * 4ull;
+            mapped = (uint64_t)((int64_t)mapped + claimed);
             std::vector<uint8_t> v((4 + (records + 3) / 4 + 4) * 4096u, 0);
             std::memcpy(v.data() + 3, "NTFS    ", 8);
             tput16(&v[0x0B], 512);
@@ -3275,9 +3280,11 @@ bool mft_record_selftest(std::string& report) {
             Tree t;
             return scan_mft(o, t, st, err, nullptr);
         };
-        struct Case { const char* name; std::vector<std::pair<uint32_t, int64_t>> runs; bool wrong, ok; const char* says; uint64_t claimed = 0; };
+        struct Case { const char* name; std::vector<std::pair<uint32_t, int64_t>> runs; bool wrong, ok; const char* says; int64_t claimed = 0; };
         const Case cases[] = {
             {"mft/image-healthy", {{16, 4}}, false, true, ""},
+            // room behind the valid length, as on most real volumes: four clusters
+            {"mft/image-spare-room-in-mft", {{20, 4}}, false, true, "", -16},
             {"mft/image-hole-in-mft", {{8, 4}, {1, INT64_MIN}, {7, 9}}, false, false, "hole"},
             {"mft/image-mft-outside-volume", {{8, 4}, {8, 1 << 20}}, false, false, "runlist points outside"},
             {"mft/image-runlist-too-short", {{16, 4}}, false, false, "cover only", 36},
@@ -3605,7 +3612,7 @@ bool mft_record_selftest(std::string& report) {
         const bool built = mft_filter_build(e.opt, e.c.filter, ferr);
         // A single-name path pattern ("*\node_modules\*", the shipped default)
         // is now REDUCED to the leaf name rather than refused - refusing it
-        // made `--engine mft` unusable out of the box (final review R-03).
+        // made `--engine mft` unusable out of the box.
         const bool reduced = built && e.c.filter.leaf_patterns.size() == 1 &&
                              e.c.filter.leaf_patterns[0] == L"node_modules" &&
                              e.c.filter.any;
@@ -4518,6 +4525,24 @@ bool ntfs_self_test(std::string& report) {
         attr_view a{};
         const bool refused = !attr_iter_next(&it, &a) && it.malformed;
         rep.add(refused, "attrs/overrun-rejected", it.malformed ? "malformed=1" : "malformed=0");
+    }
+    {
+        // Names are 16-bit characters: one at an odd offset is damage.
+        uint8_t rec[512];
+        std::memset(rec, 0, sizeof rec);
+        put32(rec + 0x38, kAttrData);
+        put32(rec + 0x3C, 0x28);
+        rec[0x38 + 0x09] = 2;              // two characters
+        put16(rec + 0x38 + 0x0A, 0x19);
+        put16(rec + 0x38 + 0x14, 0x20);
+        attr_iter it;
+        attr_iter_init(&it, rec, 0x100, 0x38);
+        attr_view a{};
+        const bool odd = !attr_iter_next(&it, &a) && it.malformed;
+        put16(rec + 0x38 + 0x0A, 0x18);
+        attr_iter_init(&it, rec, 0x100, 0x38);
+        const bool even = attr_iter_next(&it, &a) && a.name_len == 2;
+        rep.add(odd && even, "attrs/odd-name-offset-rejected", odd ? "malformed=1" : "malformed=0");
     }
     {
         // Resident value_length larger than the attribute is corruption too.

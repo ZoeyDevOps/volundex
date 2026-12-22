@@ -125,13 +125,13 @@ bool build_settings(const JsonValue& root, RunSettings& out, std::string& err) {
         return false;
     }
     for (const auto& kv : root.keys) {
-        if (!is_known_key(kv.first)) {
-            err = "unknown key '" + kv.first + "' (at byte " +
-                  std::to_string(kv.second.first) + ")";
+        if (!is_known_key(kv.name)) {
+            err = "unknown key '" + kv.name + "' (at byte " +
+                  std::to_string(kv.offset) + ")";
             return false;
         }
     }
-    for (const auto& kv : root.keys) out.present_keys.push_back(kv.first);
+    for (const auto& kv : root.keys) out.present_keys.push_back(kv.name);
     ScanProfile& p = out.profile;
     if (const JsonValue* v = root.find("targets"))
         if (!j_strlist(*v, "targets", p.targets, err)) return false;
@@ -182,10 +182,10 @@ bool build_settings(const JsonValue& root, RunSettings& out, std::string& err) {
             bool ok = false;
             for (const char* k : {"format", "out", "columns", "depth", "min-size",
                                   "elements"})
-                if (kv.first == k) { ok = true; break; }
+                if (kv.name == k) { ok = true; break; }
             if (!ok) {
-                err = "export: unknown key '" + kv.first + "' (at byte " +
-                      std::to_string(kv.second.first) + ")";
+                err = "export: unknown key '" + kv.name + "' (at byte " +
+                      std::to_string(kv.offset) + ")";
                 return false;
             }
         }
@@ -568,9 +568,9 @@ bool build_policy(const JsonValue& root, PolicySettings& out, std::string& err) 
         return false;
     }
     for (const auto& kv : root.keys) {
-        if (!is_policy_key(kv.first)) {
-            err = "unknown key '" + kv.first + "' (at byte " +
-                  std::to_string(kv.second.first) + ")";
+        if (!is_policy_key(kv.name)) {
+            err = "unknown key '" + kv.name + "' (at byte " +
+                  std::to_string(kv.offset) + ")";
             return false;
         }
     }
@@ -1395,7 +1395,7 @@ bool runsettings_selftest(std::string& report) {
               err);
     }
 
-    // ---- export/import round trip (row 220): the canonical writer must cover
+    // ---- export/import round trip: the canonical writer must cover
     // every allowed key, so parsing its own output and re-emitting it is
     // byte-identical, for the defaults and for a fully-populated file.
     {

@@ -1476,7 +1476,7 @@ int cmd_find(const Args& a) {
         const std::wstring term = utf8_to_wide(search);
         const uint64_t min_size = (uint64_t)std::max<long long>(0, a.num("min-size", 0));
         const long long older = a.num("older-than", 0);
-        const int64_t cutoff = (int64_t)std::time(nullptr) - older * 86400;
+        const int64_t cutoff = days_before((int64_t)std::time(nullptr), older);
         size_t shown = 0;
         bool truncated = false;
         std::vector<FindHit> hits;
@@ -1519,7 +1519,7 @@ int cmd_find(const Args& a) {
     const std::wstring g = utf8_to_wide(glob);
     const uint64_t min_size = (uint64_t)std::max<long long>(0, a.num("min-size", 0));
     const long long older = a.num("older-than", 0);
-    const int64_t cutoff = (int64_t)std::time(nullptr) - older * 86400;
+    const int64_t cutoff = days_before((int64_t)std::time(nullptr), older);
     size_t shown = 0;
     bool truncated = false;
     std::vector<FindHit> hits;

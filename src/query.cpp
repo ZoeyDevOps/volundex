@@ -208,7 +208,7 @@ static const PropDef kProps[] = {
 };
 
 // ------------------------------------------------------------ file-type groups
-// TreeSize's "File Type" filter groups, mapped from lowercase extensions
+// File-type filter groups, mapped from lowercase extensions
 // including the dot. Aliases are comma-separated lowercase labels; matching
 // collapses runs of spaces/hyphens/underscores to one space, so "Video files",
 // "video-files" and "VideoFiles"? (the last one only via the "video" alias).
@@ -544,7 +544,7 @@ struct Parser {
         // shorthand this grammar shares with the CLI examples:
         // `author~anna`, `company:=Contoso`); a word operator still needs
         // its own colon (`company:contains:onto`).
-        // TreeSize's file-type filter is written `group:Video files` with an
+        // The file-type filter is written `group:Video files` with an
         // implicit '='. For group only, a ':' followed by anything other than
         // an operator symbol means "equality, value starts here" (spaces are
         // part of a known group name; see parse_group_value).
@@ -877,8 +877,8 @@ struct Parser {
                 units = true;
                 ++k;
             }
+            if (num > ((1ll << 50) - total) / unit) return fail(off + k, "duration is too large");
             total += num * unit;
-            if (total > (1ll << 50)) return fail(off + k, "duration is too large");
         }
         secs = total;
         return true;
@@ -2016,6 +2016,7 @@ bool query_selftest(std::string& report) {
         {"depth:=65536", 11, "65535"},
         {"age:>5x", 6, "unknown duration unit"},
         {"age:>d", 5, "duration takes digits"},
+        {"age:>111111111111111d", 21, "duration is too large"},
         {"attrs:=z", 7, "unknown attribute letter"},
         {"attrs:contains:h", 15, "takes = and !="},
         {"kind:=folder", 6, "kind takes"},

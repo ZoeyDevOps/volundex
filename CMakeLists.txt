@@ -151,7 +151,7 @@ if(MSVC)
 else()
     # One file, no runtime: statically link the C++ runtime and strip symbols.
     # -mguard=cf emits a Control Flow Guard function table and the check/dispatch
-    # pointers (review O55-13); -fstack-protector-strong guards stack frames
+    # pointers; -fstack-protector-strong guards stack frames
     # that hold a buffer. Builds with older toolchains fall back cleanly only
     # if they know the flags, so they are probed once here rather than assumed.
     include(CheckCXXCompilerFlag)
@@ -367,3 +367,31 @@ endif()
 
 
 message(STATUS "Volundex ${PROJECT_VERSION} - ${CMAKE_BUILD_TYPE} - ${CMAKE_CXX_COMPILER_ID}")
+
+# ------------------------------------------------------------------ fuzz test
+# tools/fuzz.py builds and runs this. Clang only; never part of a release.
+option(VOLUNDEX_FUZZ "Build fuzz_readers" OFF)
+if(VOLUNDEX_FUZZ)
+    get_target_property(VOLUNDEX_FUZZ_SRC volundex SOURCES)
+    list(FILTER VOLUNDEX_FUZZ_SRC EXCLUDE REGEX "src/main\\.cpp$|\\.rc$")
+    # The program's own main() gets another name; libFuzzer brings one.
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/fuzz_main.cpp"
+        CONTENT "#define main volundex_main\n#include \"main.cpp\"\n")
+    add_executable(fuzz_readers EXCLUDE_FROM_ALL tests/fuzz/fuzz_readers.cpp
+        "${CMAKE_BINARY_DIR}/gen/fuzz_main.cpp" ${VOLUNDEX_FUZZ_SRC})
+    add_dependencies(fuzz_readers volundex_assets)
+    target_include_directories(fuzz_readers PRIVATE src "${CMAKE_BINARY_DIR}/gen")
+    target_compile_definitions(fuzz_readers PRIVATE
+        WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(fuzz_readers PRIVATE -O1 -g -fsanitize=address,undefined
+        -fno-sanitize-recover=undefined
+        -fsanitize-coverage=inline-8bit-counters,indirect-calls,trace-cmp,pc-table)
+    target_link_options(fuzz_readers PRIVATE -fsanitize=address,undefined)
+    # The MinGW driver knows no -fsanitize=fuzzer, but it does ship the library.
+    execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -print-resource-dir
+        OUTPUT_VARIABLE VOLUNDEX_CLANG_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+    target_link_libraries(fuzz_readers PRIVATE
+        "${VOLUNDEX_CLANG_DIR}/lib/windows/libclang_rt.fuzzer-x86_64.a")
+    target_link_libraries(fuzz_readers PRIVATE
+        ws2_32 shell32 advapi32 netapi32 vssapi ole32 winspool gdi32 version propsys)
+endif()

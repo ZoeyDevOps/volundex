@@ -1,9 +1,9 @@
 // Volundex - Windows Event Log error reporting and fleet diagnostics
 // SPDX-License-Identifier: Apache-2.0
 //
-// eventlog.h - the diagnostics channel a fleet actually watches. TreeSize Pro
-// writes scan errors to the Windows Event Log so a scheduled, /NOGUI run still
-// leaves a trace an administrator can collect centrally; Volundex does the same
+// eventlog.h - the diagnostics channel a fleet actually watches. Scan
+// errors go to the Windows Event Log so that a scheduled run without a window
+// leaves a trace an administrator can collect centrally. Volundex does this
 // with the plain advapi32 API:
 //
 //   eventlog_open("Volundex");                    // once per process

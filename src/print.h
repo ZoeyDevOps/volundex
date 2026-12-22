@@ -1,7 +1,7 @@
 // Volundex - Windows print spooler output for plain-text reports
 // SPDX-License-Identifier: Apache-2.0
 //
-// parity row 190 ("Print report"): a fleet admin printing a
+// Printing a report: a fleet admin printing a
 // per-machine report is a real workflow. This module renders a UTF-8 plain
 // text document (the /TEXT table from textreport.cpp) onto the default or a
 // named printer through the GDI print pipeline (StartDocW/StartPageW/
@@ -57,7 +57,7 @@ struct PrintOptions {
     // that path with no save dialog, which is also how tests print without
     // touching paper.
     std::string output_file;
-    // Formatting (parity row 190): bold/colour runs in the printed
+    // Formatting: bold/colour runs in the printed
     // report and a bar-chart graphic page. All off by default so the plain
     // text print stays byte-identical to the historical output.
     bool bold = false;          // bold title, column header and folder rows

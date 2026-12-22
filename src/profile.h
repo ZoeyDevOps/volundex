@@ -139,7 +139,7 @@ struct ProfileOverrides {
 };
 
 // ---------------------------------------------------------------------------
-// Scheduler task plan (parity rows 203/209/211): one JSON document
+// Scheduler task plan: one JSON document
 // per scheduled task, written beside the task definition by `volundex schedule`
 // and executed by `volundex run --plan FILE`. It composes the command line the
 // task runs: target, schedule, snapshot, export plan, retention, optional

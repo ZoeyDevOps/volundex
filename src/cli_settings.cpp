@@ -78,7 +78,7 @@ int cmd_history(const Args& a) {
         printf("  no history for %s yet - run `volundex scan` on it\n", wide_to_utf8(w).c_str());
         return 0;
     }
-    // Line chart renderings (row 130): --svg FILE or --html FILE; both use the
+    // Line chart renderings: --svg FILE or --html FILE; both use the
     // same points the table below prints.
     if (a.has("svg") || a.has("html")) {
         const std::vector<HistoryPoint> pts = history_points(wide_to_utf8(w), limit);
@@ -134,8 +134,7 @@ int cmd_history(const Args& a) {
     return 0;
 }
 
-// `volundex settings`: export / import / reset / init / check (parity
-// row 220, Tools > Options drop-down). The "active settings" live in
+// `volundex settings`: export / import / reset / init / check. The "active settings" live in
 // %LOCALAPPDATA%\Volundex\settings.json once `settings import --apply` has run;
 // until then they are the built-in defaults. Export writes them in canonical
 // key order; import validates a file with the same parser and diagnostics as

@@ -152,3 +152,28 @@ target_link_libraries(volundex PRIVATE Threads::Threads)
 set_target_properties(volundex PROPERTIES OUTPUT_NAME "volundex")
 
 message(STATUS "Volundex ${PROJECT_VERSION} (Linux) - ${CMAKE_BUILD_TYPE} - ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+
+# ------------------------------------------------------------------ fuzz test
+# tools/fuzz.py builds and runs this. Clang only; never part of a release.
+option(VOLUNDEX_FUZZ "Build fuzz_readers" OFF)
+if(VOLUNDEX_FUZZ)
+    get_target_property(VOLUNDEX_FUZZ_SRC volundex SOURCES)
+    list(FILTER VOLUNDEX_FUZZ_SRC EXCLUDE REGEX "main_linux\\.cpp$")
+    get_target_property(VOLUNDEX_FUZZ_DEFS volundex COMPILE_DEFINITIONS)
+    # The program's own main() gets another name; libFuzzer brings one.
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/fuzz_main.cpp"
+        CONTENT "#define main volundex_main\n#include \"${CMAKE_CURRENT_LIST_DIR}/src/main_linux.cpp\"\n")
+    add_executable(fuzz_readers EXCLUDE_FROM_ALL "${VOLUNDEX_ROOT}/tests/fuzz/fuzz_readers.cpp"
+        "${CMAKE_BINARY_DIR}/gen/fuzz_main.cpp" ${VOLUNDEX_FUZZ_SRC})
+    add_dependencies(fuzz_readers volundex_assets)
+    target_include_directories(fuzz_readers PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/shim" "${VOLUNDEX_ROOT}/src" "${CMAKE_BINARY_DIR}/gen")
+    if(VOLUNDEX_FUZZ_DEFS)
+        target_compile_definitions(fuzz_readers PRIVATE ${VOLUNDEX_FUZZ_DEFS})
+    endif()
+    target_compile_options(fuzz_readers PRIVATE -O1 -g
+        -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
+        "SHELL:-include cstring -include strings.h -D_strnicmp=strncasecmp -D_stricmp=strcasecmp -D_wcsnicmp=wcsncasecmp -D_wcsicmp=wcscasecmp")
+    target_link_options(fuzz_readers PRIVATE -fsanitize=fuzzer,address,undefined)
+    target_link_libraries(fuzz_readers PRIVATE Threads::Threads)
+endif()
