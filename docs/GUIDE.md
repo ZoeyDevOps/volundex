@@ -30,9 +30,9 @@ cmake --build build
 
 ---
 
-## What is new (2026-12-14; updated 2026-12-18)
+## Try it
 
-Capabilities in the current binary; each line is the command or feature that demonstrates it, verified against `build-cli/volundex.exe` (SHA-256 `d07a07d5…`, 6,240,256 bytes, 2026-12-22). The 2026-12-14 table entries are kept and the later closures are listed after it.
+Every line is something Volundex can do, with the command that shows it.
 
 | Capability | Demonstrated by |
 |---|---|
@@ -47,7 +47,7 @@ Capabilities in the current binary; each line is the command or feature that dem
 | Disk health | `volundex drives --health --json` |
 | SMB shares, local or remote | `volundex shares --remote \\HOST` |
 | Filesystem watch with byte deltas | `volundex watch C:\Data --interval 500 --rescan` |
-| USN incremental refresh | `volundex scan C:\ --engine mft --usn --snapshot base.volundex`, then `volundex refresh base.volundex` (elevated; not yet verified end-to-end) |
+| USN incremental refresh | `volundex scan C:\ --engine mft --usn --snapshot base.volundex`, then `volundex refresh base.volundex` (as administrator) |
 | ZIP inspection (API) | `GET /api/v1/archive?path=…` after scanning the folder that holds the archive |
 | Content search (API) | `GET /api/v1/scans/{id}/grep?q=needle` |
 | Explorer context menu, per-user | `volundex --register-context-menu --print-only` |
@@ -73,7 +73,8 @@ Capabilities in the current binary; each line is the command or feature that dem
 | Ring chart, 3D cushion treemap, multiple scan tabs, UI Automation roles | `web/app.js` Rings/Blocks/Iso/Cushion/Pie modes; `#scan-tabs` `role="tablist"`; UIA story in `docs/ACCESSIBILITY.md` |
 | Interface languages | Language selector (`#lang-select`) with en/nl/de/fr/es chrome translations; string table parity enforced by the `web/i18n-table` selftest |
 
-Two caveats: `volundex diff --json` does not exist in the binary — `diff` prints a table and takes `--top N`; and the elevated `--usn` → `refresh` round trip has not been exercised end-to-end yet (see [USN incremental refresh](#usn-incremental-refresh)). **Release status lives in [docs/RELEASE-RUN.md](RELEASE-RUN.md):** which `deployment\Release.ps1` run produced the packages in `dist/`, their pins, the elevated installer-battery result and what is still unverified. 
+Two things to know: `volundex diff` prints a table and has no `--json`, and [refreshing a saved scan](#usn-incremental-refresh) needs administrator
+rights. What was tested on the current build is in the [test report](RELEASE-RUN.md).
 
 ---
 
@@ -184,7 +185,7 @@ Middle time of three runs, one computer with a fast NVMe drive, metadata in the 
 Volundex was the fastest of the four here: as administrator it needed 41% less time than WizTree, without administrator
 rights 8 to 11% less. Another computer can give another order; how this was measured is in [docs/COMPARISON.md](COMPARISON.md#speed-measured).
 
-> **Volundex is an independent implementation.** It is not affiliated with, endorsed by, or derived from JAM Software GmbH, the WinDirStat authors, or WizTree. No code, assets, icons or strings from those products are present in this repository or in the binary. See [NOTICE](../NOTICE).
+> Volundex is not affiliated with or endorsed by the makers of the other programs. The names belong to their owners. See [NOTICE](../NOTICE).
 
 A longer, per-feature discussion — including the things Volundex does **not** do — is in [docs/COMPARISON.md](COMPARISON.md).
 
@@ -312,7 +313,7 @@ Option values are validated before dispatch: an unparsable size or integer, a mi
 | `serve` | Start the web UI and JSON API. `--open` also opens a window; `--app` opens the window and ends with it (what `VolundexApp.exe` runs), and `--start FOLDER` scans that folder right away. |
 | `export` | Re-render a snapshot as CSV, JSON, HTML, PDF, XLSX, XLS, XML, SQLite, text or RTF without rescanning. |
 | `bench` | Repeat a scan and print measured files/s — the source of the numbers in [Performance](#performance). |
-| `selftest` | Run the built-in test suite — **1428 checks, all passing** (1428 PASS / 0 FAIL, exit 0, run 2026-12-22 on `build-cli/volundex.exe`, `build2/volundex.exe` and the dist payload) — and exit non-zero on failure. |
+| `selftest` | Run the built-in checks and exit non-zero when one fails. |
 | `doctor` | Print a security and deployment self-report: build, elevation, shell-integration state, data directory, network surface, integrity commands. |
 
 ### `scan` flags
@@ -426,7 +427,7 @@ volundex scan C:\Users --quiet --fail-over 200G
 
 ### The query language
 
-`find --query 'EXPR'` (and `GET /api/v1/scans/{id}/find?q=EXPR`) evaluate a boolean expression against each node. Clauses are `property:operator:value`, joined by AND (a space) or OR (`,`), with parentheses for grouping and `\` for escapes. Everything below was read off the binary's own error messages and the query cases in `volundex selftest` (1428 checks, 2026-12-22).
+`find --query 'EXPR'` (and `GET /api/v1/scans/{id}/find?q=EXPR`) evaluate a boolean expression against each node. Clauses are `property:operator:value`, joined by AND (a space) or OR (`,`), with parentheses for grouping and `\` for escapes. 
 
 | Property | Type | Accepted operators and values |
 |---|---|---|
@@ -510,9 +511,9 @@ The current format is **version 5**. Version 4 added a 20-byte USN refresh check
 
 `volundex refresh <snapshot.volundex>` is Volundex's answer to "rescan the whole volume, again". It reads the NTFS change journal (`$UsnJrnl:$J`), applies the records the stored checkpoint has not yet seen — creates, deletes, renames, data changes — to the stored tree in place, and advances the checkpoint, so a refresh reads only the journal tail instead of every directory on the disk. Where a checkpoint applies, a refresh can be faster than any full rescan; where it does not, the command says so and exits with instructions.
 
-The honest state of this feature, stated rather than smoothed over:
+Good to know:
 
-- **The elevated path is not yet verified end-to-end.** Every claim here was exercised unelevated: `--usn` on an unelevated whole-volume scan correctly writes a snapshot with no checkpoint and warns that the journal could not be read; `refresh` on a checkpointless snapshot correctly refuses (exit 2) and prints the exact command that would produce one. The full round trip — elevated `scan C:\ --engine mft --usn --snapshot`, then `refresh`, then a diff that reconciles — has not been run on a live volume in this pass.
+- **Sizes of new files.** The journal gives names, not sizes. A file that is new since the scan is listed without a size until the next scan.
 - **Checkpoint requires elevation plus a volume root.** The journal is per-volume and reports changes anywhere on the disk, so a subtree snapshot would receive records it cannot place; `refresh` refuses snapshots whose root is not a whole volume.
 - **Falls back loudly, not silently.** If the checkpoint's journal id or volume serial no longer matches the live journal, or the journal could not be read, `refresh` says what happened instead of quietly returning a stale tree.
 
@@ -537,55 +538,29 @@ For a repeatable comparison, run `scripts\bench-mft.ps1` in an elevated PowerShe
 
 ## Performance
 
-Every number below was produced by `volundex bench` on the machine described under the table. Cells that have not been measured say so rather than carrying an estimate: a disk analyzer that invents throughput figures has no business reporting your disk usage.
+All four programs scanned the same full `C:` drive on one computer: an AMD Ryzen 9 9950X3D with 64 GB of memory, a Samsung 990 PRO and Windows 11 Pro.
+Each time is the middle one of three runs, with the file information already in memory.
 
-Measured on an AMD Ryzen 9 9950X3D, 64 GB DDR5, Samsung 990 Pro NVMe, Windows 11 Pro 25H2, Volundex 1.0.0 Release built with clang 23 (llvm-mingw). "Warm" means the metadata was already in the page cache; "cold" means the first pass before the cache was populated.
+| | Volundex | WizTree 4.35 | WinDirStat 2.9.3 | TreeSize 9.9.1 |
+|---|---|---|---|---|
+| All of `C:` as administrator | **2.8 s** | 4.7 s | 5.8 s | 44.4 s |
+| All of `C:` without administrator rights | **15.0 s** | 16.3 s | 26.0 s | 41.9 s |
 
-> **Historical rows (R5-08):** the two MFT rows below (2.454 s warm / 5.853 s cold) and the 9×–24× head-to-head were measured on the **2026-12-13 pre-fix build**; a later MFT parser fix invalidated that run (see `docs/MFT-BENCH.md` — historical throughput evidence only, not a valid size or count measurement). The engine was re-measured elevated on 19 December 2026, on a 1.57 M-file `C:\`: **4.0 s** (best of 3) against **20.5 s** for the walker, about 5x, with file and folder counts within 0.1%. Those figures come from a build of that day's source; a historical run is in `docs/RELEASE-RUN.md` §7. All four programs were timed again on 20 December 2026 (below). The walker rows and the 75,432-file accuracy figure remain the current measurements.
+**Do they find the same files?** Yes. As administrator Volundex counted 2,907,756 file names, WizTree 2,907,781 and WinDirStat 2,907,768 on a
+drive that was in use. The other three add up a file again for every extra name (hard link) it has, 34.9 GiB on this drive. Volundex counts it
+once, because that is the space you would get back.
 
-| Workload | Tree | Metric | Result |
-|---|---|---|---|
-| Walker, warm cache | 75,432 files / 11.6 GiB | files/s | **930,095** (0.081 s, best of 3) |
-| Walker, warm cache | 2,359,979 files / 367.5 GiB | files/s | **729,268** (3.24 s) |
-| Walker, cold cache | 2,359,979 files / 367.5 GiB | files/s | **162,317** (14.5 s) |
-| Walker, throughput | 2,359,979 files | logical bytes/s | **113 GiB/s** warm |
-| MFT (`--engine mft`), elevated, warm best of 3 — **pre-fix 2026-12-13 build, historical** | `C:\` — 1,436,936 files / 1.2 TiB | wall time | **2.454 s** (~585,000 files/s) |
-| MFT (`--engine mft`), elevated, single cold run — **pre-fix build, historical** | same volume | wall time | **5.853 s** |
-| Walker, single cold run | same volume | wall time | **12.018 s** |
-| TreeSize Professional 9.9.1 (trial), MFT, elevated | same volume — 2,871,448 names (hardlinks counted per name) | wall time | **54.470 s** / **60.409 s** (two runs) |
-| Duplicate pass (`volundex dupes --min-size 1M`) | 11.6 GiB | wall time | **0.54 s** for 5 groups / 711 MiB reclaimable (only same-size candidates are hashed) |
+**Why it is fast.** As administrator, Volundex reads the file index of the drive in large pieces instead of asking for every file. Without those
+rights it asks Windows for a whole folder at a time, on several threads. The search for double files only reads files that have the same size.
 
-Accuracy, not speed, is the number that matters most: on the 75,432-file tree above the walker reported **12,435,646,395 bytes**, byte-for-byte identical to `Get-ChildItem -Recurse | Measure-Object`, and the same file count.
-
-> **MFT totals: fixed and re-measured (2026-12-14; totals re-measured 2026-12-19).** The ~33,000 implausible records were caused by a skipped update-sequence fixup on records read raw from `$MFT`. With that fix the elevated MFT run reports **0 implausible records**, **1,656,137 files** (+15.3% versus the broken build) and **1.49 TB allocated** on a volume whose own used space was **1.43 TB** (+3.8%). **Re-measured on the fixed engine (run 6, 2026-12-19, same `C:` volume):** MFT read 1,567,694 files, 554,602 folders and 1,359,770 extra hard-link names in 4.18 s (best of 3), against the walker's 1,567,157 / 554,129 / 1,359,769 in 21.20 s; its logical size is 0.01% from the walker's after leaving out `System Volume Information`, and its allocated total is **0.37% below** what Windows reports as used. The earlier +3.8% was partly the old defects, so sparse and compressed files no longer explain it; the full record is in [docs/RELEASE-RUN.md](RELEASE-RUN.md) §7.
-
-**Against other programs, 21 December 2026.** The table is under [How it compares](#how-it-compares), every single run in [docs/BENCHMARK-TREESIZE.md](BENCHMARK-TREESIZE.md). All four found the same files: as administrator Volundex counted 2,907,756 file names, WizTree 2,907,781 and WinDirStat 2,907,768 on a drive in use. TreeSize, WizTree and WinDirStat add up every hard link, which is 34.9 GiB more here; Volundex counts the file behind it once and reports the difference. An older comparison as administrator used a build with a parser fault and is kept for the record only. How the MFT numbers were produced is in [docs/MFT-BENCH.md](MFT-BENCH.md).
-
-Where the design advantage comes from: the MFT path issues large sequential reads against `$MFT` instead of one metadata round-trip per file — measured at about 5x the walker on a warm cache (19 December 2026, one machine, one volume); the walker amortises one `NtQueryDirectoryFile` call over an entire directory; and `dupes` hashes only files that already share a size, so the hash-bound stage sees a small fraction of the volume. Memory is proportional to node count, not volume size — see [docs/ARCHITECTURE.md](ARCHITECTURE.md#11-memory-model).
+Every single run is in the [speed test](BENCHMARK-TREESIZE.md). Your computer will give other times; `volundex bench` measures them.
 
 ---
 
-## Evidence
+## More to read
 
-Every load-bearing claim in this README has a document behind it that shows how the number was produced and what it does not cover. Follow the chain:
-
-| Document | What it establishes | Date |
-|---|---|---|
-| [docs/WHY-VOLUNDEX.md](WHY-VOLUNDEX.md) | The three-minute one-pager for endpoint management: capabilities, measured speed with caveats, Intune deployment, security posture, explicit "not yet" list | 2026-12-14 |
-| [docs/BENCHMARK-TREESIZE.md](BENCHMARK-TREESIZE.md) | Head-to-head vs TreeSize Professional 9.9.1 on one volume — timings, file-count reconciliation (hardlinks), and every caveat attached to the "9×–24×" claim | 2026-12-13 |
-| [docs/MFT-BENCH.md](MFT-BENCH.md) | The `scripts/bench-mft.ps1` harness: what an elevated MFT measurement includes, the JSON artifact it writes, expected failure modes, and what remains unproven | 2026-12-13 |
-| [docs/COMPLIANCE.md](COMPLIANCE.md) | ISO/IEC 27001 Annex A control mapping, ISO/IEC 25010 quality assessment, CWE mapping, and the open gap list (G-1…G-14) | 2026-12-15 |
-| [docs/COMPLIANCE-MATRIX.md](COMPLIANCE-MATRIX.md) | Second-pass control matrix, gap register (G-1…G-18) and UNVERIFIED register | 2026-12-15 |
-| [docs/POLICY.md](POLICY.md) | Machine-policy contract: sources, precedence, keys, fail-closed diagnostics | 2026-12-14 |
-| [docs/SECOPS.md](SECOPS.md) | SOC runbook: no-egress proof, listener/token model, log-level, API audit log and Event ID 1001/1002, containment | 2026-12-14 |
-| [docs/REPRODUCIBLE-BUILDS.md](REPRODUCIBLE-BUILDS.md) | Deterministic-build flags and the two-build SHA-256 comparison | 2026-12-14 |
-| [docs/SECURITY-POSTURE.md](SECURITY-POSTURE.md) | Threat model, data classification, footprint, and a seven-step assertion list a reviewer can run on their own device | 2026-12-13 |
-| [docs/ENTERPRISE-DEPLOYMENT.md](ENTERPRISE-DEPLOYMENT.md) | Intune packaging, ring rollout, fleet scheduling, troubleshooting tiers and open deployment risks (R-1…R-8) | 2026-12-13 |
-| [docs/VSS-SERVICE-SCHEDULE.md](VSS-SERVICE-SCHEDULE.md) | VSS creation, built-in service host, scheduled export and saved UNC share list, with how each elevated path was checked | 2026-12-15 |
-| [docs/COMPARISON.md](COMPARISON.md) | The long form of the comparison table above, including what Volundex does not do | 2026-12-13 |
-| [docs/ACCESSIBILITY.md](ACCESSIBILITY.md) | WCAG 2.2 AA gap assessment — not yet conformant (AT untested; 5-locale chrome, scan tabs, UIA story) | 2026-12-18 |
-| [docs/RELEASE-RUN.md](RELEASE-RUN.md) | Release pipeline record: the `Release.ps1` run behind the current packages and the earlier ones (transcripts in `docs/release-run.log`), current artefact pins, next-transcript expectations and the elevated battery status | 2026-12-18 |
-| [docs/PROVENANCE.md](PROVENANCE.md) | SBOM, reproducibility, and what a published SHA-256 does and does not prove | 2026-12-13 |
+The [documentation index](README.md) lists every page. For a security or compliance review, start with the
+[security overview](SECURITY-POSTURE.md), the [compliance page](COMPLIANCE.md) and the [test report](RELEASE-RUN.md).
 
 ---
 
@@ -625,8 +600,8 @@ Register-ScheduledTask -TaskName 'Volundex volume budget' `
 `-RunLevel Highest` is what makes the MFT engine available; drop it to run unprivileged with the walker. For a weekly growth report, write a dated snapshot each run and diff consecutive files:
 
 ```powershell
-volundex scan C:\ --engine mft --snapshot C:\Reports\volundex-2026-12-13.volundex --quiet
-volundex diff C:\Reports\volundex-2026-12-06.volundex C:\Reports\volundex-2026-12-13.volundex --top 25
+volundex scan C:\ --engine mft --snapshot C:\Reports\monday.volundex --quiet
+volundex diff C:\Reports\last-monday.volundex C:\Reports\monday.volundex --top 25
 ```
 
 ## Windows service
@@ -655,12 +630,9 @@ Scheduled scans do not need a service at all: `volundex schedule` registers a pe
 
 ## Roadmap
 
-- **Linux and macOS backends** — a POSIX walker first, then native metadata backends.
-- **USN refresh hardening** — the elevated checkpoint → refresh → diff round trip needs an end-to-end run on live volumes, and a fallback policy when the journal is wrapped or the volume serial changes.
-- **UI languages** — 5 locales cover the web UI including toasts, tooltips, dynamic titles, counts and dock panels (855 keys × 5 locales; parity enforced by the `web/i18n-table` selftest); the Help pages are translated too, server strings remain English.
+- **macOS.** Linux is here already; see [LINUX.md](LINUX.md).
+- **More languages in the command line.** The app speaks five languages; messages from the server and the command line are in English.
 - **Remote and cloud targets** — SharePoint, S3, Azure blobs, Outlook stores, SSH and MTP are all out of scope for 1.x.
-
-The remaining roadmap items are listed above; everything else in the current binary is implemented and covered by `volundex selftest`.
 
 ## Contributing
 
@@ -668,4 +640,4 @@ Build prerequisites, coding style, test instructions and the PR checklist are in
 
 ## License
 
-Apache License 2.0 — see [LICENSE](../LICENSE) and [NOTICE](../NOTICE). Volundex is an independent implementation and is not affiliated with any commercial disk-usage vendor.
+Apache License 2.0 — see [LICENSE](../LICENSE) and [NOTICE](../NOTICE). Volundex is not affiliated with any other maker of disk-usage tools.

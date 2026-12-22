@@ -72,27 +72,11 @@ It configures and builds two clean directories (`build-repro-a` and
 `TimeDateStamp`, and exits non-zero if they differ. Use `--work-root DIR` to
 put the build directories somewhere else (for example a scratch directory).
 
-### Verified result
+### What we saw
 
-Previous build result (2026-12-14; superseded). Two clean builds of that tree with the command above gave:
-
-```text
-2a7c64a1a4aed0647a720ebacd8ba164d63a16185a57c3029cadbb8b8eb5147c  build-repro-a/volundex.exe
-2a7c64a1a4aed0647a720ebacd8ba164d63a16185a57c3029cadbb8b8eb5147c  build-repro-b/volundex.exe
-PE TimeDateStamp: 0x0
-```
-
-The digest changes when the source changes (as it must); what must stay true
-is that both lines are equal for the same tree. The current 2026-12-22 release build is
-`d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d` (6,240,256 B), byte-identical
-in `build-cli/`, `build2/` and the packaged payload; re-run `tools/repro_build.py` on the current
-tree to record its two-build pair.
-
-`deployment\Release.ps1` closes the release loop after packaging: it regenerates and verifies
-both SBOM copies (`dist/volundex-1.0.0.sbom.json` and `sbom/volundex.cdx.json`), runs
-`tools/pin_release.py` to re-pin the hashes/sizes in `README.md`, `installer/README.md` and
-the active `docs/*.md` from `tools/pins.json`, and re-runs `tools/check_docs_truth.py` as a
-release gate. Its runs are recorded in [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log.
+The release build is made in two different places: on the maintainer's computer and on a hosted computer of GitHub. Both give the
+same `volundex.exe`, byte for byte. The hash is in the [test report](RELEASE-RUN.md). It changes when the source changes; what must stay true is that two builds
+of the same source are equal.
 
 ## If a rebuild still differs
 

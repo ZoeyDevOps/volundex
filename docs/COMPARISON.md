@@ -57,9 +57,8 @@ Middle time of three runs, one program at a time with nothing else running. The 
   rounds; without administrator rights the lead is small, 8 to 11%.
 - **Do not compare the rows with each other:** between the two days the drive got new firmware and the PC was restarted.
   All four programs were faster as administrator afterwards, so part of the gain since 20 December is not Volundex's.
-- **Builds:** Volundex 1.0.0, TreeSize 9.9.1, WizTree 4.35, WinDirStat 2.9.3. The administrator round used the
-  current Volundex packages (release run 18). The rounds without administrator rights used a build from 20 December and
-  were not repeated.
+- **Builds:** Volundex 1.0.0, TreeSize 9.9.1, WizTree 4.35, WinDirStat 2.9.3. The rounds are from 20 and 21 December
+  2026. Later builds of Volundex were not timed again against the others.
 
 Every single run is in [BENCHMARK-TREESIZE.md](BENCHMARK-TREESIZE.md).
 

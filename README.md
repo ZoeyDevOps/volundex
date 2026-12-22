@@ -14,7 +14,7 @@
 ![One file of 6 MB](https://img.shields.io/badge/size-one_6_MB_file-009085)
 ![No tracking](https://img.shields.io/badge/tracking-none-7F57DE)
 
-**[Speed](#fast-really-fast)** · **[Get started](#get-started)** · **[For companies](#made-for-companies-too)** · **[Compare](#how-it-compares)** · **[Questions](#questions)** · **[Guide](docs/GUIDE.md)**
+**[Speed](#fast-really-fast)** · **[Safety](#safe-by-design)** · **[Get started](#get-started)** · **[For companies](#made-for-companies-too)** · **[Compare](#how-it-compares)** · **[Questions](#questions)** · **[Guide](docs/GUIDE.md)**
 
 </div>
 
@@ -50,14 +50,12 @@ No administrator rights? Volundex was still first: 15.0 seconds, against 16.3, 2
 
 ## Why you will like it
 
-- 🎯 **You see it at once.** A clear picture of your disk. The biggest folders get their own colour.
-- ⚡ **No waiting.** Folders and sizes fill in while the scan is still running.
-- 🕰️ **Find old files.** One strip shows what nobody has touched for years.
-- 👯 **Find double files.** Compares what is inside the files, not only their names.
-- 📈 **See what grew.** Save a scan today, compare it next month.
-- 🛡️ **Safe to use.** It only reads. It never deletes, moves or changes your files.
-- 🔒 **Private.** No account, no tracking, no ads. Nothing leaves your computer.
-- 🌍 **Five languages.** English, Dutch, German, French and Spanish. Light and dark.
+- **You see it at once.** A clear picture of your disk. The biggest folders get their own colour.
+- **No waiting.** Folders and sizes fill in while the scan is still running.
+- **Find old files.** One strip shows what nobody has touched for years.
+- **Find double files.** Volundex compares what is inside the files, not only their names.
+- **See what grew.** Save a scan today, compare it next month.
+- **Speaks your language.** English, Dutch, German, French and Spanish. Light and dark.
 
 ### Pick the picture you like
 
@@ -85,6 +83,26 @@ No administrator rights? Volundex was still first: 15.0 seconds, against 16.3, 2
 </table>
 
 Blocks, 3D blocks and a pie are one click away.
+
+## Safe by design
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/safety-dark.svg">
+  <img src="docs/media/safety-light.svg" alt="Six promises: it only reads, your data stays on your computer, a sign-in link works once, the code is open, every build gives the same file, and there is a full parts list" width="100%">
+</picture>
+
+Some disk tools have a delete button. One wrong click and your files can be gone. Volundex has no such button.
+
+| The promise | Check it yourself |
+|---|---|
+| **It only reads.** It never deletes, moves or renames anything in the folders you scan. | [How it works inside](docs/ARCHITECTURE.md) |
+| **Nothing leaves your computer.** There is no account, tracking or update check, and no code that could call home. | [Seven checks to run](docs/SECURITY-POSTURE.md#8-check-it-yourself) |
+| **Only you can open it.** The window needs a sign-in link that works once. Others on the same PC are kept out. | [Who can reach the API](docs/SECURITY-POSTURE.md#loopback-is-not-per-user-isolation) |
+| **You get what we built.** Anyone can build the same file, byte for byte. | [Build it twice](docs/REPRODUCIBLE-BUILDS.md) |
+| **No hidden parts.** Every part inside is on one list. | [Parts list (SBOM)](sbom/volundex.cdx.json) |
+| **It is tested.** Every change must pass more than 1,400 checks on Windows, more than 900 on Linux, and a test with damaged files. | [Test results](docs/RELEASE-RUN.md) |
+
+**Working with ISO 27001, the Cyber Resilience Act or the GDPR?** [This page](docs/COMPLIANCE.md) shows, control by control, what Volundex covers, what is left for you, and what is still open.
 
 ## Get started
 
@@ -122,7 +140,7 @@ The [guide](docs/GUIDE.md) has every command and option.
 - **You stay in control:** a [Group Policy template](docs/POLICY.md) with 12 settings that users cannot loosen.
 - **Fits your tools:** ten export formats, a [local web API](docs/GUIDE.md#http-api) and Prometheus metrics.
 - **Runs on a schedule:** through Task Scheduler or as a Windows service.
-- **Ready for your security team:** [security overview](docs/SECURITY-POSTURE.md), [threat model](docs/THREAT-MODEL.md), [parts list (SBOM)](sbom/volundex.cdx.json) and an audit log.
+- **Ready for your security team:** [ISO 27001 mapping](docs/COMPLIANCE.md), [security overview](docs/SECURITY-POSTURE.md), [threat model](docs/THREAT-MODEL.md) and an audit log.
 - **One price for everyone:** free. For one PC or for all of them.
 
 ## How it compares
@@ -131,12 +149,12 @@ The [guide](docs/GUIDE.md) has every command and option.
 |---|:---:|:---:|:---:|:---:|
 | **Full `C:` scan in our test** | **2.8 s** | 4.7 s | 5.8 s | 44.4 s |
 | **Price for a business** | **Free** | From $100 a year | Free | From €41 per user a year |
-| **Open source** | ✅ | ❌ | ✅ | ❌ |
-| **Finds double files by content** | ✅ | ❌ | ✅ | ✅ |
-| **Compares two scans** | ✅ | – | – | ✅ |
-| **Web API and Prometheus** | ✅ | – | – | ❌ |
-| **Deletes files for you** | ❌ | ✅ | ✅ | ✅ |
-| **Scans SharePoint, S3 and other clouds** | ❌ | – | – | ✅ |
+| **Open source** | **Yes** | No | Yes | No |
+| **Finds double files by content** | **Yes** | No | Yes | Yes |
+| **Compares two scans** | **Yes** | – | – | Yes |
+| **Web API and Prometheus** | **Yes** | – | – | No |
+| **Can never delete your files** | **Yes** | No | No | No |
+| **Scans SharePoint, S3 and other clouds** | No | – | – | Yes |
 
 <sub>From the makers' own pages, read on 20 December 2026. A dash means they do not mention it. We lose a few rows too: [the full, honest comparison](docs/COMPARISON.md).</sub>
 
@@ -184,14 +202,15 @@ Not today. Volundex runs on Windows 10 and 11, and on Ubuntu and Debian.
 |---|---|
 | know every command and option | [Guide](docs/GUIDE.md) |
 | install it on many computers | [Company rollout](docs/ENTERPRISE-DEPLOYMENT.md) · [Installers](docs/ENTERPRISE-INSTALL.md) |
-| check that it is safe | [Security overview](docs/SECURITY-POSTURE.md) · [Report a problem](SECURITY.md) |
+| check that it is safe | [Security overview](docs/SECURITY-POSTURE.md) · [Threat model](docs/THREAT-MODEL.md) · [Report a problem](SECURITY.md) |
+| fill in an audit | [Compliance](docs/COMPLIANCE.md) · [Parts and licences](docs/PROVENANCE.md) |
 | know how it works inside | [Architecture](docs/ARCHITECTURE.md) |
 | use it with a keyboard or screen reader | [Accessibility](docs/ACCESSIBILITY.md) |
 | see what changed | [Changelog](CHANGELOG.md) |
 
 ## Help make it better
 
-Found a bug or have an idea? [Open an issue](https://github.com/ZoeyDevOps/volundex/issues/new/choose). Want to write code? Start with [CONTRIBUTING](CONTRIBUTING.md). If Volundex helped you, a ⭐ helps others find it.
+Found a bug or have an idea? [Open an issue](https://github.com/ZoeyDevOps/volundex/issues/new/choose). Want to write code? Start with [CONTRIBUTING](CONTRIBUTING.md). If Volundex helped you, a star helps others find it.
 
 ## Licence
 

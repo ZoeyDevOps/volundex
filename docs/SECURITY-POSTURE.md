@@ -1,11 +1,13 @@
-# Volundex — security posture
+# Security overview
 
-This file exists so a security reviewer can verify claims instead of trusting them. Every
-statement below has a command next to it that produces evidence on a clean machine.
+For the person who checks software before it goes on a computer. You do not have to believe this page: almost every
+statement has a command next to it that shows the evidence.
 
-Volundex is a **local, single-user, read-only disk inventory tool**. It reads filesystem
-metadata, stores the result in memory, and optionally writes a snapshot file and an export
-you ask for. It has no server component, no account, no update channel and no telemetry.
+Volundex is a disk inventory tool that runs on the computer itself. It reads the names, sizes and dates of files, keeps the
+result in memory, and writes a saved scan or an export only when you ask for one. It has no cloud part, account, update
+check or telemetry.
+
+See also: [compliance (ISO 27001, CRA, GDPR)](COMPLIANCE.md) · [threat model](THREAT-MODEL.md) · [report a problem](../SECURITY.md)
 
 ---
 
@@ -15,7 +17,7 @@ you ask for. It has no server component, no account, no update channel and no te
 |---|---|---|
 | **In** | File and folder metadata: name, size, allocated size, timestamps, attributes, item counts | The path you scan, or the NTFS `$MFT` of the volume you scan |
 | **Out (disk)** | Snapshot files, only when you press *Snapshot* or pass `--snapshot` | `%LOCALAPPDATA%\Volundex\snapshots\*.volundex` |
-| **Out (disk)** | Exports (CSV / JSON / HTML), only when you ask for one | The exact path you name |
+| **Out (disk)** | Exports, only when you ask for one | The exact path you name |
 | **Out (network)** | **Nothing.** No call-home, no update check, no crash report, no licence check | — |
 | **In (network)** | HTTP requests from a browser on the same machine, to its own loopback listener | `127.0.0.1` (OS-chosen port by default; `--port N` pins one) |
 
@@ -31,26 +33,21 @@ user-invoked `shares --remote` enumeration. It does **not** import `wininet`, `w
 exfiltrate anything.
 
 ```powershell
-# Import table of the shipped binary (no WinHTTP/WinINET/URLMON/DNS):
-(Get-Item .\volundex.exe).VersionInfo.FileVersion
-Get-Content -Encoding Byte .\volundex.exe -TotalCount 0 > $null
-# with the Windows SDK on PATH:
-dumpbin /imports .\volundex.exe | Select-String -Pattern 'wininet|winhttp|urlmon|dnsapi|ws2_32'
+# Does the program contain a Windows web client or name lookup? Every line must say False.
+$text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD\volundex.exe"))
+'winhttp', 'wininet', 'urlmon', 'dnsapi' | ForEach-Object { "$_ : " + ($text -match "$_\.dll") }
 
-# While the UI is open, the process owns one listening socket and no outbound flows:
+# While the window is open: one listening address, and only connections on this computer.
 Get-NetTCPConnection -OwningProcess (Get-Process volundex).Id |
     Select-Object State, LocalAddress, LocalPort, RemoteAddress
 ```
 
-Default policy, enforced in code: the listener binds `127.0.0.1` and refuses to start on a
-routable address unless you also pass `--token <secret>`:
+Default policy, enforced in code: the listener binds `127.0.0.1`. It refuses any other address
+unless the machine policy sets `allow-bind=true`, and even then it needs a token:
 
 ```
-> volundex.exe serve --bind 0.0.0.0 --port 8787
-  serving http://0.0.0.0:8787/?token=9f3c...   (token minted per process, printed once)
-
-> volundex.exe serve --bind 0.0.0.0 --no-token
-error: refusing to listen on 0.0.0.0 without --token.
+> volundex.exe serve --bind 0.0.0.0
+error: policy key 'allow-bind' denies binding to 0.0.0.0.
 ```
 
 The HTTP server implements only what the local UI needs (GET/POST/DELETE, JSON, static
@@ -61,15 +58,8 @@ filesystem path, there is no directory-traversal surface.
 ## 3. No telemetry, by construction
 
 There is no endpoint, no installation identifier, no machine fingerprint, no usage counter
-and no queue that survives the process. Search the binary for the vocabulary:
-
-```powershell
-Select-String -Path .\volundex.exe -Pattern 'telemetry' -Encoding Byte   # only the UI string
-# "no telemetry, no network egress" - literal copy inside the empty-state panel
-```
-
-The string exists because the UI *tells the user* there is no telemetry. If your scanner
-flags it, that is the reason; there is no code behind it.
+and no queue that survives the process. The first check in section 2 shows that the program has no
+Windows web client. To see it in action, watch the program in Resource Monitor or your firewall while it scans.
 
 ## 4. Privileges
 
@@ -94,26 +84,31 @@ different credentials.
 | `.volundex` snapshot files | A malicious snapshot could be crafted | Every offset, length and node count is bounds-checked against its buffer; implausible values are rejected; treated as untrusted input in review |
 | NTFS `$MFT` parsing | Reads structures the OS wrote, but a corrupted volume can carry anything | Record size validated as a power of two; update-sequence fixups verified; every attribute walk capped by the record's `bytes_in_use` |
 | JSON request bodies | Hand-written reader | Accepts only the small shapes the UI sends; malformed input falls back to defaults and is then rejected by path validation |
-| Executable code (PE) | Exploit mitigations that a baseline audit checks | Control Flow Guard function table present (`GuardFlags 0x10500`, 1,334 entries) and a stack cookie (`-fstack-protector-strong`); the non-MSVC build compiles with `-mguard=cf -fstack-protector-strong` and links `-mguard=cf`; verify with `llvm-readobj --coff-load-config .\volundex.exe` |
+| Executable code (PE) | Exploit mitigations that a baseline audit checks | Control Flow Guard function table present (`GuardFlags 0x10500`, 1,396 entries), ASLR with high entropy, DEP, and stack protection (`-fstack-protector-strong`); the non-MSVC build compiles with `-mguard=cf -fstack-protector-strong` and links `-mguard=cf`; verify with `llvm-readobj --coff-load-config .\volundex.exe` |
 
 ### Loopback is not per-user isolation
 
 On Windows any local account can open a socket to `127.0.0.1`, so binding to loopback does
 not mean "only I can call it". `volundex serve` therefore generates a random 128-bit token per
-process and prints it once:
+process. A terminal shows it together with a sign-in link:
 
 ```
 Volundex 1.0.0 - open-source disk space intelligence
-  serving http://127.0.0.1:8787/?token=9f3c…
-  access token 9f3c…
+  serving http://127.0.0.1:8787/
+  sign-in link http://127.0.0.1:8787/?key=5b1e…
+               (works once, within 10 minutes)
+  access token 9f3c… (a new one at every start)
 ```
 
-The launcher (`--open`) puts that token in the URL it opens. `GET /` exchanges it for an
-`HttpOnly; SameSite=Strict` cookie, which is what the UI's own fetches carry — so the page
-works normally while a raw socket without the token gets **401**. `--no-token` disables the
+The key in the link is not the token. `GET /` takes it once and answers with an
+`HttpOnly; SameSite=Strict` cookie, which is what the UI's own requests carry. The window that
+Volundex opens itself starts with a key that is good for two minutes. A second use of the same
+link does nothing: the page then asks for the access token. When the output goes to a file or
+a service journal, neither the link nor the token is printed. `tools/check_sign_in.py` tests
+all of this against the built program. A raw socket without the token gets **401**. `--no-token` disables the
 whole mechanism and prints a warning; do not use it on a shared machine.
 
-### 5.1 Local API guards (added after an adversarial review)
+### Guards on the local API
 
 Anything a browser can reach, any web page can try to reach. Four checks run on every API
 request, on top of the loopback bind:
@@ -158,7 +153,7 @@ PASS attrs/overrun-rejected
 ALL TESTS PASSED
 ```
 
-1428 checks, all passing, verified 2026-12-22 (`build-cli`/`build2` and the dist payload; the previous 2026-12-14 payload was 845).
+The [test report](RELEASE-RUN.md) has the numbers for the current build.
 
 ## 6. Data classification
 
@@ -175,24 +170,24 @@ or cloud-sync policy.
 
 | Property | Value |
 |---|---|
-| Installer payload | 6,240,256 B (6.0 MiB) `volundex.exe` and the small launcher `VolundexApp.exe`, plus licence and readme; MSI 3,104,768 B, NSIS setup 2,237,868 B (2026-12-18) |
+| Installer payload | `volundex.exe` (6 MB) and the small launcher `VolundexApp.exe`, plus licence and readme. The packages are 2 to 3 MB |
 | Runtime dependencies | **None.** Static C++ runtime; no VC++ redistributable, no .NET, no Electron, no Node, no WebView2 |
 | Processes | One, on demand: `volundex.exe`. `VolundexApp.exe` only starts it and ends. The app has no console window; it ends by itself when its last window is closed. Nothing resident, no tray icon, no service |
-| Memory | Proportional to node count: measured 131.8 B per entry resident plus peak overhead on a 3.38 M-node scan (a 2.4 M-file volume measured ~250 MB) — see `docs/UI-PERF.md` §3 |
+| Memory | Proportional to node count: measured 131.8 B per entry resident plus peak overhead on a 3.38 M-node scan (a 2.4 M-file volume measured ~250 MB) |
 | Registry (per-machine install) | `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` (MSI/NSIS) or `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Volundex` (script route), plus optional machine PATH entries |
 | Files left after uninstall | Program files, ARP entry, shortcuts and PATH entries are removed. `%LOCALAPPDATA%\Volundex` data is kept: snapshots (NSIS offers an opt-in delete), `history.tsv` (always remains), `audit.log*`, `settings.json`, `ui.json`, task plans |
 
-## 8. Verifiable assertion list for the review
+## 8. Check it yourself
 
 Run these on the test device and attach the output:
 
 1. `volundex.exe doctor` — prints build, elevation state, data dir, network surface.
 2. `Get-FileHash volundex.exe -Algorithm SHA256` — matches the published release hash.
-3. `dumpbin /imports volundex.exe` — no `wininet`/`winhttp`/`urlmon`/`dnsapi`.
+3. The first check in [section 2](#2-network-surface--one-loopback-listener-no-client): `False` four times.
 4. `volundex.exe selftest` — `ALL TESTS PASSED`.
-5. Start the UI, run a scan, then `Get-NetTCPConnection -OwningProcess <pid>` — one
-   `LISTEN` on 127.0.0.1, zero `Established` rows.
-6. `Get-ChildItem $env:LOCALAPPDATA\Volundex -Recurse` — only `snapshots\*.volundex`.
+5. Start the UI, run a scan, then `Get-NetTCPConnection -OwningProcess <pid>`: one `LISTEN` on
+   127.0.0.1, and otherwise only connections between addresses on this computer.
+6. `Get-ChildItem $env:LOCALAPPDATA\Volundex -Recurse` — only the files named in section 7.
 7. Uninstall, then confirm the uninstall key, `PATH` entry and install folder are gone.
 
 If any of those seven disagree with the tables above, that is a defect and should be filed

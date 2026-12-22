@@ -1,19 +1,14 @@
-# Volundex at 20,000 endpoints — Intune deployment and operations pack
+# Company rollout
 
-Audience: the endpoint engineering lead who has to answer *"why is this safe to roll to 20k machines?"* — not a buyer, not a marketer. Every number about the artefacts was produced by a command in the appendix, run against `dist\` and `build2\` on 2026-12-19. The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log. The performance figures in §6 are quoted from the named documents and labelled as such. If a statement could not be verified, it says **unverified** instead of guessing.
+For the engineer who has to answer *"why is this safe on 20,000 computers?"*. It covers packages, Intune, rings, updates, going back,
+costs and open risks. Short recipes per tool are in [endpoint tools](ENDPOINT-DEPLOYMENT.md); the installers have [their own page](ENTERPRISE-INSTALL.md).
 
-| | |
-|---|---|
-| Document date | 2026-12-22 (run-27 rebuild; artefact numbers from `dist\`/`build2\` and the working tree) |
-| Product | Volundex 1.0.0 |
-| Scope | 20,000 Windows 10/11 x64 endpoints, Intune-managed, Company Portal available, AppLocker/WDAC and Defender likely enforced |
-| Artefacts described | `dist\volundex-1.0.0.msi`, `dist\volundex-setup-1.0.0.exe`, `dist\volundex-1.0.0.sbom.json`, `build2\volundex.exe` |
-| Sources of truth | the four files above, `installer\Product.wxs`, `installer\volundex.nsi`, `deployment\*.ps1`, `tools\sbom.py` |
-| Status words | **SHIPPED** = in 1.0.0 · **NOT IMPLEMENTED** = design proposal only · **UNVERIFIED** = reasoned from the artefact, not executed |
+Volundex 1.0.0 has not been rolled out to a large company yet. What was tested, on which files, is in the [test report](RELEASE-RUN.md). Where this page
+says **not tested**, nobody has tried it.
 
 ## 1. Deployment model
 
-Three artefacts install the same executable (6,240,256 B, SHA-256 `d07a07d5…`, in the current 2026-12-22 packages; the previous 2026-12-14 packages carried 4,027,904 B / `92776cfc…`); the MSI and the NSIS setup are **both per-machine and both require elevation** (same ProductCode), and the PowerShell script is the third route:
+Three routes install the same program; the MSI and the NSIS setup are **both per-machine and both require elevation** (same ProductCode), and the PowerShell script is the third route:
 
 | Artefact | Scope | Installs to | Registry | Elevation | At 20k |
 |---|---|---|---|---|---|
@@ -37,8 +32,8 @@ Three artefacts install the same executable (6,240,256 B, SHA-256 `d07a07d5…`,
 Both GUIDs are **pinned in `installer\Product.wxs`**, not generated per build:
 
 - The ProductCode is `uuid5(DNS, "dendro.permachine.x64:1.0.0")`. Rebuilding 1.0.0 produces the same code, so Intune/SCCM detection keeps working, and so does a repair (`msiexec /fa`, which uses the cached original package). Shipping 1.0.1 **must** produce a different one, or `MajorUpgrade` treats the new package as the old one.
-- **A rebuilt package of the same version is not an upgrade.** Each build gets a new PackageCode. On a machine that already holds an earlier build of 1.0.0, `msiexec /i` of a rebuilt 1.0.0 fails with **1638**, and `MajorUpgrade` cannot help because the ProductCode is the same. Several 1.0.0 builds exist (`tools/pins.json` `history`). Before a re-spun 1.0.0, such as the first signed or rebranded package, reaches a ring, uninstall earlier 1.0.0 builds from lab and pilot machines, or ship it as 1.0.1 (independent review O55-05; [installer/README.md](../installer/README.md#rebuilding-the-same-version-error-1638)).
-- The UpgradeCode is the product lineage and must never change. `MajorUpgrade` (`AllowSameVersionUpgrades="yes"`) uses it to find and remove an older install — including the abandoned per-user product, whose ProductCode was `{0F173C4E-72B8-58C6-B2A2-1CE3C9A239D1}`. That GUID is **not** this product: do not put it in an uninstall command, and do not ship a `.wixpdb` that still contains it.
+- **A rebuilt package of the same version is not an upgrade.** Each build gets a new PackageCode. On a machine that already holds an earlier build of 1.0.0, `msiexec /i` of a rebuilt 1.0.0 fails with **1638**, and `MajorUpgrade` cannot help because the ProductCode is the same. Before a re-spun 1.0.0, such as the first signed or rebranded package, reaches a ring, uninstall earlier 1.0.0 builds from lab and pilot machines, or ship it as 1.0.1 ([installer/README.md](../installer/README.md#rebuilding-the-same-version-error-1638)).
+- The UpgradeCode is the product lineage and must never change. `MajorUpgrade` (`AllowSameVersionUpgrades="yes"`) uses it to find and remove an older install.
 
 ### Command lines
 
@@ -93,7 +88,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "Uninstall-Volundex.ps1"
 
 Two things to know before you press upload:
 
-- **The local elevated install is verified; the Intune tenant flow is not.** The package declares everything Device context needs (`ALLUSERS=1`, `ProgramFiles64Folder\Volundex`, `InstallPrivileges="elevated"`, a real `Feature` table and the WixUI maintenance dialogs), and the elevated `Installer-Battery3.ps1` covers silent MSI install/repair/reinstall/uninstall, PATH invariance, INSTALLDIR override and an NSIS silent round trip ([RELEASE-RUN.md](RELEASE-RUN.md) §7). **UNVERIFIED:** no Intune tenant has been pointed at 1.0.0; verify on one device in ring 0.
+- **The local elevated install is verified; the Intune tenant flow is not.** The package declares everything Device context needs (`ALLUSERS=1`, `ProgramFiles64Folder\Volundex`, `InstallPrivileges="elevated"`, a real `Feature` table and the WixUI maintenance dialogs), and the elevated `Installer-Battery3.ps1` covers silent MSI install/repair/reinstall/uninstall, PATH invariance, INSTALLDIR override and an NSIS silent round trip. **Not tested:** no Intune tenant has installed 1.0.0 yet; try it on one device in ring 0.
 - **Do not use "Install behavior: User".** It would run the per-machine package in the user's context, where Windows Installer has to elevate per user and every new user replays the install. The package is not authored for that.
 
 ### (b) Win32 app via the Microsoft Win32 Content Prep Tool — the script route
@@ -102,8 +97,8 @@ Stage a flat payload (`-c` packages the whole folder):
 
 ```
 C:\pkg\Volundex\
-  volundex.exe                 # 6,240,256 bytes (d07a07d5…) in the 2026-12-22 dist payload; previous 21:15 payload was 4,027,904 bytes, x64, static, no runtime dependencies
-  VolundexApp.exe              # 371,712 bytes (3cdc4463…) from the same build: the All Users Start Menu shortcut and the Explorer menu run it
+  volundex.exe                 # the program; x64, static, no runtime dependencies
+  VolundexApp.exe              # from the same build: the All Users Start Menu shortcut and the Explorer menu run it
   LICENSE
   NOTICE
   Invoke-VolundexIntune.ps1    # wrapper: transcript + exit-code mapping (deployment\intune)
@@ -180,7 +175,7 @@ if ($got -ne $want) { Write-Output "hash mismatch: $got"; exit 1 }
 Write-Output "Volundex $v at $exe"; exit 0
 ```
 
-The approved build's own hash is `d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d` for the 6,240,256-byte `volundex.exe` that both 2026-12-22 installers embed (§5, §Appendix). The previous build was `92776cfce244919a37120f2ac186d3e8303a9f95ae37e00364b1620d839e3711` (4,027,904 B, 2026-12-14 dist) and the previous 2026-12-15 working-tree build was `2082c0809d6e7bd0e1b382ee5cacab737bbad558d98c5da41f102dacc4197c9f` (5,057,536 B); both are superseded by the packaged 2026-12-22 build.
+Take the hash of the approved build from `SHA256SUMS` of the release, or from the [test report](RELEASE-RUN.md).
 
 ## 3. Assignment and rollout
 
@@ -287,7 +282,7 @@ icacls (Join-Path $dir 'policy.json') /inheritance:r /grant:r 'SYSTEM:(F)' 'Admi
 - There is **no root allowlist**: an earlier draft's `allowed_roots` was never
   implemented, so policy narrows the scan with `exclude` / `only-*` filters but
   cannot restrict which root path is requested.
-- **No central audit viewer, but a local audit trail exists.** `serve` writes `%LOCALAPPDATA%\Volundex\audit.log` (JSON Lines, 8 MiB rotation, token redacted) for mutating API actions, auth failures, gate rejections and bind events; `--log-level quiet|error|warn|info|debug` drives a real stderr diagnostic stream; `--eventlog` mirrors audit/serve events to the Windows Application log as source `Volundex`, Event ID 1002 (failed scans use 1001). These are in the working tree and in the current `dist/` payload (6,240,256 B, 1428 checks); only the old 21:15 `dist/` payload of 2026-12-14 predated them (it had snapshot v5, policy and the 845-check suite). See `docs/SECOPS.md`. `--restricted-mode`/`VOLUNDEX_RESTRICTED=1` refuses admin edits for non-admins without blocking scans/reports.
+- **No central audit viewer, but a local audit trail exists.** `serve` writes `%LOCALAPPDATA%\Volundex\audit.log` (JSON Lines, 8 MiB rotation, token redacted) for mutating API actions, auth failures, gate rejections and bind events; `--log-level quiet|error|warn|info|debug` drives a real stderr diagnostic stream; `--eventlog` mirrors audit/serve events to the Windows Application log as source `Volundex`, Event ID 1002 (failed scans use 1001). See `docs/SECOPS.md`. `--restricted-mode`/`VOLUNDEX_RESTRICTED=1` refuses admin edits for non-admins without blocking scans/reports.
 
 ## 5. Security posture for the reviewer
 
@@ -309,7 +304,7 @@ State it that way, not as "only three DLLs" — 13 UCRT API sets are present and
 | Import | Why it is there |
 |---|---|
 | `NETAPI32.dll` | `NetShareEnum` (and `NetApiBufferFree`) for `volundex shares [--remote \\HOST]` — a **read-only** local or single-host SMB share listing with the current logon, no credential storage, nothing mounted. Source: `src\shares.cpp`; linked in `CMakeLists.txt:130`. |
-| `VSSAPI.DLL` | `IVssBackupComponents` for enumerating shadow copies and, only with the explicit `volundex scan PATH --vss-create [--vss-keep]`, creating and deleting a local shadow copy (requires elevation; unelevated exit 2; measured elevated, [RELEASE-RUN.md](RELEASE-RUN.md) §7). Source: `src\vss.cpp`. |
+| `VSSAPI.DLL` | `IVssBackupComponents` for enumerating shadow copies and, only with the explicit `volundex scan PATH --vss-create [--vss-keep]`, creating and deleting a local shadow copy (requires elevation; unelevated exit 2; measured elevated, [test report](RELEASE-RUN.md)). Source: `src\vss.cpp`. |
 | `ADVAPI32.dll` SCM | Already imported for tokens/ACLs; also used only by the optional `volundex service install\|uninstall\|status\|run` host (`CreateServiceW`, `DeleteService`, `StartServiceCtrlDispatcherW`). The installers create no service. |
 
 What is **not** imported, and therefore cannot be called: no HTTP client and no name resolution — `wininet`, `winhttp`, `urlmon`, `dnsapi` and `mpr` are all absent from the import table, so there is no HTTP path that can contact a remote host. The only outbound-capable paths are user-invoked SMB operations: `volundex shares --remote \\HOST` and CLI scans of a plain UNC target (both use the current logon; the HTTP API refuses UNC). `volundex doctor` prints that no-HTTP-client statement at run time.
@@ -328,7 +323,7 @@ VolundexPath  | =-PATH    | [~];[INSTALLDIR]  | PathEnvironment
 - `System="no"` → the row targets the **user** `HKCU\Environment\Path` (keypath = HKCU `Software\TheVolundexAuthors\Volundex\PathEntry`), even though the package is per-machine.
 - **Known limitation:** the Windows Installer Environment table always writes `REG_SZ`, so on a machine whose PATH is `REG_EXPAND_SZ` it freezes other products' `%VAR%` entries; and it does not de-duplicate. The MSI's UI offers no feature-selection page (`WixUI_InstallDir` is licence → install dir → progress; the `Dialog` table has `InstallDirDlg` and no `CustomizeDlg`), so `PathFeature` is reachable only through `ADDLOCAL` on the command line. That is why it is off by default and why `deployment\Install-Volundex.ps1` is the better PATH mechanism.
 
-**NSIS `volundex-path.exe`:** adds/removes the single entry under `HKLM\...\Session Manager\Environment\Path` (the installer passes `--machine`), keeps the original value type (`REG_SZ`/`REG_EXPAND_SZ`), round-trips a trailing `;`, de-duplicates and broadcasts `WM_SETTINGCHANGE`. The helper inside `volundex-setup-1.0.0.exe` is `installer\bin\volundex-path.exe` (`407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e`, 333,312 B): `installer\build-installers.ps1` copies that file into the payload and `installer\volundex.nsi:416,461` embeds it as `$PLUGINSDIR\volundex-path.exe`; the appendix command extracts it for a byte comparison.
+**NSIS `volundex-path.exe`:** adds/removes the single entry under `HKLM\...\Session Manager\Environment\Path` (the installer passes `--machine`), keeps the original value type (`REG_SZ`/`REG_EXPAND_SZ`), round-trips a trailing `;`, de-duplicates and broadcasts `WM_SETTINGCHANGE`. The helper inside `volundex-setup-1.0.0.exe` is `installer\bin\volundex-path.exe` (`b24982dcb2750804a918e75ff68705c37e88c2ea2892ac922288fbc2a9e3bc3f`, 333,312 B): `installer\build-installers.ps1` copies that file into the payload and `installer\volundex.nsi:416,461` embeds it as `$PLUGINSDIR\volundex-path.exe`; the appendix command extracts it for a byte comparison.
 
 ### ARP contract in the built package
 
@@ -345,7 +340,7 @@ Registry:  two HKCU integer markers only (PathEntry, StartMenu) — no ARP twin,
 
 `WixUI_InstallDir` authors `ARPNOMODIFY=1` into the Property table, which makes Windows register the product with `NoModify=1` and `ModifyPath=MsiExec /X` — the Change button disappears. The 1.0.0 build strips that row: `installer\build-installers.ps1` calls `deployment\strip-arnomodify.ps1` after `light.exe` and fails the build if the strip does not confirm. The Property dump above is the evidence that it worked on the shipped package.
 
-Windows Installer computes the live uninstall values. Read the actual machine entry after installation. Compare the package headers on the attended logs with the current release pins before relying on any result. [RELEASE-RUN.md](RELEASE-RUN.md) distinguishes the previous run 26 evidence from the run 27 checks.
+Windows Installer computes the live uninstall values. Read the actual machine entry after installation.
 
 ### Unsigned
 
@@ -373,35 +368,32 @@ Get-Service *volundex*; Get-ScheduledTask *volundex*                 # both empt
 
 ## 6. Scale and performance
 
-**Quoted from the named documents; not re-measured for this revision.** Treat them as an order of magnitude, then measure ring 0. The MFT rows (2.454 s / 5.853 s) and the TreeSize comparison rows are from the **pre-fix 2026-12-13 build (historical)**; for the current engine see [RELEASE-RUN.md](RELEASE-RUN.md) §7.
+Measured on one fast computer (Ryzen 9 9950X3D, Samsung 990 PRO). Take it as an order of magnitude and measure your own ring 0.
 
-| Scenario | Volume | Result | Source |
-|---|---|---|---|
-| Walk, warm cache | 1.1 M files | 3.6 s → ~300 k files/s | measured, single machine |
-| Walk, warm cache | 2.36 M files / 367 GiB | 3.24 s → 729 k files/s | `README.md` bench table |
-| Walk, cold cache | 2.36 M files / 367 GiB | 14.5 s → 162 k files/s | `README.md` bench table |
-| MFT engine, elevated, warm best of 3 | `C:\` — 1,436,936 files / 1.2 TiB | 2.454 s → ~585 k files/s | `docs/BENCHMARK-TREESIZE.md`, `docs/MFT-BENCH.md` |
-| MFT engine, elevated, single cold run | same volume | 5.853 s | `docs/BENCHMARK-TREESIZE.md` |
-| Walk, single cold run | same volume | 12.018 s | `docs/BENCHMARK-TREESIZE.md` |
-| TreeSize Professional 9.9.1 (trial), MFT, elevated | same volume | 54.470 s / 60.409 s | `docs/BENCHMARK-TREESIZE.md` |
-| Duplicate pass | 11.6 GiB | 0.54 s, 5 groups | `README.md` bench table |
+| Scan | Size | Time |
+|---|---|---|
+| All of `C:` as administrator | 1.6 million files, 2.9 million names | 2.8 s |
+| All of `C:` without administrator rights | the same | 15.0 s |
+| Walking folders, information in memory | 2.36 million files | 3.2 s |
+| Walking folders, first time after a start | 2.36 million files | 14.5 s |
+| Finding double files | 11.6 GiB | 0.5 s |
 
-**Planning figure per endpoint:** 150–300 k files/s warm, ~100–160 k cold with the walker; the MFT engine measured ~585 k files/s warm on a 1.4 M-file system volume. A 500 k-file laptop volume is 2–5 s warm and up to 10 s cold; a 2 M-file developer workstation 7–20 s. The expensive case is not CPU but cold-cache random metadata I/O — spinning disks, and VDI hosts where 500 VMs scan in the same minute.
+The runs behind the first two rows are in the [speed test](BENCHMARK-TREESIZE.md).
 
-The working-tree binary on disk and the 2026-12-22 `dist/` payload are both **6,240,256 bytes (6.0 MiB)**, which `volundex doctor` also prints; the previous 2026-12-14 21:15 payload was 4,027,904 bytes (3.8 MiB).
+**Planning figure per endpoint:** 150–300 k files/s warm, ~100–160 k cold with the walker; reading the file index as administrator is about five times faster. A 500 k-file laptop volume is 2–5 s warm and up to 10 s cold; a 2 M-file developer workstation 7–20 s. The expensive case is not CPU but cold-cache random metadata I/O — spinning disks, and VDI hosts where 500 VMs scan in the same minute.
 
 ### Memory model
 
-The resident tree is a flat arena: `sizeof(Node)` is **128 bytes** — compiling `sizeof(volundex::Node)` against `src/common.h` with the 1.0.0 toolchain prints `128` (command in the appendix). An earlier revision of this document said 72 bytes and then 120 bytes, from before the per-node `errors` and MFT-breadth fields (ADS, compression triple, slack, creation time) were complete. Both the working tree and the 21:15 `dist/` payload use the 128-byte node. On top of the node array sits a UTF-16 name arena at 2 bytes per character.
+The resident tree is a flat arena: `sizeof(Node)` is **128 bytes**. On top of the node array sits a UTF-16 name arena at 2 bytes per character.
 
-| Entries | Node array (× 128 B) | Budget at the measured 131.8 B/entry (120-byte build) |
+| Entries | Node array (× 128 B) | Measured use |
 |---|---|---|
 | 500 k | 64 MB | ~66 MB |
 | 2 M | 256 MB | ~264 MB |
 | 2.36 M | 302 MB | ~311 MB |
 | 3.38 M (actually measured) | 433 MB | **425 MiB measured** (131.8 B/node, 120-byte build) |
 
-The "48 bytes per node" of the snapshot format is the **on-disk record**, not the in-memory node. Budget from measurement, not from the struct: `docs\UI-PERF.md` §3 records **131.8 B/node** resident on a 3.38 M-node scan (425 MiB) and 153 B/node on a 363 k-entry scan with the baseline excluded. A transient `/top` query adds ~200 MB at peak. Working set drops when the process exits; nothing is retained between runs.
+The "48 bytes per node" of the snapshot format is the **on-disk record**, not the in-memory node. Budget from measurement, not from the struct: an earlier build used **131.8 B/node** resident on a 3.38 M-node scan (425 MiB) and 153 B/node on a 363 k-entry scan with the baseline excluded. A transient `/top` query adds ~200 MB at peak. Working set drops when the process exits; nothing is retained between runs.
 
 ### Scheduling recommendation
 
@@ -417,9 +409,9 @@ Volundex has **no self-update and no update channel**. Intune is the only update
 
 | Route | Mechanism | Notes |
 |---|---|---|
-| Per-machine MSI | MSI major upgrade | `UpgradeCode` is fixed at `{F707E891-…}`; `ProductCode` is pinned per **version**, so it is stable across rebuilds of 1.0.0 and changes for 1.0.1. `MajorUpgrade` with `AllowSameVersionUpgrades="yes"` replaces a same-version install, and blocks a downgrade (`LaunchCondition: NOT WIX_DOWNGRADE_DETECTED`) |
+| Per-machine MSI | MSI major upgrade | `UpgradeCode` is fixed at `{F707E891-…}`; `ProductCode` is pinned per **version**, so it is stable across rebuilds of 1.0.0 and changes for 1.0.1. A rebuild with the same ProductCode may return 1638. Use a new version for an upgrade. Downgrade condition is `NOT WIX_DOWNGRADE_DETECTED` |
 | Per-machine PS1 | Re-run the installer with the new `volundex.exe` | Stops a running instance, overwrites the exe, rewrites the HKLM entry. **No downgrade guard**, so rollback is equally easy |
-| NSIS setup (per-machine) | Re-run the setup | Per-machine; shares the ProductCode with the MSI |
+| NSIS setup (per-machine) | Re-run the setup | Same directory. The new setup verifies the previous NSIS registration, writes the new entry and removes the old one. Keep the two installer families separate. |
 
 **Supersedence (Win32 app):** Apps → Volundex 1.1.0 → Properties → Supersedence → Add → select 1.0.0 → **Uninstall previous version: Yes**. Supersedence only works between Win32 apps; a LOB MSI app cannot supersede a Win32 app, so do not mix routes mid-flight.
 
@@ -436,7 +428,7 @@ msiexec.exe /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /qn /norestart
 msiexec.exe /i "volundex-1.0.0.msi" /qn /norestart
 ```
 
-**User data across an upgrade:** `%LOCALAPPDATA%\Volundex\history.tsv`, `audit.log` and `snapshots\*.volundex` live outside the install directory and are untouched by install, upgrade or uninstall on either route. `history.tsv` is a versionless TSV (append-only, capped at 5,000 lines); snapshots carry a format version in the 36-byte header. 1.0.x reads versions 3–6 and writes version 6 (`kMinSnapshotVersion = 3`, `kSnapshotVersion = 6` in `src/snapshot.cpp`); versions 1–2 are refused (they predate the CRC-32 trailer). Whether a future format is readable by 1.0 is **UNVERIFIED** — pin the snapshot format or accept that a rollback may strand post-upgrade snapshots.
+**User data across an upgrade:** `%LOCALAPPDATA%\Volundex\history.tsv`, `audit.log` and `snapshots\*.volundex` live outside the install directory and are untouched by install, upgrade or uninstall on either route. `history.tsv` is a versionless TSV (append-only, capped at 5,000 lines); snapshots carry a format version in the 36-byte header. 1.0.x reads versions 3–6 and writes version 6 (`kMinSnapshotVersion = 3`, `kSnapshotVersion = 6` in `src/snapshot.cpp`); versions 1–2 are refused (they predate the CRC-32 trailer). A later version may write a format that 1.0 cannot read, so keep a copy of the saved scans you need before you update.
 
 ## 8. Uninstall and data removal
 
@@ -469,7 +461,7 @@ No telemetry means no fleet dashboard. Support is built from four things that ex
 | App self-report | `volundex.exe doctor` (stdout) | product |
 | Parser test result | `volundex.exe selftest` (stdout, exit code) | product |
 | Scan history | `%LOCALAPPDATA%\Volundex\history.tsv` (per user) | product |
-| API audit log | `%LOCALAPPDATA%\Volundex\audit.log` (+ `.1`, `.2`; JSON Lines, 8 MiB rotation, token redacted) | `serve` (in working tree and 2026-12-22 dist payload) |
+| API audit log | `%LOCALAPPDATA%\Volundex\audit.log` (+ `.1`, `.2`; JSON Lines, 8 MiB rotation, token redacted) | `serve` |
 | stderr diagnostics | optional `--log-level info\|debug` stream | product |
 | Scheduled tasks | `Get-ScheduledTask *volundex*` | `volundex schedule`, if used |
 | Windows service | `Get-Service Volundex` | `volundex service install`, if used (elevated) |
@@ -482,11 +474,11 @@ The missing conventional log is deliberate: nothing resident by default, nothing
 | Intune reports **1603** | wrapper transcript | AV quarantined the exe; AppLocker block; not elevated | Allow by hash/publisher; verify `Install behavior: System` |
 | Installed but Intune says **not installed** | detection script output | Wrong detection rule for the route (MSI ProductCode vs `Uninstall\Volundex` key); wrong hive; hash pinned to another build | Use the §2 rule that matches the route; re-pin the hash |
 | Reinstalls on **every** check-in | detection rule | A product-code rule on the script route, or a hash rule against a rebuild | Fix the rule; MSI ProductCode only changes with the version |
-| `serve` starts, browser shows **401** | URL contains `?token=` | Token dropped from a bookmark or copied shortcut | Relaunch from the Start Menu shortcut |
+| Browser asks for an access token | The sign-in link was used before or is older than ten minutes | Expected: a link works once | Enter the token the terminal shows, or start Volundex again from the Start menu |
 | `serve` exits **2** | stderr | Non-loopback `--bind` without `--token` | Drop `--bind`, or add `--token` |
 | Slow scan on one model | `volundex bench <vol> --repeat 3` | Cold cache, HDD, VDI contention, AV filter driver | Off-hours schedule; compare `--engine walk` vs `mft` |
 | Unreadable entries reported | `doctor` (elevation) | Standard user, no `SeManageVolume` | Expected: walker is the engine, accuracy unchanged |
-| High memory | Task Manager during scan | 2 M+ entries at ~128 B each (working tree; see §6) | Expect ~264 MB for 2 M entries; narrow the scan with `exclude` in machine policy (`docs/POLICY.md`) or scan a subfolder |
+| High memory | Task Manager during scan | 2 M+ entries at ~128 B each (see §6) | Expect ~264 MB for 2 M entries; narrow the scan with `exclude` in machine policy (`docs/POLICY.md`) or scan a subfolder |
 | UI won't open | `Get-NetTCPConnection -LocalPort 8787` | Port already bound by another instance | Use `--port` |
 
 **Tiers.** L1/service desk: KB article, Company Portal reinstall, `doctor` output, port check — no product knowledge needed. L2/endpoint engineering: diagnostic bundle, Intune logs, detection-rule fix, AV exclusion requests. L3/maintainer: bundle + `selftest` result + minimal repro (volume size, engine, file count); no remote session needed because the bundle is self-contained. Ticket volumes are unknown until ring 1 completes — size the desk from ring 1's tickets per 1,000 devices, not from this document.
@@ -495,18 +487,12 @@ The missing conventional log is deliberate: nothing resident by default, nothing
 
 | ID | Risk | Impact | Owner | Mitigation | Status |
 |---|---|---|---|---|---|
-| R-1 | **Binaries unsigned** (`Get-AuthenticodeSignature` → `NotSigned` on exe, MSI and setup) | SmartScreen unknown-publisher prompts; enforced WDAC blocks execution; hash rules break every rebuild | Release engineering | Sign exe + MSI with an EV/OV cert; publish a WDAC **publisher** rule. Hash rules are pilot-only | Open — blocks enforced WDAC |
-| R-2 | **No external penetration test** | Unknown unknowns in the HTTP surface and snapshot parser | Security | Internal reviews exist and are reproducible: `docs\SECURITY-PENTEST-LOCAL.md` (installer/artefacts), `docs\SECURITY-PENTEST-API.md`, `docs\SECURITY-PENTEST-INPUT.md`, plus `docs\SECURITY-POSTURE.md` §5. Schedule an external test before ring 2 | Open |
-| R-3 | **MFT engine validated on one volume only; ReFS/4Kn/BitLocker re-measure owed** | The 2026-12-14 fix closed the skipped update-sequence fixup defect: elevated re-run reports 0 implausible records, 1,656,137 files (+15.3%) and 1.49 TB allocated against 1.43 TB used (+3.8%); other volume shapes are unmeasured (quoted from `docs\MFT-BENCH.md` and `docs\BENCHMARK-TREESIZE.md`, not re-measured here) | Maintainer | Re-measure on ReFS/4Kn/BitLocker; `TEST-PLAN.md` D2 on ring 0; `auto` falls back to the walker | Closed on NTFS 4K — re-measure owed |
-| R-4 | **Install script executed on one real box; no fleet-shaped test yet** | Batch 2026-12-13: script install created Program Files\Volundex, HKLM uninstall entry and All Users shortcut; machine PATH kept `ExpandString` type; uninstall restored PATH byte-identically. On the 2026-12-16 packages elevated `Installer-Battery3.ps1` passed 35/35 on the packaged MSI and NSIS setup (install, repair, reinstall, uninstall, PATH invariance, INSTALLDIR override). Not yet tested: non-English Windows, WDAC-enforced host, Intune-managed ring, upgrade-in-place 1.0.1 | Endpoint engineering | Ring 0 on 5 VMs incl. one non-English and one WDAC-enforced; capture wrapper transcripts | Partially closed |
-| R-5 | ~~No `VERSIONINFO` resource~~ | **Closed.** `volundex.exe` carries `FileVersion`/`ProductVersion` `1.0.0`, and `installer\build-installers.ps1` derives the MSI/setup version from it | Maintainer | — | **Fixed in 1.0.0** |
-| R-6 | ~~No per-machine MSI~~ | **Closed.** `volundex-1.0.0.msi` is per-machine (`ALLUSERS=1`, `ProgramFiles64Folder\Volundex`, `InstallPrivileges="elevated"`) with a pinned ProductCode; the LOB MSI route is the estate route | Maintainer | — | **Fixed in 1.0.0** |
-| R-7 | **`history.tsv` survives uninstall** (G-7) | Scan-path residue after removal | Maintainer | §8 cleanup script; `--no-history` in scheduled scans | Open |
-| R-8 | ~~Policy file is a proposal only~~ | **Partially closed.** Machine policy is implemented (see §4 and `docs\POLICY.md`): `HKLM\SOFTWARE\Policies\Volundex` + `%ProgramFiles%\Volundex\policy.json`, keys `engine`, `threads`, `priority`, `exclude`, `only-ext`/`only-newer`/`only-owner`/`only-archive-bit`, `max-depth`, `eventlog`, `schedule-minutes`, `allow-bind` (default **deny** for a non-loopback `serve`). No key suppresses `history.tsv`, and there is no root allowlist | Maintainer | Use `--no-history` in scheduled scans; add a history key if the estate requires it | **Partially closed** |
-| R-9 | ~~`installer\build-installers.ps1` cannot rebuild the shipped MSI~~ | **Closed.** The stale `ModifyPath` Registry-row assertion is gone (`build-installers.ps1:391` is now a comment) and `deployment\Release.ps1` runs `build-installers.ps1` to completion without error (release gate 9/9 (earlier 9-check script revision) on 2026-12-16) | Installer task | — | **Fixed — release gate passes** |
-| R-10 | ~~Installed ARP row unobserved~~ | **Closed.** Elevated `deployment\Installer-Battery3.ps1` against the packaged MSI: 35 passed / 0 failed on 2026-12-16, including `ModifyPath is /I` (`MsiExec.exe /I{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}`), `InstallLocation set C:\Program Files\Volundex\` and repair restoring the exact binary | Endpoint engineering | — | **Fixed — verified live 2026-12-16** |
-| R-11 | ~~Stale `dist/` packages~~ | **Closed 2026-12-18.** The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log; payload `d07a07d5…` 6,240,256 B; both SBOM copies verify. Earlier packages (the 2026-12-18 runs, the 2026-12-17 1184-check run and the previous 2026-12-14 4,027,904 B / 845-check packages) are superseded | Release engineering | — | **Closed** |
-| R-12 | **Version upgrades** | A scratch 1.0.1 candidate is available for the attended trial. See [RELEASE-RUN.md](RELEASE-RUN.md) section 0 for live evidence. | Maintainer | Verify both installer formats, the old registration, the replacement files and the restored baseline. | Pending live evidence |
+| R-1 | **The files are not signed** | SmartScreen warns; an enforced WDAC policy blocks them; a hash rule has to be renewed for every version | Maintainer | Sign with your own certificate, or use hash rules for the pilot | Open |
+| R-2 | **No outside security test** | Unknown problems in the web API and the readers | Maintainer | Read the [threat model](THREAT-MODEL.md); plan a test before a large ring | Open |
+| R-3 | **Reading the file index is tested on NTFS with 4 KB clusters** | Other disks (4K-native, BitLocker, deduplicated) may behave differently | Maintainer | Compare one folder with Explorer in ring 0; ReFS is walked folder by folder | Open |
+| R-4 | **No large rollout yet** | Problems that appear only at scale, on other languages of Windows or with WDAC | Endpoint team | Ring 0 on five computers, one not in English and one with WDAC enforced | Open |
+| R-5 | **`history.tsv` stays after removal** | Names of scanned folders stay in the user profile | Maintainer | The clean-up script in §8; `--no-history` in scheduled scans | Open |
+| R-6 | **Updates are tested on one computer** | An update can behave differently under management | Endpoint team | Update ring 0 first, with the same kind of installer | Local test passed |
 
 ## Appendix — how to verify this document
 
@@ -525,20 +511,9 @@ Get-FileHash dist\volundex-1.0.0.msi, dist\volundex-setup-1.0.0.exe,
   Format-Table Hash, Path
 ```
 
-Expected (2026-12-22 run-27, the artefacts this document describes):
+The values belong in the [test report](RELEASE-RUN.md) and in `SHA256SUMS`.
 
-| File | Bytes | SHA-256 |
-|---|---|---|
-| `dist\volundex-1.0.0.msi` | 3,104,768 | `8d7e700102fd0db8aa8a98bce930b9dff89567f657f1f86ca9449cd26f6ba8ee` |
-| `dist\volundex-setup-1.0.0.exe` | 2,237,868 | `da6657403f166a5232882de984d7f1835641773716a1f66c7d521cf746ac926f` |
-| `dist\volundex-1.0.0.sbom.json` | 22,665 | `774fe3f5bfc26ff598a435274b2b2cc44de4d7a46bcd1c4d94891e75a7fa0652` |
-| `build2\volundex.exe` (in both packages) | 6,240,256 | `d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d` |
-| `installer\bin\volundex-path.exe` | 333,312 | `407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e` |
-| `build-cli\volundex.exe` (same bytes) | 6,240,256 | `d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d` |
-
-Previous 2026-12-14 21:15 artefacts (superseded, kept as history): MSI 2,027,520 B `a98a15f4…`, setup 1,528,555 B `7cf914d5…`, SBOM 16,266 B `c26c6cd0…`, `build2\volundex.exe` 4,027,904 B `92776cfc…`; the 2026-12-15 working-tree build was `build-cli\volundex.exe` 5,057,536 B `2082c080…`.
-
-The SBOM hash in that table changes whenever the BOM is regenerated (its timestamp changes); the four artefact hashes are the ones to pin. Verify the BOM against the folder, not by eye:
+Check the parts list against the folder, not by eye:
 
 ```bash
 python3 tools/sbom.py --verify dist/volundex-1.0.0.sbom.json
@@ -615,7 +590,7 @@ sha256sum msiout/File/*
 sha256sum distout/volundex.exe distout/LICENSE distout/NOTICE distout/README.md 'distout/$PLUGINSDIR/volundex-path.exe'
 ```
 
-Both must print `d07a07d5…745c5d` for the packaged `volundex.exe` (identical to `build-cli`; the previous 2026-12-15 build was `2082c080…` and the previous 2026-12-14 packages `92776cfc…`), and the NSIS `$PLUGINSDIR\volundex-path.exe` must print `407f7071…b351e9e`. The staged LICENSE (11,358 B), NOTICE and README.md must hash-match the repository copies.
+Both must print the same hash for `volundex.exe`, and the NSIS helper that of `installer\bin\volundex-path.exe`. LICENSE, NOTICE and README.md must hash-match the repository copies.
 
 ### VERSIONINFO and imports of the exe
 
@@ -662,17 +637,9 @@ makensis /VERSION      # v3.10
 dark.exe               # WiX Toolset 3.14.1.8722
 ```
 
-### Performance and memory numbers in §6
+### Memory per item in §6
 
-Those are quoted, not re-measured here. Re-derive them from the named files:
-
-```bash
-grep -n "2.454\|5.853\|12.018" docs/BENCHMARK-TREESIZE.md
-grep -n "3.24\|14.5\|729" README.md
-grep -n "131.8\|153" docs/UI-PERF.md
-```
-
-The one structural number that is *not* quoted — `sizeof(Node)`, the per-entry node-array cost in §6 — comes from compiling a one-line probe against the header:
+The size of one item in memory comes from the header itself:
 
 ```powershell
 @'
@@ -681,9 +648,7 @@ The one structural number that is *not* quoted — `sizeof(Node)`, the per-entry
 int main() { std::printf("%zu\n", sizeof(volundex::Node)); }
 '@ | Set-Content -Path "$env:TEMP\node_size.cpp" -Encoding ascii
 clang++ -std=c++20 -I src "$env:TEMP\node_size.cpp" -o "$env:TEMP\node_size.exe"
-& "$env:TEMP\node_size.exe"      # 128 (working tree and 2026-12-22 dist payload)
+& "$env:TEMP\node_size.exe"      # 128
 ```
-
-`src\common.h` notes that the node was widened past 120 bytes; the compile probe prints the current 128-byte size, so the two check each other.
 
 Anything above that disagrees with your ring-0 device is a defect: file it, do not paper over it.

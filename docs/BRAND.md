@@ -48,8 +48,15 @@ Both themes are chosen by hand; neither is an inversion of the other.
 Rings open once when a folder is shown and the age strip fills once after a scan. Nothing loops, and
 with reduced motion switched on nothing moves.
 
+## Banners
+
+`python brand/make_media.py` draws the banner, the speed chart and the safety panel, each for light and dark. Change the
+number or the words there and run it again; never edit the pictures by hand. The rings in the banner turn into place once.
+
 ## Words
 
 - Say what the person sees: "folder", "drive", "Settings". Not "node", "volume root", "config".
 - A button says what it does, and the message afterwards uses the same word.
 - Errors say what went wrong and what to do next. Use English, Dutch, German, French and Spanish for interface text. Paths, Windows messages and service diagnostics can retain their original language.
+- No emojis, in the program or in the documents. Our own line drawings do that work.
+- A claim comes with a number, a date or a way to check it.

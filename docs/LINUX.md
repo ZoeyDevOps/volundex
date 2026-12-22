@@ -201,11 +201,11 @@ of the shared sources (parsers, reports, snapshots, duplicates, the live API) an
 Linux checks, which start the program itself with a time limit. `SKIP` marks five
 report-column checks that need NTFS or Windows, and `linux/policy-applies` when not
 run as root (the policy checks run as root, as in the Docker build; as a non-root
-user the suite reports 977 passed, 0 failed, 6 skipped). On Linux the binary runs
-979 tests as root (979 passed, 0 failed, 5 skipped): the shared suites, the Linux
-checks and the cases in `selftest_linux.cpp`. Run 27 removed a second invocation of the spreadsheet suite, distinguished the six Windows path inputs and added 28 filename checks covering the walk and the snapshot round trip. All passing IDs are distinct. The CLI/web/HTTP suites in
+user one more check is skipped). On Linux the binary runs
+992 tests as root: the shared suites, the Linux
+checks and the cases in `selftest_linux.cpp`. The CLI/web/HTTP suites in
 `src/cli_selftest.cpp` and the Windows-only suites are not compiled, so the Windows
-count (1428) is not reachable here. Everything happens in one folder under `/tmp`
+count is higher. Everything happens in one folder under `/tmp`
 that is removed afterwards.
 
 In `.github/workflows/ci.yml`, the `linux` job (`ubuntu-24.04`) installs

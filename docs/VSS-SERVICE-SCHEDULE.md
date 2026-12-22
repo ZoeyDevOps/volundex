@@ -1,10 +1,9 @@
-# VSS creation, service hosting, scheduled export and saved shares
+# Shadow copies, the service and schedules
 
-This note records the four parity closures landed against
-the capability matrix: VSS snapshot creation, Windows service hosting,
-scheduled export and the UNC saved-share list. `volundex selftest` covers helpers and unelevated
-refusals. The elevated paths are covered by `deployment\Elevated-Checks.ps1` (service) and
-`deployment\Elevated-Measure.ps1` (VSS), run per package set: [RELEASE-RUN.md](RELEASE-RUN.md) §7.
+How the Windows features work that need more than an ordinary scan: shadow copies (VSS), the optional Windows service, scheduled exports and
+the list of saved network shares. `volundex selftest` covers the helpers and the refusals without administrator rights;
+`deployment\Elevated-Checks.ps1` (service) and `deployment\Elevated-Measure.ps1` (shadow copies) cover the rest. The results are in the
+[test report](RELEASE-RUN.md).
 
 ## 1. VSS snapshot creation — `volundex scan PATH --vss-create [--vss-keep]`
 

@@ -1,45 +1,13 @@
-# Volundex 1.0.0 — Architecture
+# Architecture
 
-**Audience.** ISO/compliance reviewers, sec-ops, endpoint engineering. This is an evidence
-document: each mechanism names the file that implements it, and every measured number has the
-command that produced it in §14 Evidence. Where a claim could not be verified, it says
-**UNVERIFIED**.
+How Volundex is built and why. For a developer who wants to change it, or a reviewer who wants to know which file does what.
+Section 14 has a command for the numbers on this page.
 
-**What Volundex is.** A local, read-only Windows disk-space analyzer: one static C++20
-executable, no runtime or third-party libraries, one in-memory tree, a CLI, a loopback HTTP
-API and an embedded browser UI (web chrome translated into 5 locales, 855 keys). It does not
-install a service or driver by itself; an optional built-in host (`volundex service install`)
-can register the Windows service `Volundex` on request. It does not auto-update and has no telemetry.
+**In short.** One C++20 program without runtime or third-party libraries. It builds one tree in memory, and the command
+line, the web API on your own computer and the page all read that tree. The page is inside the program, in five languages.
+There is no service or driver unless an administrator adds the optional service, no automatic update and no telemetry.
 
-## 0. Verification baseline (read this first)
-
-The working tree and `dist/` are the same build as of the **2026-12-22 release rebuild**
-(bytes written 2026-12-22): The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log. Both installers embed
-`build2/volundex.exe`, which is
-byte-identical to `build-cli/volundex.exe`. The previous 2026-12-15 working-tree build
-(`2082c080…`, same 5,057,536-byte size), the earlier 1184-check tree on which
-`deployment\Release.ps1` reported 14 passed, 0 failed on 2026-12-17, and the previous 2026-12-14
-21:15 packages (the 4,027,904-byte / 845-check exe, `92776cfc…`) are history.
-
-| Item | Value measured | Command |
-|---|---|---|
-| Release payload (`build2/volundex.exe`, in both packages) | 6,240,256 B (6.0 MiB), SHA-256 `d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d` | `sha256sum build2/volundex.exe` |
-| Release MSI / setup | `dist/volundex-1.0.0.msi` 3,104,768 B; `dist/volundex-setup-1.0.0.exe` 2,237,868 B | `stat -c '%s' dist/*` |
-| Release suite | **1428 PASS / 0 FAIL**, exit 0 (2026-12-22) | `./build2/volundex.exe selftest` |
-| Release snapshot writer | format **v6** (byte 8 = 6) | `od -An -tu4 -j8 -N4 <file>.volundex` |
-| Working-tree binary | **6,240,256 B** (6.0 MiB), SHA-256 `d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d` | `stat -c %s build-cli/volundex.exe`; `sha256sum build-cli/volundex.exe` |
-| Working-tree suite | **1428 PASS / 0 FAIL**, exit 0 (2026-12-22) | `./build-cli/volundex.exe selftest` |
-| Working-tree snapshot writer | format **v6** | same `od` command |
-| `sizeof(volundex::Node)` | **128** bytes | compile `probe2.cpp` against `src/common.h` (see §14) |
-| `tools/sbom.py --verify` | passes for ten files; `dist/` carries only MSI, setup and SBOM | `python3 tools/sbom.py --verify` |
-
-**Consequence:** the 2026-12-22 packages are current; `dist/volundex-1.0.0.sbom.json` verifies,
-and the repo `sbom/volundex.cdx.json` was regenerated and verifies. The previous dist payload
-(4,027,904 B / 845 checks) no longer ships. The MFT engine, VSS
-snapshots and Event Log writes are measured elevated ([RELEASE-RUN.md](RELEASE-RUN.md) §7); the 1.0.1 upgrade path is still
-**UNVERIFIED**.
-
----
+The numbers of the current build (size, hash, number of checks) are in the [test report](RELEASE-RUN.md).
 
 ## 1. Component map
 
@@ -200,22 +168,20 @@ itself moves in memory while it grows. `POST /api/v1/scans` validates
 `excludes`/`only_ext` must be JSON arrays of strings, `exclude_query`, `engine`,
 `only_newer`, `only_owner` and `snapshot` strings, `threads` a number, and
 `follow_reparse`, `include_meta`, `dedupe_hardlinks`, `only_archive_bit` booleans; a wrong
-type is 400 (`field '...' must be ...`) rather than a silently dropped filter (S5-01; the
-`snapshot` check runs before the value is used). Path-like values with an embedded NUL are refused 400 in `canonical_request_path()`,
+type is 400 (`field '...' must be ...`) rather than a silently dropped filter. Path-like values with an embedded NUL are refused 400 in `canonical_request_path()`,
 `normalise_target()` and `resolve_confined()` — scan `path`, scan `snapshot`/snapshot writes,
 diff `a_path`/`b_path`, archive `?path=` — so Win32 never truncates and aliases a different
-file (S5-05). `DELETE /api/v1/scans/{id}`
+file. `DELETE /api/v1/scans/{id}`
 answers 404 `no such scan` for an unknown id and removes the job from the registry immediately
 after setting `cancel`; a following `GET` is 404, while the detached worker keeps its own
-`shared_ptr` until `run_job` returns (S5-04). Node ids in `children/{node}` and `tree?node=`
+`shared_ptr` until `run_job` returns. Node ids in `children/{node}` and `tree?node=`
 must be non-empty base-10 integers in `0..4294967295` else 400 `node id must be a
-non-negative integer`; a valid in-range id outside the tree is 404 (S5-11). `Request::qi`
+non-negative integer`; a valid in-range id outside the tree is 404. `Request::qi`
 returns the route default for empty, non-integer, trailing-junk or out-of-range query numbers,
-so `?limit=abc` behaves like an omitted limit (S5-12). `/ages?bounds=` treats any empty token
+so `?limit=abc` behaves like an omitted limit. `/ages?bounds=` treats any empty token
 (trailing/double comma) as malformed and falls back to the six default buckets, and refuses
-more than 50 cuts with 400 `bounds accepts at most 50 cuts` (S5-13). Cookie auth parses
-`;`-separated trimmed `name=value` pairs and matches the exact cookie name `volundex_token_<port>` or `volundex_token`
-(S5-14). The registry keeps at most 12 jobs (drops finished ones down to ~8).
+more than 50 cuts with 400 `bounds accepts at most 50 cuts`. Cookie auth parses
+`;`-separated trimmed `name=value` pairs and matches the exact cookie name `volundex_token_<port>` or `volundex_token`. The registry keeps at most 12 jobs (drops finished ones down to ~8).
 `GET /api/v1/scans/{id}/...` reads the immutable tree.
 `GET /api/v1/history?limit=N` is read-only, parses `<data_dir>\history.tsv` newest first as `{entries:[{ts,time,path,bytes,allocated,files,folders}]}` with `limit` default 100 clamped 1..500, and returns `200 {"entries":[]}` for a missing or malformed file (UX review P1-6; selftests `api/history-*`).
 `GET /api/v1/schedules` is read-only, lists `<data_dir>\tasks\*.json` through `schedule_plan_parse` sorted by name as `{schedules:[{..., every, every_minutes, plan_file}]}` skipping malformed plans, and returns `200 {"schedules":[]}` for a missing directory without invoking `schtasks` or writing anything (UX review P1-6; selftests `api/schedules-*`).
@@ -235,8 +201,7 @@ still accepted); a subdirectory
 name must already exist under the snapshot dir, otherwise 400 `snapshot parent directory does not
 exist`; `..` is left to the canonicaliser for its own `".."` message; a drive-prefixed absolute
 path that stays under the snapshot dir is still accepted (`snapshot/confined-*` selftests, 14
-checks). The raw name is also capped and character-checked before the filesystem is touched
-(S5-05/S5-06): an embedded NUL is refused 400 with the plain-file-name message; control
+checks). The raw name is also capped and character-checked before the filesystem is touched: an embedded NUL is refused 400 with the plain-file-name message; control
 characters and `< > " | ? *` return 400 `snapshot name contains a character Windows does not
 allow`; a raw UTF-8 name over 222 bytes returns 400 `snapshot name is too long`, with no
 resolved snapshot directory in the body (`api/snapshot-illegal-char-400`,
@@ -257,9 +222,9 @@ intrusive doubly linked list (`first_child`, `next_sib`, `prev_sib`); names are 
 UTF-16 blob (`name_off`, `name_len`), so there is one allocation for the node array and one for
 all names, not one per file or directory.
 
-**Measured size.** The working tree and the 2026-12-22 `dist/` payload both compile to **128 bytes** (`probe2.exe`, §14). The earlier 17:53 payload was **120 bytes** (before the per-node `errors` field); the 120-byte figures in older revisions of `docs/ENTERPRISE-DEPLOYMENT.md` describe that build. There are no padding holes beyond the last field.
+**Measured size.** One node is 128 bytes, without gaps.
 
-| Offset (128-byte working tree) | Field | Type | Purpose |
+| Offset | Field | Type | Purpose |
 |---:|---|---|---|
 | 0 | `parent` | u32 | Parent index. |
 | 4 | `first_child` | u32 | Head of child list / `kNoNode`. |
@@ -275,7 +240,7 @@ all names, not one per file or directory.
 | 68 | `name_len` | u32 | Length in code units. |
 | 72 | `flags` | u16 | `NF_*` bits (dir, reparse, hidden, system, compressed, sparse, hardlink, meta, readonly, archive, encrypted, cloud). |
 | 74 | `depth` | u16 | Depth from root. |
-| 76 | `errors` | u32 | Read failures while enumerating this directory (working tree only; absent in release payload). |
+| 76 | `errors` | u32 | Read failures while enumerating this directory. |
 | 80 | `ads_streams` | u16 | Named `$DATA` streams. |
 | 82 | `link_count` | u16 | `FILE_NAME` attributes resolving to this record. |
 | 84 | `newest` | u32 | Date of the newest file below a folder, set by `aggregate()`; 0 when there is none. |
@@ -284,7 +249,7 @@ all names, not one per file or directory.
 | 104 | `comp_alloc` | u64 | Would-be allocation. |
 | 112 | `comp_stored` | u64 | Actual compressed footprint. |
 | 120 | `slack` | u64 | `alloc - size` when positive. |
-| 128 | | | end (`sizeof(Node)`); release payload ends at 120. |
+| 128 | | | end (`sizeof(Node)`) |
 
 **Aggregation** is iterative post-order: because a parent is always appended before its
 children, `parent < child` for every node, so one backward pass from the last node to the root
@@ -325,11 +290,11 @@ value is refused), `threads`, `follow_reparse`, `include_meta`,
 - Threads: `threads = opt.threads > 0 ? opt.threads : hardware_concurrency()`, clamped to
   **1..64** in `walk.cpp`. The option validator accepts 0..4096 (`profile.cpp` message), so a
   value above 64 is accepted but runs at 64; the CLI scan and `--paths-file` headers report the
-  effective clamped count (`effective_scan_threads`), not the requested value (S5-09).
+  effective clamped count (`effective_scan_threads`), not the requested value.
 - Reparse points: recorded; not descended unless `--follow-reparse`; a visited
-  `(volume serial, FRN)` set breaks junction cycles (verified in the input pentest).
+  `(volume serial, FRN)` set breaks junction cycles.
 - Depth cap: `kWalkMaxDepth = 4096`; hitting it sets `depth_stops`, `depth_capped`, and emits
-  `warning: depth cap: more than 4096 levels below the root` (F-4 fix). It is not counted as a
+  `warning: depth cap: more than 4096 levels below the root`. It is not counted as a
   read error.
 - Read failures increment `ScanStats::errors`, record the first message in `last_error`, and
   do not abort. Partial trees are returned with the error count.
@@ -360,25 +325,24 @@ reference left over from a deleted file is taken at face value.
 
 `engine mft` refuses a non-volume-root path (`the MFT engine only accepts a volume root such as
 C:\`); `auto` needs `can_open_volume()` to succeed; if MFT yields an empty tree, `auto` retries
-with the walker. Measured elevated per package set: [RELEASE-RUN.md](RELEASE-RUN.md) §0b and §7.
+with the walker. Measured elevated per package set: [test report](RELEASE-RUN.md).
 
 ### 4.3 ZIP (`zip.cpp`, `ziptree.cpp`)
 
 A `.zip` file target is detected by extension + file attributes **before** volume/MFT logic, so
-`--engine zip` is not a value (the input-pentest commands quoting it are historical; R-05).
+`--engine zip` is not a value.
 An explicit disk engine on an archive is refused by name (`--engine mft cannot scan an
 archive`, same for `vhd`); `auto` detects the zip and builds the archive tree
 (`dispatch/engine-zip-*` selftests).
 Only the central directory is read for the tree; entry data is never inflated for a scan.
 Limits enforced by `ZipLimits` (`zip.h`) and the tree build: entry-name normalisation refuses
 control characters, NUL, `..` components, absolute/drive-letter names and duplicates, counts
-them, and emits per-entry warnings (F-1/F-2/F-3 fixes); entry cap passed by dispatch is
+them, and emits per-entry warnings; entry cap passed by dispatch is
 **1,000,000** (`build_tree_from_zip(..., 1000000, ...)`), per-entry 1 GiB, total declared
 expansion 256 GiB, compression ratio 1100 above 4 MiB, central directory 64 MiB. Refusals are
 surfaced as `ScanResult::refused` + `warnings`, and in `--json` as `refused_entries` /
 `warnings`. A ZIP that claims 4 GB with a 1 KB payload is refused as a truncated central
-directory (F-5 held). **Nothing is extracted to disk** (zip-slip has no write path; verified in
-the input pentest).
+directory. **Nothing is extracted to disk**, so a name in an archive cannot write a file somewhere else.
 
 ### 4.4 VHD/VHDX (`vhd.cpp`)
 
@@ -435,14 +399,11 @@ then       u16[name_chars]  UTF-16LE name blob
 |---|---|---|
 | 6 | header + 48-byte nodes + names + details + provenance + checkpoint + CRC-32 | current; an export from a snapshot equals one from the scan (`snapshot/every-field`) |
 | 5 | header + nodes + names + provenance + checkpoint + CRC-32 | readable; a folder's stored date was that of the newest file in it, so it is not used |
-| 4 | header + nodes + names + checkpoint + CRC-32 | older 17:53 payload; still readable |
+| 4 | header + nodes + names + checkpoint + CRC-32 | older; still readable |
 | 3 | header + nodes + names + CRC-32 | readable; no checkpoint, no provenance |
 | 1-2 | pre-CRC layout | **refused** (`predates the checksum trailer …`) |
 
-**Correction to the brief.** The task brief said "no payload CRC". That was true of the
-original v1 layout and is still repeated in one sentence of `CHANGELOG.md`'s 1.0.0 entry, but it
-is **not** true of the code: v3+ carry a CRC-32 trailer (and the input pentest records 337
-mutations with "every mid-payload flip caught"). This document records the code. The CRC is an
+The checksum (since version 3) is an
 **integrity check, not a MAC and not a signature**: an attacker who can rewrite the entire file
 can recompute it. Snapshots remain plaintext by design; there is no encryption at rest.
 
@@ -450,7 +411,7 @@ can recompute it. Snapshots remain plaintext by design; there is no encryption a
 `name_chars` ≤ 4,000,000,000; `root_len` ≤ 32,768; file size must be large enough for the
 declared structure plus the trailer/checkpoint/provenance fixed prefix. Truncation, a version
 byte flipped to 1/2, a declared-count lie and a mid-payload flip all exit non-zero with a named
-message (final review; selftests `snapshot/downgrade-v*`, `snapshot/truncated`,
+message (selftests `snapshot/downgrade-v*`, `snapshot/truncated`,
 `snapshot/provenance-v5` etc.).
 
 **Save semantics.** Directories store own size/alloc as 0 ("own size only"); load rebuilds
@@ -467,11 +428,9 @@ copy of the tree.
 - Default: `serve` binds **`127.0.0.1`**, port **0** (OS-chosen, printed; `--port N` pins it,
   `--port` range 1-65535 or 0). No fixed default port; multiple RDS/AVD sessions do not
   collide.
-- Current working tree: a non-loopback `--bind` is refused unless machine policy sets
+- A non-loopback `--bind` is refused unless machine policy sets
   `allow-bind=true` (`policy key 'allow-bind' denies binding to …`, exit 2) **and** a token is
-  present; `--no-token` on loopback is allowed with a warning. The release payload lacks the
-  policy check but enforces the token rule: `serve --bind 0.0.0.0 --no-token` → exit 2
-  `refusing to listen on 0.0.0.0 without --token.`
+  present; `--no-token` on loopback is allowed with a warning.
 - Listener is `AF_INET`; `SO_EXCLUSIVEADDRUSE`; `listen(128)`. No TLS, no HTTP/2, no chunked
   bodies; HTTP/1.1 keep-alive honours `Connection: close` with an idle timeout, and the three static UI assets are served gzip-coded when `Accept-Encoding: gzip` (identity otherwise, per-representation ETags).
 - `--open`/`--browser` launches Edge/Chrome with the loopback URL; that is a browser process,
@@ -480,16 +439,23 @@ copy of the tree.
 ### 6.2 Token model
 
 - If no `--token` and not `--no-token`: generate a 32-hex-character token from
-  `std::random_device` (`src/main.cpp`), per process. Never written to disk; kept in process
-  memory. Printed in the banner: `http://127.0.0.1:<port>/?token=...`. The browser that Volundex
-  starts itself gets `/?key=...` instead: a key that works once, within two minutes, and is
-  answered with the cookie and a redirect to `/`.
+  `std::random_device`, per process. Never written to disk; kept in process memory.
+- `--token-file FILE` reads the token from the first line of a file instead. On Linux a file
+  that does not exist yet is made with a new token (mode `0600`), and a file that other users
+  can read is refused.
+- `serve` prints a sign-in link, `http://127.0.0.1:<port>/?key=...`, only when its output is a
+  terminal. The key works once, within ten minutes, and is answered with the cookie and a
+  redirect to `/`. The browser that Volundex starts itself gets such a key too, good for two
+  minutes. Output that goes to a file or a journal holds the plain address: no key, no token.
 - Accepted on API routes as `Authorization: Bearer <token>` (scheme case-insensitive) or a
   cookie named `volundex_token_<port>` or `volundex_token`. The Cookie header is parsed into `;`-separated, trimmed `name=value`
   pairs and only those exact names count (`xvolundex_token=` and
-  `other=volundex_token=` do not authenticate; S5-14). `GET /?token=` sets
-  `Set-Cookie: volundex_token_<port>=…; Path=/; HttpOnly; SameSite=Strict`; `?token=` is **not**
-  consulted on other routes, so deep links do not leak it into history.
+  `other=volundex_token=` do not authenticate). Signing in sets
+  `Set-Cookie: volundex_token_<port>=…; Path=/; HttpOnly; SameSite=Strict`. No route takes the
+  token from an address, so it cannot end up in the browser's history.
+- When a link is spent, the page asks for the token and sends it in the header of
+  `POST /api/v1/session`, which answers with the same cookie. Both ways of signing in are
+  written to the audit log as `session.start`.
 - Constant-time comparison (`token_equal`).
 - **Unauthenticated entry points** (`unauthenticated_entry`): `/`, `/app.js`, `/styles.css`,
   `/favicon.ico`, `/icon.svg`, `/healthz`. They return UI shell/static assets/liveness only; every
@@ -508,7 +474,7 @@ copy of the tree.
 
 Responses carry `Content-Security-Policy: default-src 'none'; script-src 'self';
 style-src 'self'; img-src 'self' data:; font-src 'none'; connect-src 'self';
-base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'` on all routes. Static assets use private revalidation. API responses use no-store. P-06 (`Host: [::1]:port` 421) remains open Info; see THREAT-MODEL.
+base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'` on all routes. Static assets use private revalidation. API responses use no-store. A request with `Host: [::1]:port` gets 421, because Volundex listens on IPv4 only.
 
 ### 6.4 Concurrency and resource bounds (`http.cpp`)
 
@@ -517,7 +483,7 @@ base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'` 
 | Main worker pool | default 16, clamp 1..64 | Fixed threads; idle sockets cannot grow memory per connection. |
 | `/healthz` fast lane | 2 dedicated workers, own queue | Health stays answerable when the main pool is parked. |
 | Connection cap | 128 across both lanes | Overflow is closed with `503 {"error":"server busy"}`. |
-| Header deadline | 5,000 ms wall clock via `select()` | Slowloris header trickle is bounded (P-02 fix). |
+| Header deadline | 5,000 ms wall clock via `select()` | Slowloris header trickle is bounded. |
 | Body deadline | 30,000 ms via `select()` | Large legitimate bodies allowed. |
 | Max header | 64 KiB (+ at most one 16 KiB read tolerance) | Excess is refused without parsing. |
 | Max body | 64 MiB | `Content-Length` above this is refused. |
@@ -555,7 +521,7 @@ contribute 0 bytes and 1 file to their extension group and age bucket (mtime ≤
 `older`); they are not skipped (`view/zero-extensions`, `view/zero-age` selftests). The API
 `/api/v1/scans/{id}/ages?bounds=...` custom-bounds path applies the same rule and counts
 zero-byte files in a band (`api/ages-custom-bounds-zero-byte` selftest).
-HTML/XML/RTF/CSV/XLSX/XLS escaping is covered by the input pentest (formula-injection
+HTML/XML/RTF/CSV/XLSX/XLS escaping is covered by the self-test (formula-injection
 defence: cells starting with `=` are prefixed with `'`; XLSX uses inline text, never formulas;
 HTML escapes `& < '`; RTF escapes braces/backslashes). No report writer executes or interprets
 a scanned name; the only parser of scanned bytes is the ZIP reader (bounded deflate) used by
@@ -571,7 +537,7 @@ content search and the snapshot loader.
   keys/wrong types refused with key + byte offset; the file is data, nothing is executed.
   Fields: targets, engine, threads, priority, exclude, only-*, include-meta, follow-reparse,
   no-dedupe, export block, schedule-minutes, log-level, eventlog.
-- **Policy** (current working tree; `runsettings.cpp::policy_load` / `policy_resolve`):
+- **Policy** (`runsettings.cpp::policy_load` / `policy_resolve`):
   machine floor from `HKLM\SOFTWARE\Policies\Volundex` registry values (REG_SZ/REG_DWORD) and
   `%ProgramFiles%\Volundex\policy.json`; registry wins over the file on the same key. Keys:
   engine, threads, priority, exclude, only-ext, only-newer, only-owner, only-archive-bit,
@@ -579,12 +545,9 @@ content search and the snapshot loader.
   are a hard error (fail closed, exit 2). Precedence: policy > CLI/user settings > defaults; a
   conflicting CLI/`--settings` value is refused, not silently ignored. `allow-bind` defaults to
   false (loopback only).
-  **State:** the engine is in the working tree and the 2026-12-22 `dist/` payload (22 `policy/*` checks on both `build-cli/volundex.exe` and `build2/volundex.exe`; the previous 2026-12-14 21:15 payload had 15). `docs\POLICY.md` is the
-  contract; `docs\ENTERPRISE-DEPLOYMENT.md` §4 and `deployment/intune/policy.example.json` were updated
-  to match it (they previously described a never-implemented `ProgramData` design). Verify with
-  `volundex settings show --json` on the rebuilt binary and `volundex serve --bind 0.0.0.0` refusing with exit 2.
+  `docs\POLICY.md` is the contract. Verify with `volundex settings show --json` and `volundex serve --bind 0.0.0.0` refusing with exit 2.
 - **Restricted mode** (`main.cpp`): `--restricted-mode` or `VOLUNDEX_RESTRICTED=1` (CLI/env only, no policy key) refuses schedule create/remove, context-menu, `--register-source`, settings import/reset/init, exclude edits, search-template edits and history appends with exit 2; scans and report output still run (8 `restricted/*` checks).
-- **log-level** (`audit.cpp`, `main.cpp`): validated/stored and **has a real consumer** — `log_set_level` drives a timestamped stderr stream (`YYYY-MM-DDTHH:MM:SSZ [level] message`), default `warn`, `--log-level` wins over the settings key; 21 `loglevel/*` checks. `audit.cpp` also writes the API audit log (JSON Lines to `%LOCALAPPDATA%\Volundex\audit.log`, 8 MiB × 3 rotation, token redacted); `serve` audits `scan.start`, `snapshot.write`, `scan.delete`, `auth.failure`, `request.rejected`, `bind.listen/refused/failed`, and CLI `settings.change`. With `eventlog: true` each audit/serve event also writes Application log source `Volundex`, **Event ID 1002** (48 `audit/*` checks).
+- **log-level** (`audit.cpp`, `main.cpp`): validated/stored and used: `log_set_level` drives a timestamped stderr stream (`YYYY-MM-DDTHH:MM:SSZ [level] message`), default `warn`, `--log-level` wins over the settings key; 21 `loglevel/*` checks. `audit.cpp` also writes the API audit log (JSON Lines to `%LOCALAPPDATA%\Volundex\audit.log`, 8 MiB × 3 rotation, token redacted); `serve` audits `scan.start`, `snapshot.write`, `scan.delete`, `auth.failure`, `request.rejected`, `bind.listen/refused/failed`, and CLI `settings.change`. With `eventlog: true` each audit/serve event also writes Application log source `Volundex`, **Event ID 1002** (48 `audit/*` checks).
 - **Profiles** (`profile.cpp`): `--profile FILE`, same field schema; `profile init/check`.
 
 ## 9. History, events and scheduler
@@ -602,7 +565,7 @@ content search and the snapshot loader.
   actions, 401/403/415/421, bind listen/refused/failed, failed serve requests) write **Event ID
   1002** (Warning for rejections, Error for bind failures, Information otherwise). If the source
   is not registered, the message text gets a suffix saying so. The installers do not register
-  the source and do not remove it. Both 1001 and 1002 live entries are UNVERIFIED without elevation.
+  the source and do not remove it. Both 1001 and 1002 were observed in the elevated run.
 - **Scheduler** (`main.cpp`): `volundex schedule` writes a JSON plan to
   `%LOCALAPPDATA%\Volundex\tasks\<slug>.json` and calls `schtasks /create` with a generated XML
   (`scheduled-task.xml` in the data directory); `LogonType InteractiveToken`,
@@ -626,10 +589,9 @@ content search and the snapshot loader.
   `service run` calls
   `StartServiceCtrlDispatcherW`, reports `SERVICE_RUNNING` and serves loopback HTTP with the
   token; `uninstall` stops/deletes the service and deletes the token file after `DeleteService`
-  succeeds; `status` is read-only. Install, uninstall,
-  the elevated key-ACL path and the SCM run path require elevation and are UNVERIFIED. The
-  installers do not create a service. The source-reading static service selftests skip
-  (`skipped: src/main.cpp not beside the binary`) when only the binary is shipped.
+  succeeds. `status` is read-only. The attended run exercised installation, removal,
+  protected permissions and SCM startup. The installers do not create a service.
+  The native suite includes 28 `service/` cases. See `deployment/Elevated-Checks.ps1` for the installed checks.
 
 ---
 
@@ -653,7 +615,7 @@ tree between runs.
 
 ## 11. Memory model
 
-Per-node in memory: **128 B** (working tree and 2026-12-22 dist payload; older 17:53 payload 120 B); names are 2 B per UTF-16 code unit in a separate blob; a snapshot is 48 B/node plus
+Per-node in memory: **128 B**; names are 2 B per UTF-16 code unit in a separate blob; a snapshot is 48 B/node plus
 names, 16 B details (v6), 16 B provenance (v5+), 20 B checkpoint (v4+), 4 B CRC. `std::vector` growth doubles, so a
 resize momentarily holds the old and new arena (~1.5× peak at the new size). The CLI holds one
 tree; `serve` retains up to 12 `ScanJob`s, so its memory can be up to ~12 large trees plus
@@ -669,7 +631,7 @@ Table from `docs/ENTERPRISE-DEPLOYMENT.md` §6 (the 131.8 B/entry budget was mea
 | 2.36 M | 302 MB | ~311 MB |
 | 3.38 M (measured) | 433 MB | **425 MiB measured** (131.8 B/node) |
 
-The 131.8 B/entry figure is from `docs/UI-PERF.md` (measured on a 3.38 M-node scan, 425 MiB);
+The measurement (131.8 B per entry, 3.38 M entries, 425 MiB) is from a build with nodes of 120 bytes;
 the 120 B and 128 B node sizes are measured by the probe. Resident at 128 B/entry has **not**
 been re-measured; expect roughly +8 MB per 1 M nodes over the table and measure before quoting
 a new budget. A transient `/top` query added ~200 MB at peak in the measured run. Exports and
@@ -745,58 +707,28 @@ snapshots stream; they do not hold a second tree.
 - Local audit log only (`%LOCALAPPDATA%\Volundex\audit.log`, JSON Lines, 8 MiB × 3 rotation, token redacted); it is plaintext, not tamper-evident and not shipped off-host. `--log-level` drives a real stderr diagnostic stream (default `warn`); Event Log 1001 (failed CLI scan) and 1002 (audit/serve events) require `eventlog: true` and a registered source (`volundex --register-source`, elevated).
 - No auto-update; no telemetry; no central policy push (policy file/registry is read locally).
 - The MFT engine, VSS snapshots, the service host and the installers can only be tested elevated.
-  CI cannot do that; three scripts in `deployment/` do, per package set ([RELEASE-RUN.md](RELEASE-RUN.md) §7).
-- Multi-language UI is partial: 5 locales (en/nl/de/fr/es) cover web chrome only (855 keys).
-- ZIP/VHD/snapshot/content parsers are hand-written and covered by synthetic tests, not by a fuzzing
-  harness or an external pen test (see THREAT-MODEL residual risks).
+  The ordinary tests cannot do that; the scripts in `deployment/` do ([test report](RELEASE-RUN.md)).
+- The page speaks five languages (en, nl, de, fr, es). The server and the command line speak English.
+- The readers for ZIP, disk images, saved scans and documents are our own code. They are [fuzzed](FUZZING.md), but no outside
+  party has tested them (see the [threat model](THREAT-MODEL.md)).
 
 ---
 
-## 14. Evidence
+## 14. Check it yourself
 
-Run from the repository root in Git Bash; the MSYS
-shell is not the toolchain PATH, so the absolute tool paths below were used. Date: 2026-12-14, ~18:14 CET;
-release evidence re-measured 2026-12-18. Toolchain: `C:/work/tools/re/toolchain/llvm-mingw-20261104-ucrt-x86_64/bin/`
-and `C:/work/tools/wix314/dark.exe`.
+Run these in the folder of the source, after a build. `llvm-readobj` and `llvm-objdump` come with the compiler.
 
-| Claim | Command | Observed |
+| What | Command | You should see |
 |---|---|---|
-| Selftest (dist payload) | `./build2/volundex.exe selftest \| tail -1; echo $?` | `ALL TESTS PASSED`, exit 0; `grep -c '^PASS'` = 1428, `^FAIL` = 0 (2026-12-22 payload; same as build-cli) |
-| Selftest (working tree) | `./build-cli/volundex.exe selftest ...` | `ALL TESTS PASSED`, exit 0; 1428 PASS / 0 FAIL (2026-12-22) |
-| Version | `./build-cli/volundex.exe --version` | `Volundex 1.0.0` |
-| Static, no runtime | `./build-cli/volundex.exe doctor` | `product Volundex 1.0.0 (x64, static, no runtime dependencies)`; `size 5.4 MiB (6240256 bytes)` |
-| Binary size / hash | `stat -c %s build-cli/volundex.exe`; `sha256sum build-cli/volundex.exe` | 6,240,256 B; `d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d` |
-| PE load config | `llvm-readobj --coff-load-config build-cli/volundex.exe` | `GuardFlags 0x10500`; `GuardCFFunctionCount: 1334`; non-null `GuardCFCheckFunction` and `GuardCFDispatchFunctionPointer` |
-| Source lines | `wc -l src/*.cpp src/*.h` | 61,723 total (42 .cpp + 34 .h = 76 files; 56,945 .cpp + 4,778 .h) |
-| Imports (no egress) | `llvm-objdump -p build-cli/volundex.exe \| grep 'DLL Name'` | 10 system DLLs + 13 UCRT api-ms sets; no wininet/winhttp/urlmon/dnsapi/bcrypt (`grep -iE` → none) |
-| Import list (exact) | same | `ADVAPI32 api-ms-win-crt-* (13) GDI32 KERNEL32 NETAPI32 ole32 SHELL32 USER32 VSSAPI WINSPOOL WS2_32` |
-| sizeof(Node) working tree | compile `probe2.cpp` with `clang++ -std=c++20 -I src` and run | `sizeof=128`; offsets `parent=0 … slack=120` |
-| sizeof(Node) dist payload | same probe against `src/common.h` (dist built from same header) | 128 (the 120-byte node predates per-node `errors`) |
-| Snapshot version per binary | `./build2/volundex.exe snapshot <dir> --out b2.volundex --no-history` then `od -An -tu4 -j8 -N4 b2.volundex`; same with `build-cli` | build2 = 5, build-cli = 5 |
-| Snapshot header/layout | `sed -n '1,60p' src/snapshot.cpp`; `grep -n 'kSnapshotVersion\|kMinSnapshotVersion' src/snapshot.cpp` | header comments; `kMinSnapshotVersion = 3`, `kSnapshotVersion = 6`; CRC-32 trailer v3+ |
-| CRC tamper evidence | `docs/SECURITY-PENTEST-INPUT.md` §What held | 337 mutated copies, mid-payload flips `snapshot checksum mismatch` |
-| Auth gates | start `./build-cli/volundex.exe serve --port 8931 --token testtoken123`, then `curl -s -o /dev/null -w '%{http_code}'` on `/healthz`, `/api/v1/meta` (no auth, Bearer, `?token=`, bad Origin, bad Host, cross-site, POST without JSON) | `200, 401, 200, 401, 403, 421, 403, 415` |
-| Routable bind refusal | `./build-cli/volundex.exe serve --bind 0.0.0.0 --no-token --port 8999` | exit 2, `error: policy key 'allow-bind' denies binding to 0.0.0.0.` |
-| Event source refusal | `./build-cli/volundex.exe --register-source` | exit 1, `cannot create HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\Volundex (Win32 5); an elevated shell is required` |
-| History path/columns/cap | `sed -n '1,30p' src/history.cpp`; `grep -n 'kMaxLines' src/history.cpp` | path, columns, `kMaxLines = 5000` |
-| History CLI + API | `grep -rn 'history_append' src/*.cpp`; `volundex selftest` → `audit/api-history-row` | `src/main.cpp` CLI, `src/api.cpp` `run_job()` API scans |
-| Audit log | `grep -rn 'audit_emit' src/main.cpp src/api.cpp`; `volundex selftest` → `audit/*` (48 checks) | JSON Lines `%LOCALAPPDATA%\Volundex\audit.log`, 8 MiB max, 3 files, token redacted, Event ID 1002 mirror |
-| `log-level` consumer | `grep -rn 'log_set_level' src/*.cpp`; `./build-cli/volundex.exe scan src --log-level debug` | stderr `2026-12-14T… [debug] scan: log-level=debug`, `[info] scan: starting/done`; invalid value exits 2 |
-| Policy sources/keys | `sed -n '125,200p' src/runsettings.h`; `sed -n '1008,1040p' src/runsettings.cpp` | HKLM\SOFTWARE\Policies\Volundex + `%ProgramFiles%\Volundex\policy.json`; key list |
-| New feature selftests | `./build-cli/volundex.exe selftest \| grep -c ...` | `column/` 17, `compression/` 1, `content/` 50, `vss/` 71, `source/` 7, `service/` 28, `shares/saved-*` 18, `find/template*` 7, `restricted/` 8, `schedule/` 23, `web/` 8, `policy/` 22 |
-| Historical follow-up selftests | `./build-cli/volundex.exe selftest \| grep -E 'api/scan-engine-bogus-400\|api/ages-custom-bounds-zero-byte\|snapshot/confined-\|exit/scan-fail\|service/(token-file-\|uninstall-token-file-static)'` | 25 checks PASS: API engine 400, ages bounds zero-byte, 14 snapshot component/name rules (incl. superscript/space reserved-name normalisation), exit-code classes, token-file SDDL/DACL/reuse re-secure/order and uninstall delete |
-| Sweep 5 API/CLI checks (source) | `grep -n 'must be an array of strings\|node id must be\|bounds accepts at most\|no such scan' src/api.cpp`; `grep -n 'must be an integer\|--keep must be one of\|unknown command\|the json export needs an output path' src/main.cpp` | error paths and selftest cases for S5-01..S5-16 present in source (`api/*`, `cli/*`); not re-run for this doc edit — see `docs/SWEEP5-FINDINGS.md` and `CHANGELOG.md` |
-| VSS/service unelevated refusals | `./build-cli/volundex.exe scan src --vss-create`; `service install`; `service run`; `service status` | exit 2 for create/install/run; `service Volundex: not installed` |
-| Snapshot v6 writer | `./build-cli/volundex.exe snapshot src --out s.volundex --no-history --quiet`; `od -An -tu4 -j8 -N4 s.volundex` | `6` |
-| Restricted mode | `./build-cli/volundex.exe schedule --path src --restricted-mode` | exit 2, `restricted mode: modifying scheduled tasks is disabled` |
-| Read-only opens | `grep -rn 'GENERIC_WRITE\|CreateFileW' src/walk.cpp src/mft.cpp src/vhd.cpp` | walker `FILE_LIST_DIRECTORY`; volume/image `GENERIC_READ`; writes only in selftests/data paths |
-| HTTP bounds | `grep -n 'kMaxHeader\|kMaxBody\|kMaxWorkers\|kMaxConns\|kRequestDeadlineMs\|kHeaderDeadlineMs\|kHealthzWorkers' src/http.cpp` | 64 KiB, 64 MiB, 64, 128, 30000 ms, 5000 ms, 2 |
-| Snapshot caps | `grep -n 'kMaxNodes\|kMaxNameChars\|kMaxRoot' src/snapshot.cpp` | 200,000,000; 4,000,000,000; 32,768 |
-| SBOM | `python3 tools/sbom.py --verify` | passes for ten files, sizes and SHA-256 match; exit 0 (2026-12-22) |
-
-The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log.
-
-The MFT engine, VSS snapshots and Event Log writes are measured elevated per package set
-([RELEASE-RUN.md](RELEASE-RUN.md) §7). **UNVERIFIED:** 1.0.1 upgrade; Intune tenant deployment; resident memory at the 128-byte node
-size; performance figures quoted from `README.md`/`BENCHMARK-TREESIZE.md`/`UI-PERF.md` (not
-re-run here).
+| All built-in checks | `volundex selftest` | `ALL TESTS PASSED`, exit code 0 |
+| Version, size, rights and folders | `volundex doctor` | `static, no runtime dependencies` |
+| Hardening | `llvm-readobj --coff-load-config volundex.exe` | A filled Control Flow Guard table |
+| Libraries it uses | `llvm-objdump -p volundex.exe`, the `DLL Name` lines | Parts of Windows only; no `wininet`, `winhttp`, `urlmon` or `dnsapi` |
+| No write access while scanning | `grep -n 'GENERIC_WRITE\|CreateFileW' src/walk.cpp src/mft.cpp src/vhd.cpp` | Files and volumes are opened for reading; writing occurs only in tests |
+| Saved scan format | `grep -n 'kSnapshotVersion\|kMinSnapshotVersion' src/snapshot.cpp` | It writes version 6 and reads version 3 and later |
+| Limits of the web server | `grep -n 'kMax\|Deadline\|kHealthzWorkers' src/http.cpp` | The numbers of section 6.4 |
+| Limits of a saved scan | `grep -n 'kMaxNodes\|kMaxNameChars\|kMaxRoot' src/snapshot.cpp` | The numbers of section 5 |
+| No listening on the network | `volundex serve --bind 0.0.0.0 --no-token` | Exit code 2 and the name of the policy that forbids it |
+| No change without administrator rights | `volundex service install` | Exit code 2 and an explanation |
+| Parts list | `python tools/sbom.py --verify` | Every file matches |
+| Same build twice | `python tools/repro_build.py` | Two equal hashes |

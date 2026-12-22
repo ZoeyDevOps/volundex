@@ -1,9 +1,9 @@
-# Volundex 1.0.0 — Enterprise Install Runbook
+# Installers
 
 Audience: IT admins rolling Volundex out to a Windows estate (Intune, SCCM, GPO)
 and support engineers verifying or troubleshooting an endpoint.
 
-**Verification status:** The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log. The battery covers silent MSI install, repair, reinstall, uninstall, PATH invariance, the INSTALLDIR override, an NSIS silent round trip and the handover install. `Elevated-Checks.ps1` covers the MSI/setup mutual exclusion in both directions (the setup exits 1638 over the MSI; the MSI's launch condition refuses over the setup with 1603), the `service install` location guard and the service lifecycle. Payload `build2/volundex.exe` = `build-cli/volundex.exe` = 6,240,256 B, SHA-256 `d07a07d5…`; MSI 3,104,768 B `8d7e7001…`; setup 2,237,868 B `da665740…`; both SBOM copies verify. **Still UNVERIFIED:** 1.0.1 MajorUpgrade (scratch candidate available), Intune tenant processing, NSIS opt-in snapshot deletion. Record: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history).
+What was tested on the current packages is in the [test report](RELEASE-RUN.md).
 
 Packages (produced by `installer\build-installers.ps1`):
 
@@ -120,11 +120,22 @@ msiexec /x {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3} /qn REBOOT=ReallySuppress
 Uninstall removes the install directory, the ARP row, the Start Menu shortcuts
 and any PATH entry the package added.
 
-Upgrade 1.0.0 → 1.0.1: deploy the 1.0.1 MSI as an update; `MajorUpgrade`
-(UpgradeCode above) removes 1.0.0 in place — no duplicate ARP entry, no
-side-by-side install. Downgrades are blocked with a clear error.
-With the setup program, run the new setup over the old one. It replaces the
-entry in Settings > Apps. Do not mix the two: each refuses to install over the other.
+### Upgrading an existing installation
+
+Keep the installer family the same. The attended 1.0.0 → 1.0.1 exercise used unsigned test
+packages on one Windows x64 machine. The 1.0.1 payload was built for the trial only.
+Do not deploy it. See the [test report](RELEASE-RUN.md).
+
+| Installed | Attempted update | Observed result |
+|---|---|---|
+| MSI | MSI | Exit 0. Only the new ProductCode remained registered. Both executables matched 1.0.1. |
+| NSIS | NSIS in the same folder | Exit 0. One new uninstall entry, no old entry, new version marker and matching executables. |
+| MSI | NSIS | Exit 1638. The original MSI remained registered. |
+| NSIS | MSI | Exit 1603. The original NSIS entry remained. |
+
+A rebuild of 1.0.0 reuses its ProductCode. Remove a previous 1.0.0 lab package before installing a
+different build with that code. For rollback, uninstall the higher version and install the retained
+MSI. Verify both file hashes and the uninstall entry. Test policy and detection in a managed ring.
 
 ## Company Portal notes
 
@@ -205,12 +216,10 @@ absence of ARPNOMODIFY/ARPSYSTEMCOMPONENT/ARPNOREPAIR, ProductCode, feature
 count, REBOOT=ReallySuppress, machine-PATH encoding, payload sha256 equality
 against `build2\volundex.exe` for BOTH packages, NSIS `requireAdministrator`
 manifest, and a byte-identical deterministic recompile of the NSIS wizard.
-Expect `RESULT 38 passed, 0 failed`, exit 0.
 
 The 1.0.0 packages are unsigned. A signed release comes from
 `deployment\Release.ps1 -Sign`, never from signing `dist\` afterwards. It signs
-`volundex.exe`, `volundex-path.exe` and the uninstaller as well as both packages,
-and it refuses to run while the `<owner>` placeholder URL remains
-(`python tools\publisher_url.py --check`). See `installer\README.md` §Signing,
+both application executables, the PATH helper, the uninstaller and both packages.
+Run `python tools\publisher_url.py --check` to verify the configured repository address. See `installer\README.md` §Signing,
 and §Rebuilding the same version for the 1638 rule before a re-spun 1.0.0
 reaches any ring.

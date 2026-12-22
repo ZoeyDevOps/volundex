@@ -1,17 +1,13 @@
 Volundex
 Copyright 2026 The Volundex Authors
 
-Every line of source in this repository was written for Volundex. The programs
-built from it also contain parts of the compiler's standard libraries, and the
+The programs contain parts of the compiler's standard libraries, and the
 installers contain parts of the tools that made them. "Third-party software"
 below names them with their licences.
 
-Volundex is an independent implementation of a disk-space analyzer.
-It is not affiliated with, endorsed by, or derived from JAM Software GmbH or
-any of its products, and it is not affiliated with the authors of WinDirStat,
-WizTree, or any other disk-usage tool. No code, assets, icons, strings, or
-other material from those products is present in this repository or in the
-shipped binary.
+Volundex is not affiliated with or endorsed by JAM Software GmbH, the authors
+of WinDirStat or WizTree, or the maker of any other disk-usage tool. Product
+names belong to their owners and are used here only to compare.
 
 Volundex is licensed under the Apache License, Version 2.0. See LICENSE.
 

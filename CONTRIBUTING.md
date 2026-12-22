@@ -73,16 +73,16 @@ The project is C++20, compiled by clang and MSVC, and reads like C++ written by 
 
 ## Dependencies
 
-All source in this repository is our own; only the standard libraries of the compiler are linked in ([NOTICE](NOTICE)). Pull requests that add a library, a header-only dependency, a vendored submodule or a generated blob from another project will be declined, however good the library is. The single static binary with no dependencies is a product feature, not an accident.
+Volundex uses no libraries except the standard ones of the compiler ([NOTICE](NOTICE)). Pull requests that add a library, a header-only dependency, a vendored submodule or a generated blob from another project will be declined, however good the library is. The single static binary with no dependencies is a product feature, not an accident.
 
 If a dependency seems unavoidable, open an issue describing what it buys and what it costs before writing code. A pull request that adds one without that note — what it buys, what it costs, what happens when it is unmaintained and what it does to the SBOM — is closed unread.
 
 ## Original work only
 
-Volundex is an independent implementation. TreeSize, WizTree, WinDirStat and every other disk-usage tool are **reference products for behaviour only** — never for code or assets.
+What you send in has to be your own work. This is what we ask of every contribution:
 
-- **No code.** Do not copy, transcribe, port or "adapt" code from a reference product. If a patch started life as someone else's code, it does not belong here.
-- **No resources.** Icons, images, string tables, translations, dialog layouts, installer scripts, colour palettes and product text must be original. `installer/volundex.ico`, `installer/License.rtf` and everything in `web/` are Volundex's own work.
+- **No code.** Do not copy, transcribe, port or "adapt" code from another product. If a patch started life as someone else's code, it does not belong here.
+- **No resources.** Icons, images, string tables, translations, dialog layouts, installer scripts, colour palettes and product text must be original.
 - **No internal knowledge.** Do not contribute anything learned under an NDA, from a leaked source tree, from a former employer's codebase, or from a beta you were not allowed to describe.
 - **Behaviour is fair game.** "Their treemap is easier to read at 10,000 directories" is a legitimate observation from using the product, and a reason to file an issue. "Here is their layout algorithm, transcribed" is not.
 - **Say where it came from.** If a patch was informed by a published paper, an RFC, a Microsoft document or another permissively licensed project, cite it in the pull request. Third-party material that does end up in the tree is recorded in [`NOTICE`](NOTICE).

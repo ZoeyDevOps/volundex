@@ -1,15 +1,11 @@
-# Volundex 1.0.0 — SecOps runbook
+# Security operations
 
-**Audience:** SOC / security operations and incident responders who must monitor, contain or
-revoke a Volundex deployment. **Scope:** Windows x64 `volundex.exe`, per-machine installers, and
-the CLI/loopback API. Everything below is a property of the current tree and the 2026-12-18
-`dist/` packages (payload `d07a07d5…`, 6,240,256 bytes, 1428 checks; release run and elevated acceptance: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history)). The previous 2026-12-14 21:15
-packages carried the 4,027,904-byte / 845-check exe (`92776cfc…`) and are superseded. Still
-**UNVERIFIED**: 1.0.1 upgrade.
+For the people who watch, contain or remove Volundex on company computers. It covers the Windows program, its installers, the
+command line and the local web API. What was tested on the current build is in the [test report](RELEASE-RUN.md).
 
 ## 1. No telemetry, no automatic egress — proven
 
-**Imports of the shipped binary** (`llvm-objdump -p build2/volundex.exe | grep 'DLL Name'`):
+**Imports of the shipped binary** (`llvm-objdump -p volundex.exe | grep 'DLL Name'`):
 
 `ADVAPI32`, `GDI32`, `KERNEL32`, `NETAPI32`, `ole32`, `SHELL32`, `USER32`, `VSSAPI`,
 `WINSPOOL`, `WS2_32`, and 13 `api-ms-win-crt-*` UCRT sets. **No** `wininet`, `winhttp`,
@@ -38,9 +34,9 @@ UNC-target scans are not an approved use, alert on any `volundex.exe` command li
 | Property | Behaviour (current source) |
 |---|---|
 | Default bind | `127.0.0.1`, port **0** (OS-chosen; printed). `--port N` pins 1-65535. |
-| Non-loopback bind | Refused with exit 2 unless machine policy sets `allow-bind=true` **and** a token is supplied (`policy key 'allow-bind' denies binding to …`). Verified on both `build-cli/volundex.exe` and the 2026-12-22 `dist/` payload (`build2/volundex.exe`). `--no-token` is only allowed on loopback, with a console warning. |
-| Token | 32 hex chars (128-bit) from `std::random_device`, generated per `serve` process when `--token` is absent. Not written to disk by `serve`; lives in process memory and the printed launcher URL. `volundex service install` creates the service key with a restrictive `SECURITY_ATTRIBUTES` from `kServiceKeySddl` (`D:P(A;;GA;;;SY)(A;;GA;;;BA)`) and verifies `RegSetKeySecurity` **before** storing the token and port in the service `Environment` value (`VOLUNDEX_SERVICE_TOKEN`, `VOLUNDEX_SERVICE_PORT`); any failure deletes the service again (exit 2). The `%ProgramData%\Volundex\service-token.txt` fallback is created via `CreateFileW` with `SECURITY_ATTRIBUTES` SDDL `D:P(A;;FA;;;SY)(A;;FA;;;BA)`, so it never exists under the inherited Users-read ACL; an existing token file is re-secured with `SetFileSecurityW` before any token byte is rewritten; when `service run` reuses a valid existing token file it re-applies the same DACL with `service_secure_token_file()` right after `service_token_from_file()` succeeds, and if that fails it mints a fresh token and rewrites the file (enforcing the DACL, or clearing the token and taking the fresh-token path); and `volundex service uninstall` deletes the token file after removing the service. Install, key ACL and uninstall are verified elevated ([RELEASE-RUN.md](RELEASE-RUN.md) §7); unelevated selftests pin both constants, the fresh and pre-existing file DACL, the call order, the reuse re-secure and the uninstall delete (`service/key-sddl`, `service/token-file-sddl`, `service/token-file-dacl`, `service/token-file-dacl-existing`, `service/token-file-dacl-resecured-existing`, `service/token-file-acl-order-static`, `service/token-file-resecure-order-static`, `service/uninstall-token-file-static`); the source-reading static checks skip with `skipped: src/main.cpp not beside the binary` when only the binary is shipped. |
-| Presentation | `Authorization: Bearer <token>` (scheme case-insensitive) or a cookie: `GET /?token=` sets `volundex_token_<port>` (browsers share cookies between ports, so two windows need two names), and the plain name `volundex_token` is accepted from scripts. The Cookie header is parsed into `;`-separated, trimmed `name=value` pairs; only a cookie with exactly one of those two names authenticates (`xvolundex_token=` or `other=volundex_token=` does not). `?token=` is not a credential on API routes. A token is 1 to 1024 printable characters without spaces, quotes, commas, semicolons or backslashes. With `--bind` (and `allow-bind`), requests may name the server by any IP address or by the computer's own names; every other name gets 421. The port-specific cookie's value is the per-process API token itself (the port only separates the names); `GET /?token=` sets it `HttpOnly; SameSite=Strict` and no `Secure`, because the loopback listener speaks plain HTTP — treat a cookie for `127.0.0.1:<port>` as the token. |
+| Non-loopback bind | Refused with exit 2 unless machine policy sets `allow-bind=true` **and** a token is supplied (`policy key 'allow-bind' denies binding to …`). Verified on both `volundex.exe` and the 2026-12-22 `dist/` payload (`volundex.exe`). `--no-token` is only allowed on loopback, with a console warning. |
+| Token | 32 hex chars (128-bit) from `std::random_device`, generated per `serve` process when `--token` is absent. Not written to disk by `serve`; lives in process memory. A terminal shows it once at start; redirected output does not. `--token-file FILE` reads it from a file. `volundex service install` creates the service key with a restrictive `SECURITY_ATTRIBUTES` from `kServiceKeySddl` (`D:P(A;;GA;;;SY)(A;;GA;;;BA)`) and verifies `RegSetKeySecurity` **before** storing the token and port in the service `Environment` value (`VOLUNDEX_SERVICE_TOKEN`, `VOLUNDEX_SERVICE_PORT`); any failure deletes the service again (exit 2). The `%ProgramData%\Volundex\service-token.txt` fallback is created via `CreateFileW` with `SECURITY_ATTRIBUTES` SDDL `D:P(A;;FA;;;SY)(A;;FA;;;BA)`, so it never exists under the inherited Users-read ACL; an existing token file is re-secured with `SetFileSecurityW` before any token byte is rewritten; when `service run` reuses a valid existing token file it re-applies the same DACL with `service_secure_token_file()` right after `service_token_from_file()` succeeds, and if that fails it mints a fresh token and rewrites the file (enforcing the DACL, or clearing the token and taking the fresh-token path); and `volundex service uninstall` deletes the token file after removing the service. Install, key ACL and uninstall are verified elevated ([test report](RELEASE-RUN.md)); unelevated selftests pin both constants, the fresh and pre-existing file DACL, the call order, the reuse re-secure and the uninstall delete (`service/key-sddl`, `service/token-file-sddl`, `service/token-file-dacl`, `service/token-file-dacl-existing`, `service/token-file-dacl-resecured-existing`, `service/token-file-acl-order-static`, `service/token-file-resecure-order-static`, `service/uninstall-token-file-static`); the source-reading static checks skip with `skipped: src/main.cpp not beside the binary` when only the binary is shipped. |
+| Presentation | `Authorization: Bearer <token>` (scheme case-insensitive) or a cookie named `volundex_token_<port>` (browsers share cookies between ports, so two windows need two names), and the plain name `volundex_token` is accepted from scripts. A browser gets the cookie from a sign-in link with a key that works once, or by sending the token to `POST /api/v1/session`. The Cookie header is parsed into `;`-separated, trimmed `name=value` pairs; only a cookie with exactly one of those two names authenticates (`xvolundex_token=` or `other=volundex_token=` does not). An address never carries the token: `?token=` does nothing on any route. A token is 1 to 1024 printable characters without spaces, quotes, commas, semicolons or backslashes. With `--bind` (and `allow-bind`), requests may name the server by any IP address or by the computer's own names; every other name gets 421. The port-specific cookie's value is the per-process API token itself (the port only separates the names); `GET /?token=` sets it `HttpOnly; SameSite=Strict` and no `Secure`, because the loopback listener speaks plain HTTP — treat a cookie for `127.0.0.1:<port>` as the token. |
 | Window-closed key | `serve --app` only: a second random 128-bit key that can do one thing, `POST /api/v1/window/closed`. The browser drops its cookies when the last window closes, so that message cannot carry the token. `Host`, `Origin` and `Content-Type` checks still apply. |
 | Show in Explorer | `serve --app` only: `POST /api/v1/scans/{id}/reveal` selects an item of the scan in Windows Explorer. It starts nothing and refuses paths outside the scan. |
 | Display settings | `serve --app`/`--open` on loopback keep theme, layout, last path and searches in `%LOCALAPPDATA%\Volundex\ui.json` (64 KB at most). The page contains them only for a caller with the token; `--no-history` keeps paths and searches out. |
@@ -52,9 +48,10 @@ UNC-target scans are not an approved use, alert on any `volundex.exe` command li
 
 **Token handling rules for operators**
 
-- Treat the address in the console banner as a secret: it contains `?token=…`. (The browser Volundex
-  opens itself gets a key that works once, so its command line and history hold nothing.) Do not redirect
-  `serve` stdout to a shared/persistent log. If it was captured, terminate the process (the
+- The sign-in link in the terminal works once, for ten minutes. The access token printed below it
+  stays valid until the process ends, so treat a terminal transcript as a secret. Output that is
+  redirected to a file or a journal contains neither. Prefer `--token-file` over `--token`: other
+  programs can read a command line. If it was captured, terminate the process (the
   token dies with it) and start a new `serve`.
 - Do not pass `--token` on a command line visible to other users (Windows command lines are
   readable by local users); let Volundex generate it, or launch from a protected context.
@@ -71,8 +68,7 @@ UNC-target scans are not an approved use, alert on any `volundex.exe` command li
   file it re-applies that DACL with `service_secure_token_file()` right after reading it, and if
   that fails it mints a fresh token and rewrites the file (enforcing the DACL, or clearing the
   token and taking the fresh-token path); and `volundex service uninstall` deletes the token file
-  after removing the service. The elevated install/ACL and fallback-file success paths are
-  **UNVERIFIED**.
+  after removing the service. `deployment\Elevated-Checks.ps1` tests this on a real service.
 - Never use `--no-token` except on a single-user, fully trusted host; it allows any local
   process to call the API.
 
@@ -90,15 +86,15 @@ The product has a **leveled diagnostic stream on stderr** (`log-level` now has a
 and a persistent **API audit log**. Defaults stay quiet: the level defaults to `warn`, so
 normal scans/requests add no diagnostic lines, and `serve` stays loopback-only.
 
-**Monitoring is unaffected by the round-4 follow-up hardening**: rejecting an unknown API
+**A refused request is not an incident.** Rejecting an unknown API
 `engine` or a non-plain snapshot path component with 400 (including a trailing separator,
 reserved device names after superscript/space stem normalisation such as `COM¹.volundex` and
 `NUL .volundex`, `CONIN$`/`CONOUT$`/`CLOCK$` and a missing parent subdirectory), the service
 key/token-file DACL ordering (including re-securing an existing token file before rewrite and
 on service-start reuse, with a fresh token minted if re-securing fails) and token-file removal
 on service uninstall, and the exit-code classes change no log destination, audit action, Event ID,
-history column or rotation rule described below. **The sweep 5 input-hardening fixes likewise
-change only status codes/refusals, not the audit trail**: `POST /api/v1/scans` type-checks
+history column or rotation rule described below. **The checks on what a request may contain
+change only the status code, not the audit trail**: `POST /api/v1/scans` type-checks
 `excludes`/`only_ext` (arrays of strings), `exclude_query`/`engine`/`only_newer`/`only_owner`/
 `snapshot` (strings; `snapshot` checked before use), `threads` (number) and `follow_reparse`/
 `include_meta`/`dedupe_hardlinks`/`only_archive_bit` (booleans; `engine` closed
@@ -207,7 +203,7 @@ Query the last three entries:
 wevtutil qe Application /q:"*[System[Provider[@Name='Volundex']]]" /c:3 /rd:true /f:text
 ```
 
-Live entries are measured elevated ([RELEASE-RUN.md](RELEASE-RUN.md) §7). Register the source once with `volundex --register-source`
+Live entries are measured elevated ([test report](RELEASE-RUN.md)). Register the source once with `volundex --register-source`
 (elevated; neither installer does it): Event Viewer then shows the text from the message table in
 `volundex.exe`. There is no unregister command; delete the registry key to undo it.
 
@@ -222,8 +218,8 @@ Live entries are measured elevated ([RELEASE-RUN.md](RELEASE-RUN.md) §7). Regis
 | All-users Start Menu `Volundex` folder | Installer | Yes |
 | Machine `PATH` entry (`HKLM\...\Session Manager\Environment\Path`) | Opt-in only (`ADDLOCAL=PathFeature` / `/ADD_PATH`) | Yes (MSI `=-`; NSIS helper) |
 | `%LOCALAPPDATA%\Volundex\snapshots`, `audit.log`, `audit.log.1`, `audit.log.2`, `history.tsv`, `settings.json`, `scheduled-task.xml`, `shares.json`, `search-templates.json`, `tasks\*.json` | Product, per user | **No** (NSIS uninstaller offers opt-in snapshot deletion; MSI keeps all; `history.tsv` and `audit.log*` always remain) |
-| `HKLM\SYSTEM\CurrentControlSet\Services\Volundex` (service key + `Environment` with token/port) | `volundex service install` only (elevated); key created with restrictive `SECURITY_ATTRIBUTES`; `RegSetKeySecurity` verified before `Environment` is written, failure deletes the service (verified elevated, [RELEASE-RUN.md](RELEASE-RUN.md) §7) | **No** — `volundex service uninstall` deletes the service, not the data directory |
-| `%ProgramData%\Volundex\service-token.txt` (fallback token) | `volundex service run` only when the service `Environment` token is absent/invalid; created via `CreateFileW` with protected `D:P(A;;FA;;;SY)(A;;FA;;;BA)`, and an existing file gets that DACL enforced with `SetFileSecurityW` before any token byte is rewritten (elevated/LocalSystem path **UNVERIFIED**) | **Yes** — `volundex service uninstall` deletes it after `DeleteService` succeeds |
+| `HKLM\SYSTEM\CurrentControlSet\Services\Volundex` (service key + `Environment` with token/port) | `volundex service install` only (elevated); key created with restrictive `SECURITY_ATTRIBUTES`; `RegSetKeySecurity` verified before `Environment` is written, failure deletes the service | **No** — `volundex service uninstall` deletes the service, not the data directory |
+| `%ProgramData%\Volundex\service-token.txt` (fallback token) | `volundex service run` only when the service `Environment` token is absent/invalid; created via `CreateFileW` with protected `D:P(A;;FA;;;SY)(A;;FA;;;BA)`, and an existing file gets that DACL enforced with `SetFileSecurityW` before any token byte is rewritten | **Yes** — `volundex service uninstall` deletes it after `DeleteService` succeeds |
 | `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\Volundex` | `--register-source` only | **No** |
 | `HKCU\Software\Classes\Directory\shell\Volundex*` (context menu) | Opt-in `--register-context-menu` | Only `--unregister-context-menu` / uninstaller? verify; treat as manual |
 | `HKLM\SOFTWARE\Policies\Volundex` / `%ProgramFiles%\Volundex\policy.json` | Admin (policy) | No (admin-managed) |
@@ -260,11 +256,7 @@ Example JSON (`%ProgramFiles%\Volundex\policy.json`):
 Equivalent registry values: `reg add "HKLM\SOFTWARE\Policies\Volundex" /v eventlog /t REG_DWORD /d 1 /f`,
 `... /v allow-bind /t REG_DWORD /d 0 /f`, `... /v threads /t REG_DWORD /d 4 /f`.
 
-**State:** the policy engine is in the current source build and the 2026-12-22 `dist/` payload
-(`volundex settings show --json` reports per-key `source`; 22 `policy/*` checks on both
-`build-cli/volundex.exe` and `build2/volundex.exe`; the previous 2026-12-14 21:15 payload had 15);
-the audit log, `--log-level` consumer, VSS create, service host and all newer closures ship in
-both. `docs\POLICY.md`
+`volundex settings show --json` reports where each value comes from. `docs\POLICY.md`
 is the contract; `docs\ENTERPRISE-DEPLOYMENT.md` §4 and `deployment\intune\policy.example.json` now
 match it. `--restricted-mode` / `VOLUNDEX_RESTRICTED=1` is a separate CLI/env surface (not a policy
 key) that refuses admin edits for non-admins. Verify on the rebuilt binary: `volundex settings show --json` shows `source: "policy"`, and
@@ -282,8 +274,7 @@ Ordered, least destructive first:
 2b. **Remove the Windows service** if `volundex service install` was used: `sc stop Volundex`,
    `volundex service uninstall` (elevated), and check
    `HKLM\SYSTEM\CurrentControlSet\Services\Volundex` is gone (its Environment value held the token)
-   and `%ProgramData%\Volundex\service-token.txt` was deleted; remove a leftover file by hand
-   (elevated path UNVERIFIED).
+   and `%ProgramData%\Volundex\service-token.txt` was deleted; remove a leftover file by hand.
 3. **Remove the Event Log source key** if registered (above). It is not removed by uninstall.
 4. **Remove the context menu** if registered: `volundex --unregister-context-menu` (add `--machine`
    for the HKLM form).
@@ -317,7 +308,7 @@ Ordered, least destructive first:
 | New files in `%LOCALAPPDATA%\Volundex\snapshots` or export destinations | Snapshots/exports are plaintext inventories | FIM; DLP/egress rules on `.volundex` and report files |
 | New scheduled tasks matching `*Volundex*` | Persistence via `volundex schedule` | Task Scheduler inventory |
 | Changes to `%ProgramFiles%\Volundex` or `HKLM\...\Uninstall\{7F37B45B-…}` outside a deployment window | Tampering or unexpected install | FIM / Intune app inventory diff |
-| Unsigned `volundex.exe` on an endpoint | Integrity not established by signature | Hash allowlist (SHA-256 `d07a07d5…` for the 2026-12-22 build/packages; previous 2026-12-14 payload was `92776cfc…` and previous 2026-12-15 working tree `2082c080…`; re-pin after any rebuild) |
+| Unsigned `volundex.exe` on an endpoint | Integrity not established by signature | Hash allowlist with the hashes from `SHA256SUMS`; renew it for every version |
 | WDAC/AppLocker/Defender events | Blocked or quarantined Volundex | Windows event forwarding; unsigned binary may be blocked by publisher rules |
 
 **Residual gaps to accept or compensate:**
@@ -361,7 +352,7 @@ forwarding; the product's own audit trail is local and best-effort by design.
 - Allowlist Volundex by hash (or publisher once signed) in WDAC/AppLocker; test Defender/ASR
   behaviour on the unsigned package before fleet deployment.
 - Verify the PE load config on the deployed binary (`llvm-readobj --coff-load-config .\volundex.exe`):
-  `GuardFlags 0x10500`, `GuardCFFunctionCount: 1334`, non-null `GuardCFCheckFunction` and
+  `GuardFlags 0x10500`, `GuardCFFunctionCount` above 1,300, non-null `GuardCFCheckFunction` and
   `GuardCFDispatchFunctionPointer`. The non-MSVC build compiles with `-mguard=cf
   -fstack-protector-strong` and links `-mguard=cf`.
 - Never bind beyond loopback; if policy ever enables it, put it behind a trusted local path and
@@ -371,12 +362,12 @@ forwarding; the product's own audit trail is local and best-effort by design.
 
 | Claim | Command | Observed |
 |---|---|---|
-| No telemetry / no auto egress | `llvm-objdump -p build2/volundex.exe \| grep 'DLL Name'`; `grep -rnE 'winhttp\|WinHttp\|InternetOpen\|URLDownloadToFile\|HttpSendRequest' src/` | imports listed; no hits |
+| No telemetry / no auto egress | `llvm-objdump -p volundex.exe \| grep 'DLL Name'`; `grep -rnE 'winhttp\|WinHttp\|InternetOpen\|URLDownloadToFile\|HttpSendRequest' src/` | imports listed; no hits |
 | Only outbound-capable path | `grep -rn 'NetShareEnum' src/`; `normalise_cli_target` in `src/main.cpp` | `NetShareEnum` only in `src/shares.cpp`; CLI accepts plain UNC targets for `scan`/`snapshot`/`find`/`dupes`/`history`/`schedule`/`--paths-file`, API refuses |
-| Doctor statement | `./build-cli/volundex.exe doctor` | `outbound none… no HTTP client (no wininet, winhttp, urlmon, dnsapi)`; `telemetry none, by construction` |
+| Doctor statement | `volundex doctor` | `outbound none… no HTTP client (no wininet, winhttp, urlmon, dnsapi)`; `telemetry none, by construction` |
 | Auth gate behaviour | `serve --port 8931 --token testtoken123` + curl matrix | `/healthz` 200; `/api/v1/meta` 401 / 200 (Bearer) / 401 (`?token=`); Origin evil 403; Host evil 421; cross-site 403; POST non-JSON 415 |
-| Routable bind refusal | `./build-cli/volundex.exe serve --bind 0.0.0.0 --no-token --port 8999` | exit 2, `error: policy key 'allow-bind' denies binding to 0.0.0.0.` |
-| Event source refusal | `./build-cli/volundex.exe --register-source` | exit 1, `… (Win32 5); an elevated shell is required …` |
+| Routable bind refusal | `volundex serve --bind 0.0.0.0 --no-token --port 8999` | exit 2, `error: policy key 'allow-bind' denies binding to 0.0.0.0.` |
+| Event source refusal | `volundex --register-source` | exit 1, `… (Win32 5); an elevated shell is required …` |
 | Event Log write on failure | `grep -rn 'eventlog_write(' src/*.cpp` | `main.cpp` (`1001`, scan failed), `audit.cpp` (`1002`, audit event), `api.cpp` (`1002`, failed serve request) |
 | History path/columns/cap | `sed -n '1,30p' src/history.cpp`; `grep -n 'kMaxLines' src/history.cpp` | path, columns, cap 5000 |
 | History CLI + API scans | `grep -rn 'history_append' src/*.cpp`; `volundex selftest` → `audit/api-history-row`, `audit/api-history-no-history` | `src/main.cpp` CLI, `src/api.cpp` `run_job()`; `serve --no-history` / `VOLUNDEX_NO_HISTORY` skip the API write |
@@ -385,27 +376,16 @@ forwarding; the product's own audit trail is local and best-effort by design.
 | Audit actions (real server) | `volundex selftest` → `audit/api-scan-logged`, `audit/api-snapshot-logged`, `audit/api-delete-logged`, `audit/api-401-logged`; plus curl matrix described above | `scan.start` 201, `snapshot.write` 201, `scan.delete` 200, `auth.failure` 401/403, `bind.listen` 0, `bind.refused` 2 |
 | Audit rotation cap | `volundex selftest` → `audit/rotate-*` (700-byte cap in scratch) | `audit.log`/`.1`/`.2` each 598 bytes, newest in `audit.log`, oldest dropped, no `.3` |
 | Audit open failure non-fatal | `volundex selftest` → `audit/open-failure-reported` | `audit_append_to_file()` returns false with Win32 reason; request path does not throw/crash; `audit_append()` reports once on stderr |
-| Event Log 1002 live | `serve --bind 0.0.0.0 --no-token --eventlog`; `wevtutil qe Application /q:"*[System[Provider[@Name='Volundex']]]" /c:2 /rd:true /f:text` | 1002 entries are measured elevated by `deployment\Elevated-Measure.ps1` ([RELEASE-RUN.md](RELEASE-RUN.md) §7) |
+| Event Log 1002 live | `serve --bind 0.0.0.0 --no-token --eventlog`; `wevtutil qe Application /q:"*[System[Provider[@Name='Volundex']]]" /c:2 /rd:true /f:text` | 1002 entries are measured elevated by `deployment\Elevated-Measure.ps1` ([test report](RELEASE-RUN.md)) |
 | Policy sources | `sed -n '105,200p' src/runsettings.h`; `grep -n 'HKLM.\\\\\\\\SOFTWARE.\\\\\\\\Policies' src/runsettings.cpp` | HKLM\SOFTWARE\Policies\Volundex + `%ProgramFiles%\Volundex\policy.json` |
 | Token generation | `grep -n 'random_device\|volundex_token\|SameSite' src/main.cpp src/api.cpp` | 32 hex chars per process; HttpOnly; SameSite=Strict |
 | Server bounds | `grep -n 'kMaxWorkers\|kMaxConns\|kHeaderDeadlineMs\|kRequestDeadlineMs' src/http.cpp` | 64, 128, 5000 ms, 30000 ms |
-| PE load config / CFG table | `llvm-readobj --coff-load-config build-cli/volundex.exe` | `GuardFlags 0x10500`; `GuardCFFunctionCount: 1334`; non-null `GuardCFCheckFunction` and `GuardCFDispatchFunctionPointer`; non-MSVC build compiles `-mguard=cf -fstack-protector-strong` and links `-mguard=cf` |
+| PE load config / CFG table | `llvm-readobj --coff-load-config volundex.exe` | `GuardFlags 0x10500`; `GuardCFFunctionCount` above 1,300; non-null `GuardCFCheckFunction` and `GuardCFDispatchFunctionPointer`; non-MSVC build compiles `-mguard=cf -fstack-protector-strong` and links `-mguard=cf` |
 | Conflicting Content-Length | `volundex selftest` → `http/conflicting-content-length`; POST with two different `Content-Length` fields | 400 before the body is read; identical duplicates accepted (RFC 9112 section 6.3) |
 | Service/driver/task in packages | `grep -rn 'ServiceInstall\|ServiceControl\|Driver\|schtasks' installer/Product.wxs installer/volundex.nsi` | no service/driver/task; only start-menu shortcuts |
 | Event source not in installer | `grep -rn 'EventLog\|EventMessageFile\|register-source' installer/ deployment/` | no hits |
 
-The `deployment\Release.ps1` run that built the current `dist/`, the status of elevated acceptance for those packages and the remaining open items are recorded in one place: [RELEASE-RUN.md](RELEASE-RUN.md) §0 (current) and §7 (history); transcript release-run.log.
-Both elevated scripts (`Installer-Battery3.ps1`, `Elevated-Checks.ps1`) log a `PACKAGE-HEADER` block
-(UTC time plus full SHA-256 and byte size) and a `PACKAGE sha256` line before `RESULT`, so a pass
-count is always tied to package bytes.
+Every administrator script writes the time, the SHA-256 and the size of the files it tested, so a result always belongs to exact files. The
+results for the current packages are in the [test report](RELEASE-RUN.md).
 
-**Still UNVERIFIED:** 1.0.1 upgrade; Intune tenant deployment; EDR/AppLocker/Defender behaviour with
-the unsigned package.
-
-| Claim | Command | Observed |
-|---|---|---|
-| VSS/service unelevated refusals | `./build-cli/volundex.exe scan src --vss-create`; `./build-cli/volundex.exe service install`; `./build-cli/volundex.exe service run`; `./build-cli/volundex.exe service status` | VSS create exit 2 (requires administrator privileges); service install exit 2; service run exit 2 (outside SCM); `service Volundex: not installed` |
-| Follow-up 2 snapshot/token checks | `./build-cli/volundex.exe selftest \| grep -E 'snapshot/confined-(raw-trailing-separator\|parent-missing\|reserved-extended)\|service/(token-file-dacl-existing\|token-file-acl-order-static\|uninstall-token-file-static)'` | 6 checks PASS: trailing separator, missing parent dir, `CONIN$`/`CONOUT$`/`CLOCK$` refused; existing token-file DACL re-enforced; `SetFileSecurityW` before `WriteFile`; uninstall deletes the token file |
-| Follow-up 3 snapshot/token checks | `./build-cli/volundex.exe selftest \| grep -E 'snapshot/confined-(reserved-normalized\|double-dot-accepted)\|service/(token-file-dacl-resecured-existing\|token-file-resecure-order-static)'` | 4 checks PASS: superscript/space reserved-name normalization (`COM¹.volundex`, `LPT².x`, `COM³`, `NUL .volundex` refused; `a..b.volundex` accepted); existing permissive token-file DACL re-secured by `service_secure_token_file()`; startup calls it after `service_token_from_file(tfile)`; standalone binary skips the static source checks (`1125 PASS / 0 FAIL` at that point; current suite 1428) |
-| New local state / restricted mode | `./build-cli/volundex.exe shares --saved`; `./build-cli/volundex.exe find . --list-templates`; `VOLUNDEX_RESTRICTED=1 ./build-cli/volundex.exe schedule --path src --restricted-mode` | reads empty `shares.json`/`search-templates.json`; restricted schedule refused exit 2 |
-| Sweep 5 API/CLI validation (source) | `grep -n 'must be an array of strings\|node id must be\|bounds accepts at most\|no such scan\|volundex_token' src/api.cpp`; `grep -n 'must be an integer\|--keep must be one of\|unknown command\|the json export needs an output path' src/main.cpp` | refusal paths and selftest cases for S5-01..S5-16 present in source (`api/*`, `cli/*`); not re-run for this documentation edit — see `docs/SWEEP5-FINDINGS.md` and `CHANGELOG.md` |
+**Not tested by us yet:** an Intune tenant, and how EDR, AppLocker and Defender judge the unsigned packages.
