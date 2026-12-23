@@ -1,21 +1,21 @@
 {
   "schema": 1,
-  "updated_utc": "2026-12-22T13:16:59Z",
+  "updated_utc": "2026-12-23T00:58:25Z",
   "previous": {
     "exe": {
-      "sha256": "77fd67ae0236935b4c65bdde62894650cbd7b70bc3dab2ab2edf4a5f13b2b5e0",
-      "size": 6226944
+      "sha256": "4ddd3677c43992ef30a8cd0f41228012b668a1f84b09bd247f8d0ab3fae0f4e2",
+      "size": 6268928
     },
     "msi": {
-      "sha256": "ece55ee4f63847f07e6f44d3c5d898b91e30cdfcd318ffa3da238931e2daf0b2",
+      "sha256": "78b1a73072de2d9534d7bea8f01f612592bbf0b80d77a134a02f06392bb3d44a",
       "size": 3100672
     },
     "setup": {
-      "sha256": "444304ff785b8fd5b10e306a017e84d51696dd924e76147169fb046f5c5dfd7f",
-      "size": 2234360
+      "sha256": "e3c846d808954dcd941af1f0bfb5030719e699053d4649cc75f9a89bac09f568",
+      "size": 2231949
     },
     "sbom": {
-      "sha256": "5fef69cf272178d3f38fa53907f53df8af6bb69bc2956bc5cc17c88b6d7b8042",
+      "sha256": "73b837f9e89a68147d282ba57b73741748023877ddfc5a66a5f3ba37db195be0",
       "size": 22665
     },
     "launcher": {
@@ -23,20 +23,20 @@
       "size": 371712
     },
     "helper": {
-      "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
+      "sha256": "b24982dcb2750804a918e75ff68705c37e88c2ea2892ac922288fbc2a9e3bc3f",
       "size": 333312
     },
     "page": {
-      "sha256": "3d5a0c9bb3828d1b9fbeca921a9d02dd985b318db8ad849578a6420e6b97919b",
-      "size": 70012
+      "sha256": "cd6e2efc55f583cc48f193d9493af89dce5217b9aa376ba2ea778bd798921151",
+      "size": 70602
     },
     "script": {
-      "sha256": "db4edbf0b74f5cb5249d3bcd96cb146838b53e4deacdad6b6b6f6bff4fee1820",
-      "size": 603580
+      "sha256": "b0b6ad35d1d5ecb86e7f7f377059ec3cc29044948c892f21fa8d7eb60c002dd3",
+      "size": 609903
     },
     "styles": {
-      "sha256": "f0066cebea3109c88dc75f0c20db5c8cdaad243eb54511047eabc26c9e2b1ef7",
-      "size": 123094
+      "sha256": "a43f2a0f5dfd3b5330779cff06d08922e9c591ad1698570c0acf770c88f7af41",
+      "size": 124969
     },
     "favicon": {
       "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
@@ -49,19 +49,19 @@
   },
   "current": {
     "exe": {
-      "sha256": "d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d",
-      "size": 6240256
+      "sha256": "4ddd3677c43992ef30a8cd0f41228012b668a1f84b09bd247f8d0ab3fae0f4e2",
+      "size": 6268928
     },
     "msi": {
-      "sha256": "8d7e700102fd0db8aa8a98bce930b9dff89567f657f1f86ca9449cd26f6ba8ee",
-      "size": 3104768
+      "sha256": "78b1a73072de2d9534d7bea8f01f612592bbf0b80d77a134a02f06392bb3d44a",
+      "size": 3100672
     },
     "setup": {
-      "sha256": "da6657403f166a5232882de984d7f1835641773716a1f66c7d521cf746ac926f",
-      "size": 2237868
+      "sha256": "e3c846d808954dcd941af1f0bfb5030719e699053d4649cc75f9a89bac09f568",
+      "size": 2231949
     },
     "sbom": {
-      "sha256": "774fe3f5bfc26ff598a435274b2b2cc44de4d7a46bcd1c4d94891e75a7fa0652",
+      "sha256": "73b837f9e89a68147d282ba57b73741748023877ddfc5a66a5f3ba37db195be0",
       "size": 22665
     },
     "launcher": {
@@ -69,20 +69,20 @@
       "size": 371712
     },
     "helper": {
-      "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
+      "sha256": "b24982dcb2750804a918e75ff68705c37e88c2ea2892ac922288fbc2a9e3bc3f",
       "size": 333312
     },
     "page": {
-      "sha256": "d4af7ceafc6d0fb0494b917d84c4fd0ee98e63d7cb99a223f871ae59dad0d70c",
-      "size": 70058
+      "sha256": "cd6e2efc55f583cc48f193d9493af89dce5217b9aa376ba2ea778bd798921151",
+      "size": 70602
     },
     "script": {
-      "sha256": "309d65350ca0957ea126b60ccefdeeffbff752ef890df1765bafdd09f61163ed",
-      "size": 607694
+      "sha256": "b0b6ad35d1d5ecb86e7f7f377059ec3cc29044948c892f21fa8d7eb60c002dd3",
+      "size": 609903
     },
     "styles": {
-      "sha256": "6662b0cbbfa9008b52eeb5b4d3947102a22db00b52ea8a929cad815e50c3ee6e",
-      "size": 124224
+      "sha256": "a43f2a0f5dfd3b5330779cff06d08922e9c591ad1698570c0acf770c88f7af41",
+      "size": 124969
     },
     "favicon": {
       "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
@@ -93,615 +93,5 @@
       "size": 402
     }
   },
-  "history": [
-    {
-      "replaced_utc": "2026-12-22T13:16:59Z",
-      "pins": {
-        "exe": {
-          "sha256": "d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d",
-          "size": 6240256
-        },
-        "msi": {
-          "sha256": "283baf6ca8096a5ae77898b8949a68ccf6739e02531683ef7c56b8b5bfe3e6df",
-          "size": 3104768
-        },
-        "setup": {
-          "sha256": "5a4e5d320c9c0c8a425a65ca921a8da47fbed3b6eac82fe77b8ee79cdd6ec6a2",
-          "size": 2237649
-        },
-        "sbom": {
-          "sha256": "8d2433dd4a181f2fb67958f6906b6635897bd58667ce6646e2d02482161f0681",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "d4af7ceafc6d0fb0494b917d84c4fd0ee98e63d7cb99a223f871ae59dad0d70c",
-          "size": 70058
-        },
-        "script": {
-          "sha256": "309d65350ca0957ea126b60ccefdeeffbff752ef890df1765bafdd09f61163ed",
-          "size": 607694
-        },
-        "styles": {
-          "sha256": "6662b0cbbfa9008b52eeb5b4d3947102a22db00b52ea8a929cad815e50c3ee6e",
-          "size": 124224
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-22T10:37:42Z",
-      "pins": {
-        "exe": {
-          "sha256": "d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d",
-          "size": 6240256
-        },
-        "msi": {
-          "sha256": "af52ee8092f3d20b7ed31816da24962f00ae23826fc1e7e4968df6115a7790ba",
-          "size": 3104768
-        },
-        "setup": {
-          "sha256": "8a5b0c8e212e1ac8a4a21343eaae6e080f4f19177c87da7234f25b6e0637e70d",
-          "size": 2237739
-        },
-        "sbom": {
-          "sha256": "4cd4f6d519ec036b922dffb01b478ae2fa09d2c2953de6db9accddc1894bf3ef",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "d4af7ceafc6d0fb0494b917d84c4fd0ee98e63d7cb99a223f871ae59dad0d70c",
-          "size": 70058
-        },
-        "script": {
-          "sha256": "309d65350ca0957ea126b60ccefdeeffbff752ef890df1765bafdd09f61163ed",
-          "size": 607694
-        },
-        "styles": {
-          "sha256": "6662b0cbbfa9008b52eeb5b4d3947102a22db00b52ea8a929cad815e50c3ee6e",
-          "size": 124224
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-22T10:30:53Z",
-      "pins": {
-        "exe": {
-          "sha256": "77fd67ae0236935b4c65bdde62894650cbd7b70bc3dab2ab2edf4a5f13b2b5e0",
-          "size": 6226944
-        },
-        "msi": {
-          "sha256": "ece55ee4f63847f07e6f44d3c5d898b91e30cdfcd318ffa3da238931e2daf0b2",
-          "size": 3100672
-        },
-        "setup": {
-          "sha256": "444304ff785b8fd5b10e306a017e84d51696dd924e76147169fb046f5c5dfd7f",
-          "size": 2234360
-        },
-        "sbom": {
-          "sha256": "5fef69cf272178d3f38fa53907f53df8af6bb69bc2956bc5cc17c88b6d7b8042",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "3d5a0c9bb3828d1b9fbeca921a9d02dd985b318db8ad849578a6420e6b97919b",
-          "size": 70012
-        },
-        "script": {
-          "sha256": "db4edbf0b74f5cb5249d3bcd96cb146838b53e4deacdad6b6b6f6bff4fee1820",
-          "size": 603580
-        },
-        "styles": {
-          "sha256": "f0066cebea3109c88dc75f0c20db5c8cdaad243eb54511047eabc26c9e2b1ef7",
-          "size": 123094
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T21:31:37Z",
-      "pins": {
-        "exe": {
-          "sha256": "77fd67ae0236935b4c65bdde62894650cbd7b70bc3dab2ab2edf4a5f13b2b5e0",
-          "size": 6226944
-        },
-        "msi": {
-          "sha256": "5b35214b5e6c34d0fd4a7193896bb1aa44e4b86f1e9185b36c786031b26d3d2a",
-          "size": 3100672
-        },
-        "setup": {
-          "sha256": "64672511fa222c394f4de9a1f87e2780973638193c552a0203ffb62c67fdff57",
-          "size": 2234161
-        },
-        "sbom": {
-          "sha256": "f9f934e0241c2d9b46f36b349bab0f1e2fe3798b37702fafab3f238f7cb9f1cc",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "3d5a0c9bb3828d1b9fbeca921a9d02dd985b318db8ad849578a6420e6b97919b",
-          "size": 70012
-        },
-        "script": {
-          "sha256": "db4edbf0b74f5cb5249d3bcd96cb146838b53e4deacdad6b6b6f6bff4fee1820",
-          "size": 603580
-        },
-        "styles": {
-          "sha256": "f0066cebea3109c88dc75f0c20db5c8cdaad243eb54511047eabc26c9e2b1ef7",
-          "size": 123094
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T21:30:54Z",
-      "pins": {
-        "exe": {
-          "sha256": "b3260a6976748e63c12bf324fd105c286f06a26da2fd5250280507550e49151f",
-          "size": 6212096
-        },
-        "msi": {
-          "sha256": "4613725a5deb6f4c781ade0114df2d53a3eb231dd1639ff1ae3c6f74a0059156",
-          "size": 3092480
-        },
-        "setup": {
-          "sha256": "328fcb1c49f0223dcea36a6398e6d09c8d66a4fe45082f826a4face79395cde1",
-          "size": 2230657
-        },
-        "sbom": {
-          "sha256": "f898f1f5c6a5e265cec72a36184e9385e63e88be77c6e652f6bb596c697b3e8e",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "3d5a0c9bb3828d1b9fbeca921a9d02dd985b318db8ad849578a6420e6b97919b",
-          "size": 70012
-        },
-        "script": {
-          "sha256": "db4edbf0b74f5cb5249d3bcd96cb146838b53e4deacdad6b6b6f6bff4fee1820",
-          "size": 603580
-        },
-        "styles": {
-          "sha256": "f0066cebea3109c88dc75f0c20db5c8cdaad243eb54511047eabc26c9e2b1ef7",
-          "size": 123094
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T15:36:56Z",
-      "pins": {
-        "exe": {
-          "sha256": "b3260a6976748e63c12bf324fd105c286f06a26da2fd5250280507550e49151f",
-          "size": 6212096
-        },
-        "msi": {
-          "sha256": "29a8bfe1845ded82301a42bdc1b18a1c6af212bcfcdab6a1111808ee566ebc58",
-          "size": 3092480
-        },
-        "setup": {
-          "sha256": "e5afa275670e1dcdf2dd5900c8caaa555da8f919e2ea8d4157c5e2168f974ff3",
-          "size": 2230751
-        },
-        "sbom": {
-          "sha256": "93b5a38edad12f5073f0f090330fef6bb7a532d15caee06569d3f826b9396c23",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "3d5a0c9bb3828d1b9fbeca921a9d02dd985b318db8ad849578a6420e6b97919b",
-          "size": 70012
-        },
-        "script": {
-          "sha256": "db4edbf0b74f5cb5249d3bcd96cb146838b53e4deacdad6b6b6f6bff4fee1820",
-          "size": 603580
-        },
-        "styles": {
-          "sha256": "f0066cebea3109c88dc75f0c20db5c8cdaad243eb54511047eabc26c9e2b1ef7",
-          "size": 123094
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T15:36:09Z",
-      "pins": {
-        "exe": {
-          "sha256": "2fc2418edfdd913aa814f688952131d1392859a9e9cdbd14ff80b9cda3490b1c",
-          "size": 6210048
-        },
-        "msi": {
-          "sha256": "1431e23f60074ee7fe691692d08c0fccb779517ad3e16cea8def0f65d7387df6",
-          "size": 3092480
-        },
-        "setup": {
-          "sha256": "86b4459a9822abdbdbdb3635ca7d888eeeb881317a059fc9a74eed7698e73e2d",
-          "size": 2229520
-        },
-        "sbom": {
-          "sha256": "1d140b78638f9a01e611617309f7cc5bfe1a4b8155e832b0bdde38d3db13403b",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "d5ae1eeccf0ada3220bff5d4d167c55f6f7be88ea9e57f023232a4209c435718",
-          "size": 69933
-        },
-        "script": {
-          "sha256": "ef10df287e2621e4de024d8ba7d5623cf4c1dd50e5d3c701e3ee2ea52d49df37",
-          "size": 603214
-        },
-        "styles": {
-          "sha256": "e4635019dd38291d98c8f3731dfed5cb378ad4458cc8127ff57f68608f51ecad",
-          "size": 122627
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T15:26:41Z",
-      "pins": {
-        "exe": {
-          "sha256": "2fc2418edfdd913aa814f688952131d1392859a9e9cdbd14ff80b9cda3490b1c",
-          "size": 6210048
-        },
-        "msi": {
-          "sha256": "647a7e32c3da858bbc60793d83e60743931feca606f13e711063ad606114c564",
-          "size": 3092480
-        },
-        "setup": {
-          "sha256": "412972d5a4af3873260580a39475a48aec50e8da0cb220258822994dde54a82e",
-          "size": 2229942
-        },
-        "sbom": {
-          "sha256": "cbe64c70d02d22eb98691f080925c0cc30f5e1f6200da305746d256349a9addf",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "d5ae1eeccf0ada3220bff5d4d167c55f6f7be88ea9e57f023232a4209c435718",
-          "size": 69933
-        },
-        "script": {
-          "sha256": "ef10df287e2621e4de024d8ba7d5623cf4c1dd50e5d3c701e3ee2ea52d49df37",
-          "size": 603214
-        },
-        "styles": {
-          "sha256": "e4635019dd38291d98c8f3731dfed5cb378ad4458cc8127ff57f68608f51ecad",
-          "size": 122627
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T15:24:27Z",
-      "pins": {
-        "exe": {
-          "sha256": "2fc2418edfdd913aa814f688952131d1392859a9e9cdbd14ff80b9cda3490b1c",
-          "size": 6210048
-        },
-        "msi": {
-          "sha256": "c483c8cfe3bbe6e9c42dd236b633027093de6144e313eb4c5f05142dbdea74da",
-          "size": 3092480
-        },
-        "setup": {
-          "sha256": "5b1a3f651582dd835d56aca455f8bc484a6f0df37366d772f6b92b0476b198a3",
-          "size": 2229715
-        },
-        "sbom": {
-          "sha256": "a3bfc8357537378fb0ec9cec9b47c44559b5e508e7adeb2a4d5528701e976c2d",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "d5ae1eeccf0ada3220bff5d4d167c55f6f7be88ea9e57f023232a4209c435718",
-          "size": 69933
-        },
-        "script": {
-          "sha256": "ef10df287e2621e4de024d8ba7d5623cf4c1dd50e5d3c701e3ee2ea52d49df37",
-          "size": 603214
-        },
-        "styles": {
-          "sha256": "e4635019dd38291d98c8f3731dfed5cb378ad4458cc8127ff57f68608f51ecad",
-          "size": 122627
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T15:23:39Z",
-      "pins": {
-        "exe": {
-          "sha256": "5c47db47bb5d187c36eb487d7c1e4d45fe33d63f224bf781a3e973392340993e",
-          "size": 6207488
-        },
-        "msi": {
-          "sha256": "bf033d9e6db173cdfba78b78bc4ef604994b4c83ce31edfd1c9dc702d2c91b2f",
-          "size": 3092480
-        },
-        "setup": {
-          "sha256": "494eb2350afa7ad56300b560c9809c9194efac1bdddb9150fda4289ee78d38da",
-          "size": 2228710
-        },
-        "sbom": {
-          "sha256": "dcd747a85ff68975ea184203c0d201d866b882c54721f5710a0a81cd3ebc93ce",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "d5ae1eeccf0ada3220bff5d4d167c55f6f7be88ea9e57f023232a4209c435718",
-          "size": 69933
-        },
-        "script": {
-          "sha256": "ef10df287e2621e4de024d8ba7d5623cf4c1dd50e5d3c701e3ee2ea52d49df37",
-          "size": 603214
-        },
-        "styles": {
-          "sha256": "e4635019dd38291d98c8f3731dfed5cb378ad4458cc8127ff57f68608f51ecad",
-          "size": 122627
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T15:18:44Z",
-      "pins": {
-        "exe": {
-          "sha256": "5c47db47bb5d187c36eb487d7c1e4d45fe33d63f224bf781a3e973392340993e",
-          "size": 6207488
-        },
-        "msi": {
-          "sha256": "1b158c3ff7d6ae47abeb84d80d6da8cb675c46cb40a591b50d192274a69b2eaa",
-          "size": 3092480
-        },
-        "setup": {
-          "sha256": "f97f4bf8029a4bbea09680a0744ce6a1295dfa68b36eaa912aac6e313b11aba8",
-          "size": 2228680
-        },
-        "sbom": {
-          "sha256": "f6ea0584aa8a0ceb7cdb10d1a7317fcaa8a95eb951dd56526208150567e697b5",
-          "size": 22665
-        },
-        "launcher": {
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0",
-          "size": 371712
-        },
-        "helper": {
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e",
-          "size": 333312
-        },
-        "page": {
-          "sha256": "d5ae1eeccf0ada3220bff5d4d167c55f6f7be88ea9e57f023232a4209c435718",
-          "size": 69933
-        },
-        "script": {
-          "sha256": "ef10df287e2621e4de024d8ba7d5623cf4c1dd50e5d3c701e3ee2ea52d49df37",
-          "size": 603214
-        },
-        "styles": {
-          "sha256": "e4635019dd38291d98c8f3731dfed5cb378ad4458cc8127ff57f68608f51ecad",
-          "size": 122627
-        },
-        "favicon": {
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce",
-          "size": 17542
-        },
-        "mark": {
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b",
-          "size": 402
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T15:17:54Z",
-      "pins": {
-        "exe": {
-          "sha256": "27b3fbd1e7c202995aafc31f3bff2e9e8bd9140b30e290df75b103350fadcc95",
-          "size": 6191104
-        },
-        "msi": {
-          "sha256": "de26924d51aa9bef6b8913469260cd352d3378b3790545c517d672876865a6cb",
-          "size": 3088384
-        },
-        "setup": {
-          "sha256": "fbef8644fb435f1a031d372f1d9b6e218b0f6371dc027ca79431b5a19671953a",
-          "size": 2225744
-        },
-        "sbom": {
-          "sha256": "99ca85aa62cecd2c000cafb3add0e7a0bf452f4ed182a0f9488027e0f9dcafa5",
-          "size": 22665
-        },
-        "launcher": {
-          "size": 371712,
-          "sha256": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0"
-        },
-        "helper": {
-          "size": 333312,
-          "sha256": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e"
-        },
-        "page": {
-          "size": 69933,
-          "sha256": "d5ae1eeccf0ada3220bff5d4d167c55f6f7be88ea9e57f023232a4209c435718"
-        },
-        "script": {
-          "size": 603214,
-          "sha256": "ef10df287e2621e4de024d8ba7d5623cf4c1dd50e5d3c701e3ee2ea52d49df37"
-        },
-        "styles": {
-          "size": 122627,
-          "sha256": "e4635019dd38291d98c8f3731dfed5cb378ad4458cc8127ff57f68608f51ecad"
-        },
-        "favicon": {
-          "size": 17542,
-          "sha256": "1270b631d411b5c4319ab70141f037107ffa831b3a742e0fbfad3d06743472ce"
-        },
-        "mark": {
-          "size": 402,
-          "sha256": "b69403c667dc1c46a4723f6ddc2f989ae60da4fba6e2a3bdf6ea6fedb007d11b"
-        }
-      }
-    },
-    {
-      "replaced_utc": "2026-12-21T13:46:42Z",
-      "pins": {
-        "exe": {
-          "sha256": "27b3fbd1e7c202995aafc31f3bff2e9e8bd9140b30e290df75b103350fadcc95",
-          "size": 6191104
-        },
-        "msi": {
-          "sha256": "c2ecdf8760c4d9c308c0809e54a293990d87de1e5e8c37ffb574459adff82585",
-          "size": 3088384
-        },
-        "setup": {
-          "sha256": "0a8a9184bca3afb68250b51b8ef11a64b5764e7240b432c9e44aa86b4e7a5425",
-          "size": 2225722
-        },
-        "sbom": {
-          "sha256": "b907fee5b3c48b5989c35021523e0b57754509d2b24251835aa9dafdeae12b65",
-          "size": 22665
-        }
-      }
-    }
-  ]
+  "history": []
 }

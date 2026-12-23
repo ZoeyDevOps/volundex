@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:f3563532-e69d-5162-9d1c-668c450928d3",
+  "serialNumber": "urn:uuid:86322dec-34ee-56d4-b13e-9d2399887e59",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-22T13:16:58Z",
+    "timestamp": "2026-12-23T00:50:18Z",
     "tools": [
       {
         "vendor": "The Volundex Authors",
@@ -91,7 +91,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8d7e700102fd0db8aa8a98bce930b9dff89567f657f1f86ca9449cd26f6ba8ee"
+          "content": "78b1a73072de2d9534d7bea8f01f612592bbf0b80d77a134a02f06392bb3d44a"
         }
       ],
       "properties": [
@@ -105,7 +105,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "3104768"
+          "value": "3100672"
         },
         {
           "name": "volundex:install-scope",
@@ -155,7 +155,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "da6657403f166a5232882de984d7f1835641773716a1f66c7d521cf746ac926f"
+          "content": "e3c846d808954dcd941af1f0bfb5030719e699053d4649cc75f9a89bac09f568"
         }
       ],
       "properties": [
@@ -169,7 +169,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "2237868"
+          "value": "2231949"
         },
         {
           "name": "volundex:install-scope",
@@ -207,7 +207,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d07a07d5a244a60cdd2d4a6f95198f5558eef22c51090e2a2265639b7d745c5d"
+          "content": "4ddd3677c43992ef30a8cd0f41228012b668a1f84b09bd247f8d0ab3fae0f4e2"
         }
       ],
       "properties": [
@@ -221,7 +221,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "6240256"
+          "value": "6268928"
         },
         {
           "name": "volundex:versioninfo",
@@ -271,7 +271,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "407f707107a6e5052c860ec8421a590cf6ff2494e4e0a4cf8d63456eeb351e9e"
+          "content": "b24982dcb2750804a918e75ff68705c37e88c2ea2892ac922288fbc2a9e3bc3f"
         }
       ],
       "properties": [
@@ -307,7 +307,7 @@
         },
         {
           "name": "volundex:bundle-sha256",
-          "value": "67bdfbe513c1c25f2e35cb24fbb928847cfd22af8ed998730d7ea55d3b58a655"
+          "value": "7c570bb63daa3ed00ccb1219698f3a6b9b970741d40ecdff62ad325dafc1f0c0"
         },
         {
           "name": "volundex:bundle-sha256-method",
@@ -324,7 +324,7 @@
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "d4af7ceafc6d0fb0494b917d84c4fd0ee98e63d7cb99a223f871ae59dad0d70c"
+              "content": "cd6e2efc55f583cc48f193d9493af89dce5217b9aa376ba2ea778bd798921151"
             }
           ],
           "properties": [
@@ -338,7 +338,7 @@
             },
             {
               "name": "volundex:size-bytes",
-              "value": "70058"
+              "value": "70602"
             },
             {
               "name": "volundex:embedded-in",
@@ -355,7 +355,7 @@
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "309d65350ca0957ea126b60ccefdeeffbff752ef890df1765bafdd09f61163ed"
+              "content": "b0b6ad35d1d5ecb86e7f7f377059ec3cc29044948c892f21fa8d7eb60c002dd3"
             }
           ],
           "properties": [
@@ -369,7 +369,7 @@
             },
             {
               "name": "volundex:size-bytes",
-              "value": "607694"
+              "value": "609903"
             },
             {
               "name": "volundex:embedded-in",
@@ -386,7 +386,7 @@
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "6662b0cbbfa9008b52eeb5b4d3947102a22db00b52ea8a929cad815e50c3ee6e"
+              "content": "a43f2a0f5dfd3b5330779cff06d08922e9c591ad1698570c0acf770c88f7af41"
             }
           ],
           "properties": [
@@ -400,7 +400,7 @@
             },
             {
               "name": "volundex:size-bytes",
-              "value": "124224"
+              "value": "124969"
             },
             {
               "name": "volundex:embedded-in",
