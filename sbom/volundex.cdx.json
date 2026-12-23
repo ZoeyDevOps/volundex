@@ -1,15 +1,15 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:86322dec-34ee-56d4-b13e-9d2399887e59",
+  "serialNumber": "urn:uuid:fc2c17b8-b28e-546f-ac5e-d91784cc6783",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T00:50:18Z",
+    "timestamp": "2026-12-23T14:14:45Z",
     "tools": [
       {
         "vendor": "The Volundex Authors",
         "name": "tools/sbom.py",
-        "version": "1.0.0"
+        "version": "1.1.0"
       }
     ],
     "authors": [
@@ -22,10 +22,10 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/volundex@1.0.0",
+      "bom-ref": "pkg:generic/volundex@1.1.0",
       "name": "Volundex",
-      "version": "1.0.0",
-      "purl": "pkg:generic/volundex@1.0.0",
+      "version": "1.1.0",
+      "purl": "pkg:generic/volundex@1.1.0",
       "description": "Disk-space analyzer for Windows in one static executable: raw NTFS MFT reader with an unprivileged fallback walker, treemap UI served from an embedded asset table, snapshot diff, and CSV/JSON/HTML export. No telemetry, no network egress; the installers are optional.",
       "licenses": [
         {
@@ -56,11 +56,11 @@
       },
       {
         "name": "volundex:code-signing",
-        "value": "not signed at 1.0.0"
+        "value": "not signed at 1.1.0"
       },
       {
         "name": "volundex:install-scopes",
-        "value": "both volundex-1.0.0.msi and volundex-setup-1.0.0.exe are per-machine and require elevation; they share one ProductCode so a single detection rule covers either"
+        "value": "both volundex-1.1.0.msi and volundex-setup-1.1.0.exe are per-machine and require elevation; they share one ProductCode so a single detection rule covers either"
       },
       {
         "name": "volundex:release-folder",
@@ -72,32 +72,32 @@
       },
       {
         "name": "volundex:sbom:regenerate",
-        "value": "python3 tools/sbom.py --out dist/volundex-1.0.0.sbom.json"
+        "value": "python3 tools/sbom.py --out dist/volundex-1.1.0.sbom.json"
       },
       {
         "name": "volundex:sbom:verify",
-        "value": "python3 tools/sbom.py --verify dist/volundex-1.0.0.sbom.json"
+        "value": "python3 tools/sbom.py --verify dist/volundex-1.1.0.sbom.json"
       }
     ]
   },
   "components": [
     {
       "type": "file",
-      "bom-ref": "volundex-artefact:volundex-1.0.0.msi",
-      "name": "volundex-1.0.0.msi",
-      "version": "1.0.0",
-      "description": "Windows Installer package (WiX 3.14, per-machine, elevated). Per-machine MSI produced by installer/build-installers.ps1 with candle/light 3.14.1.8722. ALLUSERS=1, Directory INSTALLDIR under ProgramFiles64Folder, InstallPrivileges=\"elevated\", so installing prompts for elevation and the product registers in HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3} for every user of the machine. One required feature (ProductFeature, Level 1) and one optional, off-by-default feature (PathFeature, Level 1000, enable with ADDLOCAL=PathFeature). This is the estate-deployment artefact.",
+      "bom-ref": "volundex-artefact:volundex-1.1.0.msi",
+      "name": "volundex-1.1.0.msi",
+      "version": "1.1.0",
+      "description": "Windows Installer package (WiX 3.14, per-machine, elevated). Per-machine MSI produced by installer/build-installers.ps1 with candle/light 3.14.1.8722. ALLUSERS=1, Directory INSTALLDIR under ProgramFiles64Folder, InstallPrivileges=\"elevated\", so installing prompts for elevation and the product registers in HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11} for every user of the machine. One required feature (ProductFeature, Level 1) and one optional, off-by-default feature (PathFeature, Level 1000, enable with ADDLOCAL=PathFeature). This is the estate-deployment artefact.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "78b1a73072de2d9534d7bea8f01f612592bbf0b80d77a134a02f06392bb3d44a"
+          "content": "9abef022ae173b21a455ce235bf80dc1535f99c135b56c607e33dcd2003cb1d4"
         }
       ],
       "properties": [
         {
           "name": "volundex:path",
-          "value": "dist/volundex-1.0.0.msi"
+          "value": "dist/volundex-1.1.0.msi"
         },
         {
           "name": "volundex:role",
@@ -105,7 +105,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "3100672"
+          "value": "3403776"
         },
         {
           "name": "volundex:install-scope",
@@ -125,7 +125,7 @@
         },
         {
           "name": "volundex:product-code",
-          "value": "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}"
+          "value": "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}"
         },
         {
           "name": "volundex:upgrade-code",
@@ -133,7 +133,7 @@
         },
         {
           "name": "volundex:uninstall-key",
-          "value": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}"
+          "value": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}"
         },
         {
           "name": "volundex:optional-features",
@@ -141,27 +141,27 @@
         },
         {
           "name": "volundex:signed",
-          "value": "false - unsigned at 1.0.0"
+          "value": "false - unsigned at 1.1.0"
         }
       ]
     },
     {
       "type": "file",
-      "bom-ref": "volundex-artefact:volundex-setup-1.0.0.exe",
-      "name": "volundex-setup-1.0.0.exe",
-      "version": "1.0.0",
+      "bom-ref": "volundex-artefact:volundex-setup-1.1.0.exe",
+      "name": "volundex-setup-1.1.0.exe",
+      "version": "1.1.0",
       "description": "NSIS 3.10 setup executable (per-machine, elevated). Self-extracting per-machine installer produced by makensis 3.10 (Unicode) from installer/volundex.nsi. RequestExecutionLevel admin, and the embedded manifest says requestedExecutionLevel level=\"requireAdministrator\": one UAC prompt. Installs to %ProgramFiles%\\Volundex for all users, writes the HKLM uninstall entry under the same ProductCode as the MSI. Same payload as the MSI but a different install scope and registry layout; the MSI is the per-machine artefact.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e3c846d808954dcd941af1f0bfb5030719e699053d4649cc75f9a89bac09f568"
+          "content": "82e1f19570c86310c4e848abe66b65ae31c6998393b71d702423eb8f8cff07bb"
         }
       ],
       "properties": [
         {
           "name": "volundex:path",
-          "value": "dist/volundex-setup-1.0.0.exe"
+          "value": "dist/volundex-setup-1.1.0.exe"
         },
         {
           "name": "volundex:role",
@@ -169,7 +169,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "2231949"
+          "value": "2453358"
         },
         {
           "name": "volundex:install-scope",
@@ -185,7 +185,7 @@
         },
         {
           "name": "volundex:uninstall-key",
-          "value": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}"
+          "value": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}"
         },
         {
           "name": "volundex:optional-components",
@@ -193,7 +193,7 @@
         },
         {
           "name": "volundex:signed",
-          "value": "false - unsigned at 1.0.0"
+          "value": "false - unsigned at 1.1.0"
         }
       ]
     },
@@ -201,13 +201,13 @@
       "type": "file",
       "bom-ref": "volundex-artefact:volundex.exe",
       "name": "volundex.exe",
-      "version": "1.0.0",
-      "description": "Portable single-file executable. The product itself: Release build, statically linked C/C++ runtime, symbols stripped, no external data files. Carries a VERSIONINFO resource (FileVersion and ProductVersion 1.0.0), which both installers read their version from. Runs from any directory and writes nothing unless asked to.",
+      "version": "1.1.0",
+      "description": "Portable single-file executable. The product itself: Release build, statically linked C/C++ runtime, symbols stripped, no external data files. Carries a VERSIONINFO resource (FileVersion and ProductVersion 1.1.0), which both installers read their version from. Runs from any directory and writes nothing unless asked to.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4ddd3677c43992ef30a8cd0f41228012b668a1f84b09bd247f8d0ab3fae0f4e2"
+          "content": "90bc4a185d45380e67611e0214615fbdacb7db91ee10593cbc80af54903773cf"
         }
       ],
       "properties": [
@@ -221,11 +221,11 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "6268928"
+          "value": "6995456"
         },
         {
           "name": "volundex:versioninfo",
-          "value": "FileVersion 1.0.0, ProductVersion 1.0.0"
+          "value": "FileVersion 1.1.0, ProductVersion 1.1.0"
         }
       ]
     },
@@ -233,13 +233,13 @@
       "type": "file",
       "bom-ref": "volundex-artefact:VolundexApp.exe",
       "name": "VolundexApp.exe",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "App launcher installed by both installers. Small window program (src/app_main.cpp) that the Start menu, the desktop shortcut and Explorer run. It starts volundex.exe from its own folder without a console window, waits until that is ready and ends. It opens no network connection and reads no user files.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3cdc4463b5a1ef7e472a31092292c8cf7e36393e7ec92213eb2001e779da9bf0"
+          "content": "16e49bd7e4ba3f29f58a559b523eb73e22858125834da4154a962fb54b2686e3"
         }
       ],
       "properties": [
@@ -257,7 +257,7 @@
         },
         {
           "name": "volundex:versioninfo",
-          "value": "FileVersion 1.0.0, ProductVersion 1.0.0"
+          "value": "FileVersion 1.1.0, ProductVersion 1.1.0"
         }
       ]
     },
@@ -265,7 +265,7 @@
       "type": "file",
       "bom-ref": "volundex-artefact:volundex-path.exe",
       "name": "volundex-path.exe",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "PATH helper shipped inside both installers. Small native helper (installer/path-helper.cpp) that the NSIS and MSI installers extract to a temporary directory to add or remove the install directory on the user PATH. It is distributed inside both installers, so it is listed here even though it is never installed permanently.",
       "scope": "required",
       "hashes": [
@@ -293,7 +293,7 @@
       "type": "file",
       "bom-ref": "volundex-web-assets",
       "name": "volundex-ui-assets",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Single-page UI compiled into the executable and served from a fixed in-memory table keyed by literal request path, so no request path is ever resolved against the filesystem.",
       "scope": "required",
       "properties": [
@@ -307,7 +307,7 @@
         },
         {
           "name": "volundex:bundle-sha256",
-          "value": "7c570bb63daa3ed00ccb1219698f3a6b9b970741d40ecdff62ad325dafc1f0c0"
+          "value": "797d5c4a07fd034b5440217e1264dac2e7e01066c1239ec2e0e7ece9e2915cb3"
         },
         {
           "name": "volundex:bundle-sha256-method",
@@ -319,12 +319,12 @@
           "type": "file",
           "bom-ref": "volundex-web:index.html",
           "name": "index.html",
-          "version": "1.0.0",
+          "version": "1.1.0",
           "scope": "required",
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "cd6e2efc55f583cc48f193d9493af89dce5217b9aa376ba2ea778bd798921151"
+              "content": "f324dc502dfe95402b03b0fa4bcdfa6a13b9a14dd9a4be26d5d11abab8d74b0b"
             }
           ],
           "properties": [
@@ -338,7 +338,7 @@
             },
             {
               "name": "volundex:size-bytes",
-              "value": "70602"
+              "value": "74158"
             },
             {
               "name": "volundex:embedded-in",
@@ -350,12 +350,12 @@
           "type": "file",
           "bom-ref": "volundex-web:app.js",
           "name": "app.js",
-          "version": "1.0.0",
+          "version": "1.1.0",
           "scope": "required",
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "b0b6ad35d1d5ecb86e7f7f377059ec3cc29044948c892f21fa8d7eb60c002dd3"
+              "content": "dd894f0bb1d067e96c3a98d4bbb3d16c0acf08dce62b3fac9374a373658f8a2e"
             }
           ],
           "properties": [
@@ -369,7 +369,7 @@
             },
             {
               "name": "volundex:size-bytes",
-              "value": "609903"
+              "value": "681277"
             },
             {
               "name": "volundex:embedded-in",
@@ -381,12 +381,12 @@
           "type": "file",
           "bom-ref": "volundex-web:styles.css",
           "name": "styles.css",
-          "version": "1.0.0",
+          "version": "1.1.0",
           "scope": "required",
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "a43f2a0f5dfd3b5330779cff06d08922e9c591ad1698570c0acf770c88f7af41"
+              "content": "4f05e6f387226000412d139981c7adfef9ab00ffcbae4c386e782b88b78fa1ed"
             }
           ],
           "properties": [
@@ -400,7 +400,7 @@
             },
             {
               "name": "volundex:size-bytes",
-              "value": "124969"
+              "value": "131308"
             },
             {
               "name": "volundex:embedded-in",
@@ -412,7 +412,7 @@
           "type": "file",
           "bom-ref": "volundex-web:favicon.ico",
           "name": "favicon.ico",
-          "version": "1.0.0",
+          "version": "1.1.0",
           "scope": "required",
           "hashes": [
             {
@@ -443,7 +443,7 @@
           "type": "file",
           "bom-ref": "volundex-web:icon.svg",
           "name": "icon.svg",
-          "version": "1.0.0",
+          "version": "1.1.0",
           "scope": "required",
           "hashes": [
             {
@@ -527,7 +527,7 @@
           "url": "https://nsis.sourceforge.io/"
         }
       ],
-      "description": "Compiled into volundex-setup-1.0.0.exe. Licence text: NOTICE."
+      "description": "Compiled into volundex-setup-1.1.0.exe. Licence text: NOTICE."
     },
     {
       "type": "library",
@@ -546,7 +546,7 @@
           "url": "https://wixtoolset.org/"
         }
       ],
-      "description": "Compiled into volundex-1.0.0.msi. Licence text: NOTICE."
+      "description": "Compiled into volundex-1.1.0.msi. Licence text: NOTICE."
     },
     {
       "type": "application",
@@ -607,7 +607,7 @@
       "bom-ref": "volundex-toolchain:wix-toolset",
       "name": "WiX Toolset",
       "version": "3.14.1.8722",
-      "description": "candle.exe and light.exe, used only to link dist/volundex-1.0.0.msi. Also recorded in the MSI's summary information as the creating tool. Build-time dependency only: used to produce the artefacts listed above and not redistributed with them.",
+      "description": "candle.exe and light.exe, used only to link dist/volundex-1.1.0.msi. Also recorded in the MSI's summary information as the creating tool. Build-time dependency only: used to produce the artefacts listed above and not redistributed with them.",
       "scope": "excluded",
       "properties": [
         {
@@ -625,7 +625,7 @@
       "bom-ref": "volundex-toolchain:nsis",
       "name": "NSIS",
       "version": "3.10 (Unicode)",
-      "description": "makensis.exe, used only to build dist/volundex-setup-1.0.0.exe. Build-time dependency only: used to produce the artefacts listed above and not redistributed with them.",
+      "description": "makensis.exe, used only to build dist/volundex-setup-1.1.0.exe. Build-time dependency only: used to produce the artefacts listed above and not redistributed with them.",
       "scope": "excluded",
       "properties": [
         {
@@ -648,7 +648,7 @@
       ]
     },
     {
-      "ref": "volundex-artefact:volundex-1.0.0.msi",
+      "ref": "volundex-artefact:volundex-1.1.0.msi",
       "dependsOn": [
         "volundex-artefact:VolundexApp.exe",
         "volundex-artefact:volundex.exe",
@@ -663,7 +663,7 @@
       ]
     },
     {
-      "ref": "volundex-artefact:volundex-setup-1.0.0.exe",
+      "ref": "volundex-artefact:volundex-setup-1.1.0.exe",
       "dependsOn": [
         "volundex-artefact:VolundexApp.exe",
         "volundex-artefact:volundex-path.exe",
