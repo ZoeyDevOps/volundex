@@ -210,6 +210,7 @@ the policy files. Use `--unregister-context-menu` if the opt-in menu was registe
 |---|---|---|
 | Both packages, inside and out | `deployment\Test-Both-Installers.ps1` | Every line `PASS`. The test installs nothing |
 | Install, repair, remove | `deployment\Installer-Battery3.ps1`, as administrator on a test computer | `RESULT 39 passed, 0 failed` |
+| Updating from 1.0.0 | `deployment\Elevated-Update.ps1 -Previous <folder>`, as administrator on a test computer without Volundex | Every line `PASS` |
 | Deleting | `deployment\Elevated-Delete.ps1`, as administrator on a test computer; it works on a virtual disk of its own | Every line `PASS` |
 | Parts list | `python tools/sbom.py --verify` | Every file matches |
 | Detection | `deployment\Detect-Volundex.ps1` after installing | Exit code 0 and one line with the version |

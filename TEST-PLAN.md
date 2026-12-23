@@ -96,6 +96,7 @@ You should see your change at the top of the list, and a workbook that opens in 
 | `deployment\Elevated-Checks.ps1` | The service, its token and the rule that the two installers do not mix |
 | `deployment\Elevated-AppInUse.ps1` | Updating and removing while the app is open |
 | `deployment\Elevated-Measure.ps1` | Scans with administrator rights, shadow copies, disk images, the change journal and the event log |
+| `deployment\Elevated-Update.ps1 -Previous <folder>` | Updating the real packages of version 1.0.0 to this version, for both packages. It keeps the PATH option and saved scans |
 | `deployment\Elevated-Delete.ps1` | Deleting: the real Recycle Bin, permanent deletes, links, protected places, policy and the service. It works on a virtual disk of its own |
 
 Each one ends with `RESULT n passed, 0 failed`. They install and remove Volundex, so do not run them on a computer that needs it.
