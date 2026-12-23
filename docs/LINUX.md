@@ -165,6 +165,7 @@ not available on this platform, rather than silently doing something else.
 | Drives / S.M.A.R.T. | `volundex drives`, `volundex drives --health` |
 | NTFS owner/ACL/ADS details | `--only-owner`, owner/ACL columns, alternate data streams |
 | Change watching | `volundex watch` |
+| Deleting files | `volundex delete`; Admin mode is not shown |
 | Not ported yet | `zip`, `chart`, `open`, `bench`, `excludes`, `find --content` (the web UI has content search), `--read-only` |
 | Windows installers | MSI, NSIS setup, `volundex-path.exe` |
 

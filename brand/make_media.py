@@ -19,11 +19,11 @@ TAGLINE = "See what fills your disk."
 GROW = ("<style>@media (prefers-reduced-motion:no-preference){.d{animation:d .8s cubic-bezier(.2,.7,.2,1) both;"
         "transform-origin:1040px 200px}.d2{animation-delay:.2s}.d3{animation-delay:.4s}"
         "@keyframes d{from{opacity:0;transform:scale(.88) rotate(-16deg)}}}</style>")
-PROMISES = [("Only reads", 134), ("Nothing leaves your PC", 236), ("Open source", 150)]
+PROMISES = [("Scans only read", 172), ("Nothing leaves your PC", 236), ("Open source", 150)]
 # Icon (32 x 32, lines only), title, one line.
 SAFETY = [
     ('<path d="M1 16C6 7 11 4 16 4s10 3 15 12c-5 9-10 12-15 12S6 25 1 16z"/><circle cx="16" cy="16" r="5"/>',
-     "It only reads", "Never deletes, moves or renames."),
+     "A scan only reads", "Deleting is off until you turn it on."),
     ('<path d="M3 5h26v17H3zM11 28h10M16 22v6"/><path d="M11 13.500l3.500 3.500 6.500-7"/>',
      "Your data stays home", "No account, tracking or update check."),
     ('<circle cx="10" cy="16" r="7"/><path d="M17 16h13v6M24 16v5"/>',

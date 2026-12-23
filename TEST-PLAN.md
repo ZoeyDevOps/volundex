@@ -1,6 +1,6 @@
 # Test it yourself
 
-A checklist for the person who has to approve Volundex. It takes about half an hour. Use a test computer for the steps marked
+A checklist for the person who has to approve Volundex. It takes about 45 minutes. Use a test computer for the steps marked
 **admin**. Write down what you see; if it is not what the table says, please [tell us](SUPPORT.md).
 
 What we tested ourselves on the current build is in the [test report](docs/RELEASE-RUN.md).
@@ -40,7 +40,23 @@ What we tested ourselves on the current build is in the [test report](docs/RELEA
 | Use only the keyboard: Tab, arrows, Enter, Escape | You can reach and use everything, and always see where you are |
 | Scan a folder you may not open | A message that names what could not be read |
 
-## 4. Save, compare and export
+## 4. Delete, on purpose (admin)
+
+Make a folder `D:\try` with a few files that nobody needs. If there is no `D:`, any folder on `C:` will do, but not inside `C:\Windows`.
+
+| Step | You should see |
+|---|---|
+| Start Volundex the normal way and press **Admin mode** | It explains that Volundex has to be started as administrator |
+| Start it as administrator, scan `D:\try`, right-click a file | **Delete…** is grey until Admin mode is on |
+| Turn on Admin mode, choose **Delete…**, press Escape | Nothing is deleted |
+| The same, and choose **Move to the Recycle Bin** | The file is in the Recycle Bin, and you can put it back |
+| Change a file in the folder, then delete the folder without a new scan | It refuses: the folder changed. Nothing is deleted |
+| Do nothing for ten minutes | Admin mode is off |
+| `volundex delete C:\Windows\win.ini --dry-run` | It refuses, also for an administrator |
+| Set the policy `allow-delete` to `false` and start again | Admin mode cannot be turned on any more |
+| Look at `%LOCALAPPDATA%\Volundex\audit.log` | A line for Admin mode and for every step of a delete |
+
+## 5. Save, compare and export
 
 ```powershell
 .\volundex.exe snapshot C:\Users --out before.volundex
@@ -52,7 +68,7 @@ What we tested ourselves on the current build is in the [test report](docs/RELEA
 
 You should see your change at the top of the list, and a workbook that opens in Excel without a warning.
 
-## 5. The local web API
+## 6. The local web API
 
 | Step | You should see |
 |---|---|
@@ -64,7 +80,7 @@ You should see your change at the top of the list, and a workbook that opens in 
 | `.\volundex.exe serve --bind 0.0.0.0` | It refuses and names the policy setting |
 | Look at `%LOCALAPPDATA%\Volundex\audit.log` | A line for every sign-in and refusal, never the token |
 
-## 6. Rules for the whole company (admin)
+## 7. Rules for the whole company (admin)
 
 | Step | You should see |
 |---|---|
@@ -72,7 +88,7 @@ You should see your change at the top of the list, and a workbook that opens in 
 | Try a deeper `--depth` as a user | It stays at your limit |
 | `deployment\Elevated-Policy.ps1` | Every line `PASS` |
 
-## 7. Automatic tests (admin, test computer only)
+## 8. Automatic tests (admin, test computer only)
 
 | Script | What it tests |
 |---|---|
@@ -80,6 +96,7 @@ You should see your change at the top of the list, and a workbook that opens in 
 | `deployment\Elevated-Checks.ps1` | The service, its token and the rule that the two installers do not mix |
 | `deployment\Elevated-AppInUse.ps1` | Updating and removing while the app is open |
 | `deployment\Elevated-Measure.ps1` | Scans with administrator rights, shadow copies, disk images, the change journal and the event log |
+| `deployment\Elevated-Delete.ps1` | Deleting: the real Recycle Bin, permanent deletes, links, protected places, policy and the service. It works on a virtual disk of its own |
 
 Each one ends with `RESULT n passed, 0 failed`. They install and remove Volundex, so do not run them on a computer that needs it.
 

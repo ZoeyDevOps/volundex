@@ -76,7 +76,7 @@ function showWelcome(on) {
   document.querySelector('.app').classList.toggle('is-start', !!on && !S.scanId);
   if (on && !S.scanId) {
     $('empty-title').textContent = xlate('welcome-title', 'See what fills your disk.');
-    $('empty-body').textContent = xlate('welcome-body', 'Choose a drive, or type a folder above. Volundex only reads: it never deletes, moves or sends anything.');
+    $('empty-body').textContent = xlate('welcome-body', 'Choose a drive, or type a folder above. Scanning only reads. Volundex sends nothing, and deletes nothing unless you turn on admin mode and confirm it.');
   }
 }
 

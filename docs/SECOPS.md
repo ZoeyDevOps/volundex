@@ -7,8 +7,8 @@ command line and the local web API. What was tested on the current build is in t
 
 **Imports of the shipped binary** (`llvm-objdump -p volundex.exe | grep 'DLL Name'`):
 
-`ADVAPI32`, `GDI32`, `KERNEL32`, `NETAPI32`, `ole32`, `SHELL32`, `USER32`, `VSSAPI`,
-`WINSPOOL`, `WS2_32`, and 13 `api-ms-win-crt-*` UCRT sets. **No** `wininet`, `winhttp`,
+`ADVAPI32`, `GDI32`, `KERNEL32`, `NETAPI32`, `ole32`, `PROPSYS`, `SHELL32`, `USER32`, `VERSION`,
+`VSSAPI`, `WINSPOOL`, `WS2_32`, and 13 `api-ms-win-crt-*` UCRT sets. **No** `wininet`, `winhttp`,
 `urlmon`, `dnsapi`, `bcrypt`, `mpr` (`grep -iE` returns nothing).
 
 | Capability | What provides it | When |
@@ -141,16 +141,17 @@ scan this resolves through that account's `LOCALAPPDATA`). One JSON line per eve
 | Field | Meaning |
 |---|---|
 | `ts` | UTC ISO-8601 (`...Z`) |
-| `action` | `scan.start`, `snapshot.write`, `scan.delete`, `auth.failure` (401/403), `request.rejected` (415/421), `bind.listen`, `bind.refused`, `bind.failed`, `settings.change` |
+| `action` | `scan.start`, `snapshot.write`, `scan.delete`, `admin.on`, `admin.off`, `delete.preview`, `delete.begin`, `delete.complete`, `delete.cancelled`, `delete.failed`, `delete.refused`, `auth.failure` (401/403), `request.rejected` (415/421), `bind.listen`, `bind.refused`, `bind.failed`, `settings.change` |
 | `method` / `path` | HTTP method and request path (**query string stripped**) or `SERVE`/CLI context |
 | `status` | HTTP status for API events; process exit code for bind refusals (`2`/`1`), `0` for listen/settings success |
 | `remote` | Peer `ip:port` for HTTP, `local` for CLI, `-` for process events |
 | `bytes` | Response body bytes (0 for non-HTTP events) |
 | `token` | Literal `"redacted"`; the token value is never written |
-| `detail` | Optional bounded detail (bind reason, settings action) |
+| `detail` | Optional bounded detail (bind reason, settings action; for a delete the kind, the number of items, the bytes, the account and the reason of a refusal) |
 
 **What is audited:** `POST /api/v1/scans`, `POST /api/v1/scans/{id}/snapshot`,
-`DELETE /api/v1/scans/{id}`, every 401/403 (and 415/421 gate rejection), `serve`
+`DELETE /api/v1/scans/{id}`, Admin mode on and off, every step of a delete from the page, the API and
+`volundex delete`, every 401/403 (and 415/421 gate rejection), `serve`
 startup/bind refusal/failure/listen, and CLI `settings import --apply` / `settings reset`
 (the HTTP API has **no settings-mutation endpoint**; CLI settings writes are
 `settings.change`, method `CLI`). Bodies and headers are never logged; the token is
@@ -237,8 +238,9 @@ REG_DWORD values; registry wins on the same key) and `%ProgramFiles%\Volundex\po
 (admin-writable). Unknown keys, wrong types or malformed JSON are a **hard error** (exit 2).
 Precedence: policy > CLI/user settings > defaults; a conflicting CLI/`--settings` value is
 refused. Keys: `engine`, `threads`, `priority`, `exclude`, `only-ext`, `only-newer`,
-`only-owner`, `only-archive-bit`, `max-depth`, `eventlog`, `schedule-minutes`, `allow-bind`.
-`allow-bind` defaults to false (loopback only).
+`only-owner`, `only-archive-bit`, `max-depth`, `eventlog`, `schedule-minutes`, `allow-bind`,
+`allow-delete`, `allow-permanent-delete`. `allow-bind` defaults to false (loopback only). The two delete keys
+default to true; set `allow-delete` to false where nobody may delete with Volundex.
 
 Example JSON (`%ProgramFiles%\Volundex\policy.json`):
 
@@ -267,7 +269,12 @@ key) that refuses admin edits for non-admins. Verify on the rebuilt binary: `vol
 Ordered, least destructive first:
 
 1. **Stop the listener/scan:** `Stop-Process -Name volundex -Force` (or `taskkill /IM volundex.exe /F`).
-   This revokes the token and stops any API activity; it does not remove files.
+   This revokes the token and stops any API activity; it does not remove files. A delete that is running stops
+   after the item it is working on.
+1b. **Stop deleting for everyone** if files were deleted that should not have been: set `allow-delete` to `false`
+   (`reg add "HKLM\SOFTWARE\Policies\Volundex" /v allow-delete /t REG_DWORD /d 0 /f`) and restart Volundex. Read
+   `audit.log` for `delete.begin` and `delete.complete`: time, account, kind and counts. Look in the Recycle Bin of that
+   account first. What was deleted permanently has to come from a backup.
 2. **Remove scheduled scans** (if `volundex schedule` was used): `schtasks /query /fo LIST /tn "Volundex nightly scan"`,
    then `schtasks /delete /f /tn "Volundex nightly scan"` or `volundex schedule --remove`.
    Check for other names (`Get-ScheduledTask | Where-Object TaskName -like '*Volundex*'`).
@@ -297,10 +304,11 @@ Ordered, least destructive first:
 | Listening socket on a non-loopback address | Routable exposure would put a disk inventory on the network | `Get-NetTCPConnection -State Listen` filtered to `volundex` PID; alert on `LocalAddress` not `127.0.0.1` |
 | Elevated `volundex.exe scan --engine mft` | Raw volume access; expected only where approved | EDR/Sysmon elevation + command line; correlate with change tickets |
 | `volundex.exe shares --remote …` and CLI UNC-target scans | Outbound-capable product paths | Process command line; network/SMB telemetry |
+| `volundex.exe delete` with `--admin-mode`, and `"action":"admin.on"` or `"delete.begin"` in the audit log | Someone deletes with administrator rights; `--yes` or `--confirm DELETE` in the command line means from a script | Process command line; audit log forwarder, or Event ID 1002 |
 | `volundex service install` / `service run` or the service `Volundex` | SCM service hosting (LocalSystem by default) | Service inventory; `Get-Service Volundex`; `HKLM\SYSTEM\CurrentControlSet\Services\Volundex` + its `Environment` value (token) |
 | `volundex scan --vss-create` | Creates/deletes shadow copies; elevated | EDR/Sysmon elevation + command line; VSS admin events |
 | `%LOCALAPPDATA%\Volundex\shares.json`, `search-templates.json`, `tasks\*.json` | User-curated share list, saved searches and task plans (plaintext) | FIM; review for unexpected shares/tasks/templates |
-| `%LOCALAPPDATA%\Volundex\audit.log` (+ `.1`, `.2`) | Who started scans, wrote snapshots, deleted scans, failed auth, bound/refused serve, changed settings; UTC ISO-8601 JSON lines | FIM + SIEM file forwarder; alert on `"action":"auth.failure"`, `bind.refused`, `bind.failed`, unexpected `snapshot.write`/`scan.delete`; watch rotation (8 MiB x 3 files) and unexpected deletion |
+| `%LOCALAPPDATA%\Volundex\audit.log` (+ `.1`, `.2`) | Who started scans, wrote snapshots, deleted scans, turned on Admin mode, deleted files, failed auth, bound/refused serve, changed settings; UTC ISO-8601 JSON lines | FIM + SIEM file forwarder; alert on `"action":"auth.failure"`, `bind.refused`, `bind.failed`, unexpected `snapshot.write`/`scan.delete`; watch rotation (8 MiB x 3 files) and unexpected deletion |
 | Event Log Application, source `Volundex`, ID 1001 | Failed CLI scans when `eventlog` is enabled | `wevtutil`/SIEM subscription |
 | Event Log Application, source `Volundex`, ID 1002 | Audit events from `serve` (API mutations, 401/403/415/421, bind listen/refused/failed) and non-audited failed serve requests (status >= 400) when `eventlog` is enabled | `wevtutil qe Application /q:"*[System[Provider[@Name='Volundex'] and (EventID=1001 or EventID=1002)]]" /rd:true /f:text`; SIEM subscription |
 | stderr diagnostics at `--log-level info` or `debug` | Operator-side trace of scan start/done, serve listen, audited API actions, every request in debug | Launcher/console capture (do not persist the banner URL; it contains the token) |

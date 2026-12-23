@@ -8,7 +8,7 @@ This is the long form of the table in the README. Two ground rules:
 
 ## The table
 
-| | **Volundex 1.0** | TreeSize Free | TreeSize Professional 9.9 | WinDirStat 2.9 | WizTree 4.35 |
+| | **Volundex 1.1** | TreeSize Free | TreeSize Professional 9.9 | WinDirStat 2.9 | WizTree 4.35 |
 |---|---|---|---|---|---|
 | **Licence** | Open source, Apache-2.0 | Closed, private use only | Closed, per user per year | Open source, GPL-3.0 | Closed, free for private use |
 | **Price for a business** | Free | Not allowed | From €41 per user per year | Free | From $100 per year for up to 5 staff |
@@ -18,7 +18,7 @@ This is the long form of the table in the README. Two ground rules:
 | **Duplicate finder** | By content, or by name, size, date | No | By content, or by name, size, date | By content | By name, size and date only |
 | **Compare two scans** | Yes | No | Yes | Not mentioned | Not mentioned |
 | **Owners and permissions** | Owners in the app; permissions in exports | Owner column | Yes, and it can change owners | Yes | Not mentioned |
-| **Delete, move or deduplicate** | No, by design | Not checked | Yes | Yes | Delete and rename |
+| **Delete, move or deduplicate** | Delete only: for an administrator, in [Admin mode](DELETE.md), Recycle Bin first | Not checked | Yes | Yes | Delete and rename |
 | **SharePoint, S3, Azure, Google Drive** | No | No | Yes | Not mentioned | Not mentioned |
 | **Report formats** | CSV, JSON, HTML, XML, XLSX, XLS, PDF, RTF, SQLite, text | PDF | CSV, HTML, Excel, PDF, SQLite, text | CSV, JSON | CSV, treemap image |
 | **E-mailed reports** | No | No | Yes | Not mentioned | Not mentioned |
@@ -34,7 +34,7 @@ This is the long form of the table in the README. Two ground rules:
 
 ## Speed, measured
 
-Middle time of three runs, one program at a time with nothing else running. The scans as administrator are from
+These numbers are from **version 1.0**. Middle time of three runs, one program at a time with nothing else running. The scans as administrator are from
 21 December 2026, the others from 20 December:
 
 | | **Volundex** | WizTree | WinDirStat | TreeSize |
@@ -67,12 +67,45 @@ Every single run is in [BENCHMARK-TREESIZE.md](BENCHMARK-TREESIZE.md).
 reports the difference, 37.7 GiB on this drive. With hard links counted the same way, its total was within 0.01% of
 TreeSize's.
 
+### Since version 1.0
+
+Version 1.1 reads folders in a better way when you are not an administrator. We timed it next to version 1.0 on 23 December 2026, on the same
+computer, as a normal user. **The other programs were not timed again**, so this does not say how far 1.1 is ahead of them.
+
+| Without administrator rights | Version 1.0 | Version 1.1 | |
+|---|---|---|---|
+| `C:\Windows`, 127,699 files | 3.0 s | **1.6 s** | 47% less |
+| All of `C:`, without two test folders | 8.7 s | **8.2 s** | 5% less |
+| The same `C:` with those two test folders | 74.5 s | **13.8 s** | 81% less |
+
+- **What changed.** Version 1.0 also asked for the short 8.3 name of every file, which nobody sees. For that, Windows has to look up each file on its own.
+  In one Windows folder with 39,281 files, leaving it out took the time from 2.1 seconds to 0.02.
+- **What to expect.** On a normal drive the gain is small, because opening the folders takes most of the time. It is large in folders with very many files.
+- **The two test folders** are more than 4,000 levels deep. Nobody has such folders by accident, so do not count on the last row. In
+  version 1.0 one of them alone took 44 seconds, now 7. On 20 December version 1.0 still read the whole drive in 15.0 seconds, with these folders. Since then this
+  computer opens very long paths more slowly. We do not know why.
+- **How.** `volundex bench --engine walk`, one run at a time, both versions in turn: three rounds for the first and last row, six for the
+  second, and the middle time. The information was in memory. The computer was in normal use, about a tenth busy. Both versions found the same files, folders and
+  bytes in `C:\Windows`, to the byte. The rest of `C:` changed a little during the test.
+
+**More threads are not faster.** Seconds for version 1.1, the middle of three rounds:
+
+| Threads | 1 | 4 | 8 | 16 | 24 | 32 |
+|---|---|---|---|---|---|---|
+| `C:\Windows` | 7.43 | 2.97 | 1.85 | 1.53 | 1.63 | 1.60 |
+| All of `C:`, without the test folders | – | – | 8.44 | 8.21 | 8.32 | 8.25 |
+| All of `C:`, with them | 45.07 | 18.55 | 13.34 | 13.55 | 13.99 | 13.77 |
+
+From 8 threads on the differences are small, and no number wins everywhere. So the standard is still one thread for every core. The single
+number for 1 thread on all of `C:` is one run.
+
 ## Where Volundex is ahead
 
 - **Speed.** The fastest of the four in the test above, both with and without administrator rights.
 - **Answers while you wait.** Folders, sizes and the ring chart fill in from the first moment of a scan. When Volundex
   reads the file table as administrator, folder sizes exist only at the end, so there you see counters for a few seconds.
-- **Safe to hand out.** Volundex only reads. Nobody can delete the wrong folder with it, and it sends nothing anywhere.
+- **Safe to hand out.** A scan only reads. Deleting is off until an administrator turns it on, it asks every time, and a policy can
+  [switch it off for everyone](DELETE.md#switch-it-off). Volundex sends nothing anywhere.
 - **Built to be automated.** The app, the command line and the API run on the same engine: start scans, search, export
   and compare from scripts, and collect metrics with Prometheus.
 - **Scans that last.** A saved scan is a documented format. `volundex diff` shows what grew, whichever method made the
@@ -85,17 +118,34 @@ TreeSize's.
 - **TreeSize Professional** scans SharePoint, Google Drive, Amazon S3, Azure, WebDAV, Outlook and Linux over SSH. It can
   clean up, deduplicate and change owners, sends reports by e-mail, speaks 24 languages and comes with support. It has
   25 years of field experience. If you need any two of those, it is worth its price.
-- **WinDirStat** is mature, free and open source. It can delete and move what it finds, and it shows permissions in the app.
+- **WinDirStat** is mature, free and open source. It can also move what it finds, and it shows permissions in the app.
 - **WizTree** is nearly as fast as Volundex, or as fast on another computer, and it is available for Windows, Linux and macOS.
 
 ## What Volundex does not do
 
-- **No cloud or remote stores.** It scans what Windows can open as a path, network shares included.
-- **No clean-up.** It shows an item in Explorer; deleting is up to you.
-- **No permissions in the app.** Owners have their own view; permissions appear only in exports (`--columns acl`).
+We keep a list of 130 functions of TreeSize Professional, the program here that can do the most. Counted again for 1.1 on 23 December 2026,
+Volundex has **111 of them completely, 8 partly and 11 not**. Deleting a file by hand is not on that list.
+
+**Left out on purpose, also in 1.1:**
+
+- **No cloud or remote stores:** SharePoint, Google Drive, Amazon S3, Azure, WebDAV, Outlook, SSH or phones, and no sign-in for them.
+  Volundex scans what Windows can open as a path, network shares included. A program that never connects to the internet is worth more to us.
+- **No overview of all your computers.** There is no central server or index. Each computer is scanned on its own; the API and the exports are
+  there to combine them.
+- **No automatic clean-up.** Volundex does not delete on a schedule or from a search result, and does not replace double files with links.
+  It deletes what a person selects and confirms. It does not move, rename or wipe files.
 - **No e-mail.** A scheduled scan writes its report to a folder.
-- **No roll-up across computers.** Each computer is scanned on its own; the API and exports are there to combine them.
-- **No support contract.**
+- **No automatic updates and no crash reports**, because both need the internet. There is no licence to activate either.
+- **No ribbon.** The window is a page that lives inside the program.
+
+**Not there yet:**
+
+- **Dragging a folder** from Explorer into the window.
+- **Permissions in the app.** Owners have their own view; permissions appear only in exports (`--columns acl`).
+- **Partly there:** 31 columns, and not every property that Explorer knows; search on author, title, company, camera and software, and
+  not on tags; charts as PNG and BMP, and not as JPEG or GIF; new sheets in `.xlsx`, and not in `.xls`; five languages, and not 24;
+  installing for the whole computer, and not for one user; a PDF without charts; and a list of double files to keep, without a step that acts on it.
+- **A support contract.**
 - **Less field experience.** Volundex is new. Its file-table reader was tested on one large drive, on small test volumes
   and with `volundex selftest`, but not on ReFS, 4K-native, BitLocker or deduplicated volumes.
 

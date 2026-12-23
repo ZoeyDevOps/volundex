@@ -33,8 +33,8 @@ you want to stay anonymous. There is no bug bounty: Volundex has no income.
 
 | Version | Security fixes |
 |---|---|
-| Newest 1.0.x | Yes |
-| Older 1.0.x | No, please update to the newest one |
+| The newest version, 1.1 | Yes |
+| Older versions | No, please update to the newest one |
 | Before 1.0 | No |
 
 Volundex never looks for updates by itself. To hear about a new version, choose **Watch > Custom > Releases** on this page.
@@ -58,16 +58,18 @@ to it. The [threat model](docs/THREAT-MODEL.md) has the details.
 - **Path traversal is structurally prevented.** The UI is embedded into the binary at build time and served from a fixed in-memory table keyed by literal request path. No request path is ever concatenated onto a filesystem path, so `..`, UNC paths, ADS suffixes and encoded separators cannot escape anything — there is nothing to escape to. A request that does not match a route returns 404.
 - **A token protects the API by default.** `volundex serve` listens on `127.0.0.1` unless you pass `--bind`, and it generates an API token at start-up unless you give your own with `--token` (`--no-token` turns this off and is not recommended). Every request that does not present the token is rejected with `401` — accepted forms are `Authorization: Bearer TOKEN` and an `HttpOnly` cookie. A browser gets that cookie from a sign-in link that works once, or by entering the token. The token is never part of an address, and neither the link nor the token is printed when the output goes to a file. This is authentication, not encryption: the API speaks plain HTTP and the documentation says so. Tunnel it if it must cross a network you do not control.
 - **No self-elevation.** MFT mode *uses* administrator rights that the process already holds. Volundex never calls `ShellExecute` with `runas`. `scripts\run-elevated.ps1` is a user-invoked `Start-Process -Verb RunAs`, so elevation only ever happens through a UAC prompt the user sees and approves. An unprivileged Volundex stays unprivileged, whatever it is asked to scan.
-- **Privileged changes happen only on an explicit command.** A scan, `serve` or an export never touches system configuration. Four opt-in commands do, and they are the privileged surface to review:
+- **Privileged changes happen only on an explicit command.** A scan, `serve` or an export never touches system configuration. Four opt-in commands do. Together with deleting (below) they are the privileged surface to review:
   - `volundex service install` (administrator) creates the `Volundex` Windows service: auto-start, **runs as LocalSystem**, serves the loopback API on `127.0.0.1` with a token. The token and port live in the service key's `Environment` value under `HKLM\SYSTEM\CurrentControlSet\Services\Volundex`, which gets a protected SYSTEM + Administrators DACL before the token is written. The command refuses to register an executable that a non-administrator could replace, or plant a DLL beside, so install from `%ProgramFiles%\Volundex` (the MSI or setup puts it there). `volundex service uninstall` removes it.
   - `volundex schedule` registers scans with Task Scheduler via `%SystemRoot%\System32\schtasks.exe`, always started by its absolute path. Tasks it generates run as the creating user with an interactive token at least privilege (`InteractiveToken`, `LeastPrivilege`). `schedule --import-task FILE --apply` registers a task from an XML file as given, so review the file first. `schedule --remove` deletes a task.
   - `--register-source` (administrator) registers the `Volundex` Event Log source under `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application`. There is no unregister command: delete that `Volundex` key to remove it.
   - `--register-context-menu` adds "Analyse with Volundex" under `HKCU`, or under `HKLM` for all users with `--machine` (administrator). `--unregister-context-menu` removes it.
 
-  `--restricted-mode` (or `VOLUNDEX_RESTRICTED=1`) refuses `schedule` create/remove, the context menu and `--register-source` on managed machines.
+  `--restricted-mode` (or `VOLUNDEX_RESTRICTED=1`) refuses `schedule` create/remove, the context menu, `--register-source` and deleting on managed machines.
 - **No telemetry and no network egress.** The process opens no outbound connections: no update check, no crash upload, no analytics, no DNS lookups. The only socket it creates is the listening socket for `serve`. This is verifiable — run it with a network monitor, or read `src/http.cpp`.
 - **Snapshots and request bodies are untrusted input.** A `.volundex` file is a binary format that may have been produced by anything. The reader validates the header, version and lengths, and fails to load rather than parsing past a boundary. HTTP bodies are size-limited, `Content-Length` only, with capped request line and header sizes.
-- **Read-only by construction.** Volundex does not delete, move, rename, compress or write to scanned paths. Exports and snapshots are written only where `--json`, `--csv`, `--html`, `--snapshot`, `--out` or the API's snapshot endpoint point them.
+- **Scans are read-only.** No scan opens a file or folder for writing. Volundex does not move, rename, compress or write in scanned paths.
+- **Deleting is one separate, guarded path.** It exists on Windows only, in a process that already has administrator rights, after someone turned on Admin mode, which ends after ten unused minutes. Every delete is previewed, compared with the disk again, and confirmed. The Recycle Bin is the default, and a permanent delete needs the typed word `DELETE`. Windows, drive roots and boot files are always refused, and links are never followed. It is off in the Windows service, in restricted and read-only mode, without a token, and when a policy says so. Admin mode prevents accidents; it is not a security boundary against someone who is already administrator. [The details](docs/DELETE.md).
+- **Output goes where you point it.** Exports and snapshots are written only where `--json`, `--csv`, `--html`, `--snapshot`, `--out` or the API's snapshot endpoint point them.
 
 ## Outside our promise
 

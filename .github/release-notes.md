@@ -11,7 +11,7 @@ See what fills your disk. Fast, free and open source.
 ### Good to know
 
 - **Windows may ask if you trust it.** These files are not signed yet, so Windows does not know them. Check your download first, as shown below.
-- **It only reads.** Volundex never deletes, moves or changes your files.
+- **A scan only reads.** Deleting is off until an administrator turns it on, and it asks every time. [How it works](https://github.com/ZoeyDevOps/volundex/blob/main/docs/DELETE.md).
 
 ### Check your download
 

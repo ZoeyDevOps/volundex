@@ -12,6 +12,7 @@ It covers the app window. The command line prints plain text.
 - **A text for every picture.** The chart has a description, the selected part is read out, and the same data is in the list next to it.
 - **Names and roles.** Folders are a tree, contents are a grid, and every button and field has a name.
 - **Contrast.** Text has at least 5.4 to 1 in both themes; the guideline asks 4.5. All measured values are in [UI-CONTRAST.md](UI-CONTRAST.md).
+- **Careful with deleting.** The question starts on **Cancel**, Tab stays inside it, Escape closes it, and afterwards you are back in the list.
 - **Never colour alone.** A state has a word, a difference has a plus or minus, and a chart has labels.
 - **Zoom and small windows.** The page works from 320 pixels wide, without sideways scrolling, and with wider text spacing.
 - **Your Windows settings.** Volundex follows dark mode, high contrast and "reduce motion".
@@ -26,7 +27,7 @@ It covers the app window. The command line prints plain text.
 | Enter | Open the folder |
 | Space | Select it |
 | Backspace | One folder up |
-| Shift+F10 | The menu of the selected item |
+| Shift+F10 | The menu of the selected item, with **Delete…** in Admin mode. No key deletes by itself |
 | / | Go to search (can be switched off under Help) |
 | Escape | Close a menu or dialog; go up on the chart |
 

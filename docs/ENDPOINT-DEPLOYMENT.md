@@ -143,7 +143,7 @@ powershell -NoProfile -File Detect-Volundex.ps1
   about 5 seconds after its last window closes, or after 5 minutes without a sign of life if the browser crashed.
   Application control (WDAC, AppLocker) must allow both programs.
 - **Imports** (release payload): `ADVAPI32`, `GDI32`, `KERNEL32`, `NETAPI32`, `ole32`,
-  `SHELL32`, `USER32`, `VSSAPI`, `WINSPOOL`, `WS2_32` + 13 UCRT `api-ms-win-crt-*`. No
+  `PROPSYS`, `SHELL32`, `USER32`, `VERSION`, `VSSAPI`, `WINSPOOL`, `WS2_32` + 13 UCRT `api-ms-win-crt-*`. No
   `wininet`/`winhttp`/`urlmon`/`dnsapi`. `WS2_32` is the loopback listener; `NETAPI32` is
   `volundex shares [--remote HOST]`; `VSSAPI` maps existing shadow copies.
 - **No network** by default: loopback listener only (`127.0.0.1`, OS-chosen port). No telemetry,
@@ -208,7 +208,8 @@ the policy files. Use `--unregister-context-menu` if the opt-in menu was registe
 
 | What | Command | You should see |
 |---|---|---|
-| Both packages, inside and out | `deployment\Test-Both-Installers.ps1` | Every line `PASS`; it only reads |
-| Install, repair, remove | `deployment\Installer-Battery3.ps1`, as administrator on a test computer | `RESULT 35 passed, 0 failed` |
+| Both packages, inside and out | `deployment\Test-Both-Installers.ps1` | Every line `PASS`. The test installs nothing |
+| Install, repair, remove | `deployment\Installer-Battery3.ps1`, as administrator on a test computer | `RESULT 39 passed, 0 failed` |
+| Deleting | `deployment\Elevated-Delete.ps1`, as administrator on a test computer; it works on a virtual disk of its own | Every line `PASS` |
 | Parts list | `python tools/sbom.py --verify` | Every file matches |
 | Detection | `deployment\Detect-Volundex.ps1` after installing | Exit code 0 and one line with the version |

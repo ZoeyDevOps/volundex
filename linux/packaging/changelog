@@ -1,3 +1,11 @@
+volundex (1.1.0) unstable; urgency=medium
+
+  * The shared program is version 1.1.0. Deleting files, new in this version,
+    is for Windows only; "volundex delete" says so and changes nothing.
+  * The script of the page is split into smaller files. It works as before.
+
+ -- The Volundex Authors <volundex@localhost>  Wed, 23 Dec 2026 12:00:00 +0000
+
 volundex (1.0.0) unstable; urgency=medium
 
   * First Linux (Ubuntu 24.04) build of Volundex.

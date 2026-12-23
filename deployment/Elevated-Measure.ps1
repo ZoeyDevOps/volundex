@@ -208,6 +208,33 @@ if (-not $SkipMft) {
     Check 'speed ratio matches selected rates exactly when eligible' $valid "eligible=$eligible available=$($record.comparison.available)"
   } else { Check 'benchmark wrote its measurement record' $false '' }
   if (Test-Path $json) { Copy-Item $json (Join-Path $env:TEMP 'volundex-elevated-measure-bench.json') -Force }
+
+  # How long does it take to bring a saved scan up to date, next to a new scan?
+  # Only on a throw-away test computer a missing journal is made on the system drive.
+  Say ''; Say '== a saved scan brought up to date, next to a new scan'
+  & fsutil.exe usn queryjournal $vol 2>&1 | Out-Null; $journal = $LASTEXITCODE -eq 0
+  if (-not $journal -and $env:CI) { & fsutil.exe usn createjournal m=33554432 a=8388608 $vol 2>&1 | Out-Null; $journal = $LASTEXITCODE -eq 0 }
+  if ($journal) {
+    $saved = Join-Path $work 'whole.volundex'; $other = Join-Path $work 'other.volundex'; $few = Join-Path $work 'few'
+    New-Item -ItemType Directory -Path $few -Force | Out-Null
+    function Timed([string[]]$a) { $c = [Diagnostics.Stopwatch]::StartNew(); $x = Volundex $a; $x.secs = $c.Elapsed.TotalSeconds; $x }
+    function Middle($v) { @($v | Sort-Object)[1] }
+    $x = Volundex (@('scan', "$vol\", '--engine', 'mft', '--usn', '--snapshot', $saved) + $base)
+    Check 'the whole drive is saved with its position in the journal' ($x.rc -eq 0 -and $x.out -notmatch 'warning: --usn') "rc=$($x.rc)"
+    $up = @(); $table = @(); $folders = @(); $good = $true
+    foreach ($round in 1..3) {
+      foreach ($i in 1..50) { [IO.File]::WriteAllText("$few\$round-$i.txt", "round $round") }
+      $r = Timed @('refresh', $saved)
+      $m = Timed (@('scan', "$vol\", '--engine', 'mft', '--snapshot', $other) + $base)
+      $w = Timed (@('scan', "$vol\", '--engine', 'walk', '--snapshot', $other) + $base)
+      $added = [int]('0' + [regex]::Match($r.out, '(\d+) added').Groups[1].Value)
+      $good = $good -and $r.rc -eq 0 -and $m.rc -eq 0 -and $w.rc -eq 0 -and $added -ge 50
+      $up += $r.secs; $table += $m.secs; $folders += $w.secs
+      Say ('  round {0}: refresh {1:N2} s ({2} added), new scan from the file table {3:N2} s, new scan folder by folder {4:N2} s' -f $round, $r.secs, $added, $m.secs, $w.secs)
+    }
+    Check 'refresh finds 50 new files on the whole drive, three times' $good (Short $r.out)
+    Check 'refresh takes less time than a new scan folder by folder' ((Middle $up) -lt (Middle $folders)) ('middle of three, with saving: refresh {0:N2} s, file table {1:N2} s, folder by folder {2:N2} s' -f (Middle $up), (Middle $table), (Middle $folders))
+  } else { Say "  skipped: $vol has no change journal" }
   }
 }
 

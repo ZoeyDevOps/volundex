@@ -4,7 +4,8 @@ For the person who checks software before it goes on a computer. You do not have
 statement has a command next to it that shows the evidence.
 
 Volundex is a disk inventory tool that runs on the computer itself. It reads the names, sizes and dates of files, keeps the
-result in memory, and writes a saved scan or an export only when you ask for one. It has no cloud part, account, update
+result in memory, and writes a saved scan or an export only when you ask for one. An administrator can also delete files with
+it, in a separate mode that is off by default. It has no cloud part, account, update
 check or telemetry.
 
 See also: [compliance (ISO 27001, CRA, GDPR)](COMPLIANCE.md) · [threat model](THREAT-MODEL.md) · [report a problem](../SECURITY.md)
@@ -21,9 +22,20 @@ See also: [compliance (ISO 27001, CRA, GDPR)](COMPLIANCE.md) · [threat model](T
 | **Out (network)** | **Nothing.** No call-home, no update check, no crash report, no licence check | — |
 | **In (network)** | HTTP requests from a browser on the same machine, to its own loopback listener | `127.0.0.1` (OS-chosen port by default; `--port N` pins one) |
 
-Volundex never writes to the paths it scans. It opens directories and files for reading only.
-There is no delete, move, rename or "clean up" function in the product — deliberately, since
-that is where a bug becomes data loss.
+A scan never writes to the paths it reads. It opens directories and files for reading only, and there is no function to move or
+rename anything.
+
+**There is one function that destroys data: deleting in Admin mode.** It is kept apart on purpose, since that is where a bug
+becomes data loss:
+
+- It needs a process that already has administrator rights, and someone who turns it on. It ends after ten unused minutes and is never saved.
+- What will go is shown, read from the disk again and confirmed. When anything changed, nothing is deleted.
+- The Recycle Bin is the default. A permanent delete is a separate step with a typed word, and never a fallback.
+- Windows, drive roots and boot files are always refused. Links are not followed.
+- The Windows service, schedules, restricted mode, read-only mode and an API that is open to other computers do not have it.
+- The policy `allow-delete=false` takes it away for everyone.
+
+[Deleting files](DELETE.md) has the details, the limits and what can still go wrong.
 
 ## 2. Network surface — one loopback listener, no client
 
@@ -67,6 +79,7 @@ Windows web client. To see it in action, watch the program in Resource Monitor o
 |---|---|---|
 | Walker (default) | **No** | Ordinary directory reads as the signed-in user |
 | MFT | Yes, if you start it elevated | Reading a raw NTFS volume requires `SeManageVolume`-class access |
+| Admin mode (deleting) | Yes, if you start it elevated and turn it on | So that deleting is always a decision, also for files you could delete yourself |
 
 Volundex never requests elevation itself. There is no UAC prompt, no service, no scheduled
 task, no driver and no privileged helper. `scripts\run-elevated.ps1` is a convenience
@@ -84,7 +97,8 @@ different credentials.
 | `.volundex` snapshot files | A malicious snapshot could be crafted | Every offset, length and node count is bounds-checked against its buffer; implausible values are rejected; treated as untrusted input in review |
 | NTFS `$MFT` parsing | Reads structures the OS wrote, but a corrupted volume can carry anything | Record size validated as a power of two; update-sequence fixups verified; every attribute walk capped by the record's `bytes_in_use` |
 | JSON request bodies | Hand-written reader | Accepts only the small shapes the UI sends; malformed input falls back to defaults and is then rejected by path validation |
-| Executable code (PE) | Exploit mitigations that a baseline audit checks | Control Flow Guard function table present (`GuardFlags 0x10500`, 1,396 entries), ASLR with high entropy, DEP, and stack protection (`-fstack-protector-strong`); the non-MSVC build compiles with `-mguard=cf -fstack-protector-strong` and links `-mguard=cf`; verify with `llvm-readobj --coff-load-config .\volundex.exe` |
+| Deleting | Only from this machine, in an elevated process with Admin mode on | A second token, a plan that works once, a comparison with the disk, and deletes through an open handle instead of a name; see [the threats](THREAT-MODEL.md#b5-deleting) |
+| Executable code (PE) | Exploit mitigations that a baseline audit checks | Control Flow Guard function table present (`GuardFlags 0x10500`, more than 1,300 entries), ASLR with high entropy, DEP, and stack protection (`-fstack-protector-strong`); the non-MSVC build compiles with `-mguard=cf -fstack-protector-strong` and links `-mguard=cf`; verify with `llvm-readobj --coff-load-config .\volundex.exe` |
 
 ### Loopback is not per-user isolation
 

@@ -46,12 +46,13 @@ We gave four programs the same full drive and a stopwatch.
 
 No administrator rights? Volundex was still first: 15.0 seconds, against 16.3, 26.0 and 41.9.
 
-<sub>This was one fast PC, so your times will differ. Without administrator rights the lead over WizTree is small. [See every run and how we tested](docs/COMPARISON.md#speed-measured), then try it on your own drive.</sub>
+<sub>This was version 1.0 on one fast PC, so your times will differ. Without administrator rights the lead over WizTree is small. [See every run and how we tested](docs/COMPARISON.md#speed-measured), then try it on your own drive.</sub>
 
 ## Why you will like it
 
 - **You see it at once.** A clear picture of your disk. The biggest folders get their own colour.
 - **No waiting.** Folders and sizes fill in while the scan is still running.
+- **Clean up with care.** New in 1.1: send what you find to the Recycle Bin, in an [Admin mode](docs/DELETE.md) that is off until you need it.
 - **Find old files.** One strip shows what nobody has touched for years.
 - **Find double files.** Volundex compares what is inside the files, not only their names.
 - **See what grew.** Save a scan today, compare it next month.
@@ -88,26 +89,36 @@ Blocks, 3D blocks and a pie are one click away.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/safety-dark.svg">
-  <img src="docs/media/safety-light.svg" alt="Six promises: it only reads, your data stays on your computer, a sign-in link works once, the code is open, every build gives the same file, and there is a full parts list" width="100%">
+  <img src="docs/media/safety-light.svg" alt="Six promises: a scan only reads, your data stays on your computer, a sign-in link works once, the code is open, every build gives the same file, and there is a full parts list" width="100%">
 </picture>
 
-Some disk tools have a delete button. One wrong click and your files can be gone. Volundex has no such button.
+In some disk tools, one wrong click can cost you your files. In Volundex deleting is off until an administrator turns it on. Then it
+shows what will go, asks every time, and uses the Recycle Bin unless you say otherwise.
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/delete-dark.png">
+  <img src="docs/media/delete-light.png" alt="The question before a delete: which folder, how many files and how much space, whose Recycle Bin it goes to, and the buttons Cancel and Move to the Recycle Bin" width="60%">
+</picture>
+
+</div>
 
 | The promise | Check it yourself |
 |---|---|
-| **It only reads.** It never deletes, moves or renames anything in the folders you scan. | [How it works inside](docs/ARCHITECTURE.md) |
+| **A scan only reads.** Deleting is a separate step: off by default, for administrators only, and never without a question. | [How deleting works, and what it refuses](docs/DELETE.md) |
 | **Nothing leaves your computer.** There is no account, tracking or update check, and no code that could call home. | [Seven checks to run](docs/SECURITY-POSTURE.md#8-check-it-yourself) |
 | **Only you can open it.** The window needs a sign-in link that works once. Others on the same PC are kept out. | [Who can reach the API](docs/SECURITY-POSTURE.md#loopback-is-not-per-user-isolation) |
 | **You get what we built.** Anyone can build the same file, byte for byte. | [Build it twice](docs/REPRODUCIBLE-BUILDS.md) |
 | **No hidden parts.** Every part inside is on one list. | [Parts list (SBOM)](sbom/volundex.cdx.json) |
-| **It is tested.** Every change must pass more than 1,400 checks on Windows, more than 1,000 on Linux, and a test with damaged files. | [Test results](docs/RELEASE-RUN.md) |
+| **It is tested.** Every change must pass more than 1,600 checks on Windows, more than 1,000 on Linux, and a test with damaged files. | [Test results](docs/RELEASE-RUN.md) |
 
 **Working with ISO 27001, the Cyber Resilience Act or the GDPR?** [This page](docs/COMPLIANCE.md) shows, control by control, what Volundex covers, what is left for you, and what is still open.
 
 ## Get started
 
 > [!NOTE]
-> Version 1.0.0 is in its last tests. The installers will appear on the [Releases](https://github.com/ZoeyDevOps/volundex/releases) page. Until then you can build it yourself in a few minutes.
+> This page describes version 1.1.0, which is in its last tests. Finished versions are on the [Releases](https://github.com/ZoeyDevOps/volundex/releases) page. You can also build it yourself in a few minutes.
 
 You need [CMake](https://cmake.org/download/) 3.25 or newer, [Ninja](https://ninja-build.org/) and clang from [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases).
 
@@ -130,6 +141,7 @@ volundex top D:\ --count 10                          # the 10 biggest files
 volundex dupes C:\Users --by content                 # files you have twice
 volundex find C:\ --query "size:>1G mtime:<30d"      # big and recent
 volundex diff last-month.volundex today.volundex     # what grew?
+volundex delete D:\old --dry-run                     # what would go? changes nothing
 ```
 
 The [guide](docs/GUIDE.md) has every command and option.
@@ -137,7 +149,7 @@ The [guide](docs/GUIDE.md) has every command and option.
 ## Made for companies too
 
 - **Easy to roll out:** silent MSI and setup, with ready scripts for [Microsoft Intune](docs/ENTERPRISE-DEPLOYMENT.md).
-- **You stay in control:** a [Group Policy template](docs/POLICY.md) with 12 settings that users cannot loosen.
+- **You stay in control:** a [Group Policy template](docs/POLICY.md) with 14 settings that users cannot loosen. One of them switches deleting off for everyone.
 - **Fits your tools:** ten export formats, a [local web API](docs/GUIDE.md#http-api) and Prometheus metrics.
 - **Runs on a schedule:** through Task Scheduler or as a Windows service.
 - **Ready for your security team:** [ISO 27001 mapping](docs/COMPLIANCE.md), [security overview](docs/SECURITY-POSTURE.md), [threat model](docs/THREAT-MODEL.md) and an audit log.
@@ -153,8 +165,10 @@ The [guide](docs/GUIDE.md) has every command and option.
 | **Finds double files by content** | **Yes** | No | Yes | Yes |
 | **Compares two scans** | **Yes** | – | – | Yes |
 | **Web API and Prometheus** | **Yes** | – | – | No |
-| **Can never delete your files** | **Yes** | No | No | No |
+| **Deleting is off until you turn it on** | **Yes** | – | – | – |
 | **Scans SharePoint, S3 and other clouds** | No | – | – | Yes |
+
+**Left out on purpose:** scanning cloud stores, one overview of all your computers, automatic clean-up, reports by e-mail and automatic updates. [Why, and what else is missing](docs/COMPARISON.md#what-volundex-does-not-do).
 
 <sub>From the makers' own pages, read on 20 December 2026. A dash means they do not mention it. We lose a few rows too: [the full, honest comparison](docs/COMPARISON.md).</sub>
 
@@ -163,7 +177,7 @@ The [guide](docs/GUIDE.md) has every command and option.
 <details>
 <summary><b>Does it delete my files?</b></summary><br>
 
-No. Volundex only looks. Right-click a file to show it in Explorer, and decide there what you want to do with it.
+Not by itself. A scan only reads. If you want to clean up, start Volundex as administrator and turn on Admin mode. It then shows what will go, asks every time, and uses the Recycle Bin unless you choose otherwise. Your company can switch deleting off. [How it works](docs/DELETE.md).
 </details>
 
 <details>
@@ -201,6 +215,7 @@ Not today. Volundex runs on Windows 10 and 11, and on Ubuntu and Debian.
 | I want to… | Read |
 |---|---|
 | know every command and option | [Guide](docs/GUIDE.md) |
+| delete what I found, safely | [Deleting files](docs/DELETE.md) |
 | install it on many computers | [Company rollout](docs/ENTERPRISE-DEPLOYMENT.md) · [Installers](docs/ENTERPRISE-INSTALL.md) |
 | check that it is safe | [Security overview](docs/SECURITY-POSTURE.md) · [Threat model](docs/THREAT-MODEL.md) · [Report a problem](SECURITY.md) |
 | fill in an audit | [Compliance](docs/COMPLIANCE.md) · [Parts and licences](docs/PROVENANCE.md) |

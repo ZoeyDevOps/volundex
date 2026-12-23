@@ -153,6 +153,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Draft release check regression' }
           python tools/check_delete_engine.py
           if ($LASTEXITCODE -ne 0) { throw 'The delete code uses a call that it must not use' }
+          python tools/check_claims.py
+          if ($LASTEXITCODE -ne 0) { throw 'A page or the app says something about deleting that is not true' }
           python tools/check_admx.py
           if ($LASTEXITCODE -ne 0) { throw 'The policy template does not match the program' }
           python tools/check_scan_errors.py --exe build/volundex.exe

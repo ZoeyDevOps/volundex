@@ -94,8 +94,8 @@ the list of saved network shares. `volundex selftest` covers the helpers and the
   `--list`, `--remove`, `--enable`, `--disable`, `--run`, `--export-task` and
   `--import-task` were already present.
 - Not implemented by design: the file-ops and scheduled search post-action tabs
-  (move/delete/recycle/zip/execute) — destructive automation, the capability matrix
-  §4. Everything else in the scheduler tabs row (options, export, advanced,
+  (move/delete/recycle/zip/execute). A schedule never deletes: that takes a person who
+  looks at the preview, see [Deleting files](DELETE.md). Everything else in the scheduler tabs row (options, export, advanced,
   command line, schedule, all tasks) is covered by the existing flags plus the
   export destination and interval above.
 - Selftests: `schedule/plan-out-roundtrip`, `schedule/plan-out-with-dir-refused`,

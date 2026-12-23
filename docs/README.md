@@ -5,6 +5,7 @@ Start with the [guide](GUIDE.md). The rest is here when you need it.
 | Use it | |
 |---|---|
 | [Guide](GUIDE.md) | Every command, option and web address, with examples |
+| [Deleting files](DELETE.md) | Admin mode, the Recycle Bin, what is refused, and how to switch it off |
 | [Linux](LINUX.md) | Ubuntu and Debian, the package and the service |
 | [Compare](COMPARISON.md) | Volundex next to WizTree, WinDirStat and TreeSize, with our own weak points |
 | [Accessibility](ACCESSIBILITY.md) | Keyboard, contrast, screen readers and what is missing |
@@ -14,7 +15,7 @@ Start with the [guide](GUIDE.md). The rest is here when you need it.
 | [Company rollout](ENTERPRISE-DEPLOYMENT.md) | Intune, rings, updates, going back and costs |
 | [Installers](ENTERPRISE-INSTALL.md) | MSI and setup: silent commands, detection and exit codes |
 | [Endpoint tools](ENDPOINT-DEPLOYMENT.md) | Recipes for Intune, Configuration Manager and Group Policy |
-| [Policy](POLICY.md) | The 12 settings an administrator can lock |
+| [Policy](POLICY.md) | The 14 settings an administrator can lock |
 | [Why Volundex](WHY-VOLUNDEX.md) | One page for the person who decides |
 
 | Check it | |

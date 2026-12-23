@@ -61,7 +61,8 @@ Every line is something Volundex can do, with the command that shows it.
 | Compression-ratio summary | `volundex scan DIR` summary prints compressed/sparse files with bytes and percent saved; `compr`/`saved` export columns |
 | File-type group filter | `volundex find DIR --query 'group:Video files'` (also Image/Document/Archive/Audio groups and short aliases) |
 | Search templates and search-settings files | `volundex find DIR --save-template Videos --query 'group:Video files'`; `--template Videos`; `--list-templates`; `--delete-template`; `--search-settings FILE` |
-| Restricted mode for non-admins | `volundex scan DIR --restricted-mode` or `VOLUNDEX_RESTRICTED=1`; refuses schedule/context-menu/settings/exclude/template edits, scans and reports still run |
+| Delete what you found (administrator) | `volundex delete PATH --dry-run`, then `volundex delete PATH --admin-mode`; in the app **Admin mode** and **Delete…**. See [Deleting files](DELETE.md) |
+| Restricted mode for non-admins | `volundex scan DIR --restricted-mode` or `VOLUNDEX_RESTRICTED=1`; refuses deleting and schedule/context-menu/settings/exclude/template edits, scans and reports still run |
 | Metadata filters | `volundex find DIR --author anna --title report --company ACME --camera X100 --software "Paint"` (also query properties) |
 | Content search in OOXML/PDF/ZIP/ODS/gzip | `volundex find DIR --content TEXT --ext docx,xlsx,pptx,pdf,zip,odt,gz [--regex]`; API `/grep` uses the same engine |
 | XLSX named sheets and append | `volundex export snap --format xlsx --sheet Summary --out a.xlsx`; `--sheets Summary,Files,Folders`; `--append` splices a new sheet into an existing .xlsx |
@@ -83,7 +84,7 @@ rights. What was tested on the current build is in the [test report](RELEASE-RUN
 ### Scanning
 
 - **Raw NTFS MFT engine.** Reads the Master File Table directly from the volume and reconstructs the directory tree from file record numbers, without opening a single file. On NTFS this is typically an order of magnitude faster than a directory walk. It needs an elevated process and a volume root (`C:\`), which is the only handle through which the table can be read; see [Elevation](#elevation).
-- **Unprivileged parallel walker.** Always available, no administrator required. Directories are enumerated with batched `NtQueryDirectoryFile` calls returning `FileIdBothDirectoryInformation`, so a directory costs one call per batch of entries rather than one per entry.
+- **Unprivileged parallel walker.** Always available, no administrator required. Directories are enumerated with batched `NtQueryDirectoryFile` calls returning `FileIdFullDirectoryInformation`, so a directory costs one call per batch of entries rather than one per entry.
 - **Bounded concurrency.** A shared work queue feeds the worker threads (`--threads N`; default and `0` mean all cores). No thread-per-directory explosion, no unbounded queue growth.
 - **Scan-thread priority.** `--priority idle|lowest|normal|above|highest` sets the workers' priority via `SetThreadPriority`, so a scheduled full-volume scan can stay a good citizen on a busy endpoint.
 - **Hardlink-aware totals.** Both engines count each inode once: an extra name for a file already counted becomes an `NF_HARDLINK` node with zero bytes, so totals are not double-counted. When a filter leaves out the name that carried the bytes, another name of the file takes them over.
@@ -94,13 +95,13 @@ rights. What was tested on the current build is in the [test report](RELEASE-RUN
 - **Exclusions before traversal.** `--exclude PATTERN` prunes a subtree before it is walked, which is cheaper than filtering afterwards.
 - **NTFS metafiles optional.** `--include-meta` adds `$MFT`, `$LogFile` and friends; they are hidden by default so totals stay meaningful.
 - **VSS snapshot creation.** `volundex scan PATH --vss-create [--vss-keep]` creates a shadow copy through the VSS API, scans it with the walker, and deletes it when the command is done, unless kept. Reports, exclusions and comparisons use the normal paths; everything a report reads from the files (hashes, duplicates, details) comes from the shadow copy. It works with `scan`, `du`, `top`, `find`, `dupes`, `unique` and `snapshot`. If Windows drops the shadow copy before the command is done, the command fails instead of reporting a partial result. It leaves VSS writers out, so the view is crash-consistent: right for measuring sizes, not a backup. Requires an elevated shell (unelevated exit 2).
-- **Restricted mode.** `--restricted-mode` (or `VOLUNDEX_RESTRICTED=1`) hides admin features for non-admins: refuses schedule create/remove, context-menu, `--register-source`, settings import/reset/init, exclude edits, template edits and history appends with exit 2, while scans and report output still run.
+- **Restricted mode.** `--restricted-mode` (or `VOLUNDEX_RESTRICTED=1`) hides admin features for non-admins: refuses deleting, schedule create/remove, context-menu, `--register-source`, settings import/reset/init, exclude edits, template edits and history appends with exit 2, while scans and report output still run.
 
 ### Analysis
 
 - **Ring chart and treemap** of the whole volume with click-to-zoom and breadcrumbs: Rings (each ring outwards is one folder level deeper), Blocks, Iso, Cushion (3D dome shading) and Pie. The eight largest folders get a colour of their own, checked for colour blindness in both themes.
 - **Results while it scans.** Folders, sizes and the ring chart fill in from the first moment, so you often have your answer before the scan is done. (When Volundex reads the MFT as administrator, folder sizes exist only at the end, a few seconds later.)
-- **Right-click menu** on every folder and file, in the lists and in the chart: open, show in Explorer, copy the path, or scan that folder. It also opens with Shift+F10. Nothing in it changes the disk.
+- **Right-click menu** on every folder and file, in the lists and in the chart: open, show in Explorer, copy the path, or scan that folder. It also opens with Shift+F10. Only **Delete…** changes the disk. It works in [Admin mode](DELETE.md) only, and shows what goes and asks first.
 - **File age at a glance.** A strip above the results shows how much of the space last changed this month, this year or more than three years ago.
 - **Light and dark**, both designed ([docs/BRAND.md](BRAND.md)); the app remembers your theme, language and layout.
 - **Multiple scan tabs.** Each open scan gets a `role="tab"` tab with keyboard switching (ArrowLeft/Right/Home/End, Delete/× closes); the web UI keeps up to 16 tabs for the session.
@@ -142,7 +143,7 @@ rights. What was tested on the current build is in the [test report](RELEASE-RUN
 - **Prometheus metrics** at `/metrics`: scans retained, and per scan the files, logical bytes, completion flag, elapsed seconds, unreadable entries and files/s.
 - **`--fail-over SIZE`** makes a scan exit `2` when the total exceeds a budget, so a scheduled task or monitoring agent can alert on volume growth without parsing output.
 - **Scheduled tasks** via `schtasks` / `Register-ScheduledTask` — see [Scheduling](#scheduling).
-- **Machine policy (administrator floor).** `HKLM\SOFTWARE\Policies\Volundex` (REG_SZ/REG_DWORD) and `%ProgramFiles%\Volundex\policy.json` set keys that user settings and `--settings` cannot weaken: engine, threads, priority, exclude, only-* filters, max-depth, eventlog, schedule-minutes and `allow-bind` (default false, so a non-loopback `serve` is refused with exit 2 until policy allows it and a token is present). `volundex settings show --json` reports every effective key and its source; see [docs/POLICY.md](POLICY.md). A Group Policy template with all 12 settings is in [deployment/policy](../deployment/policy).
+- **Machine policy (administrator floor).** `HKLM\SOFTWARE\Policies\Volundex` (REG_SZ/REG_DWORD) and `%ProgramFiles%\Volundex\policy.json` set keys that user settings and `--settings` cannot weaken: engine, threads, priority, exclude, only-* filters, max-depth, eventlog, schedule-minutes, `allow-delete`, `allow-permanent-delete` and `allow-bind` (default false, so a non-loopback `serve` is refused with exit 2 until policy allows it and a token is present). `volundex settings show --json` reports every effective key and its source; see [docs/POLICY.md](POLICY.md). A Group Policy template with all 14 settings is in [deployment/policy](../deployment/policy).
 - **Leveled diagnostics and a local audit trail.** `--log-level quiet|error|warn|info|debug` (default `warn`) controls a timestamped stderr diagnostic stream. `serve` writes one JSON line per mutating API action, auth failure, gate rejection and bind event to `%LOCALAPPDATA%\Volundex\audit.log` (8 MiB rotation, `audit.log.1`, `audit.log.2`, token always redacted); `--eventlog` mirrors events to the Windows Application log as source `Volundex`, Event ID 1002 (failed CLI scans use 1001). The trail is local and best-effort, not tamper-evident; see [docs/SECOPS.md](SECOPS.md).
 - **Byte-reproducible builds.** The release exe links with `-Wl,--no-insert-timestamp` (clang) / `/Brepro` (MSVC): two clean builds give identical SHA-256 and PE `TimeDateStamp` 0 (`tools/repro_build.py`, [docs/REPRODUCIBLE-BUILDS.md](REPRODUCIBLE-BUILDS.md)). The installers are not bit-reproducible yet.
 - **No redistributables.** `volundex.exe` works on its own; the installers add the small `VolundexApp.exe` that opens it without a console window. No DLLs to ship, no Visual C++ runtime to deploy — and no registry writes when run portably, except the two optional context-menu keys created by the explicit `--register-context-menu` and the optional service registration created by `volundex service install`.
@@ -164,7 +165,7 @@ Feature availability reflects each vendor's public documentation at the time of 
 | **Chart** | Rings, treemaps, pie | Treemap | Pie, bars, treemap | Treemap | Treemap |
 | **Duplicate finder** | By content or name | No | By content or name | By content | By name, size and date |
 | **Compare two scans** | Yes | No | Yes | Not mentioned | Not mentioned |
-| **Delete or clean up** | No, by design | Not checked | Yes | Yes | Yes |
+| **Delete or clean up** | Delete, in Admin mode | Not checked | Yes | Yes | Yes |
 | **SharePoint, S3, Azure, Google Drive** | No | No | Yes | Not mentioned | Not mentioned |
 | **Command line** | Yes | No | Yes | Yes | Export only |
 | **HTTP API and Prometheus metrics** | Yes | No | No | Not mentioned | Not mentioned |
@@ -182,7 +183,7 @@ Middle time of three runs, one computer with a fast NVMe drive, metadata in the 
 | **All of `C:` without administrator rights** | **15.0 s** | 16.3 s | 26.0 s | 41.9 s |
 | **`C:\Windows` without administrator rights** | **2.6 s** | 2.9 s | 4.1 s | 10.1 s |
 
-Volundex was the fastest of the four here: as administrator it needed 41% less time than WizTree, without administrator
+These are the times of version 1.0. Volundex was the fastest of the four here: as administrator it needed 41% less time than WizTree, without administrator
 rights 8 to 11% less. Another computer can give another order; how this was measured is in [docs/COMPARISON.md](COMPARISON.md#speed-measured).
 
 > Volundex is not affiliated with or endorsed by the makers of the other programs. The names belong to their owners. See [NOTICE](../NOTICE).
@@ -305,6 +306,7 @@ Option values are validated before dispatch: an unparsable size or integer, a mi
 | `shares` | Enumerate local shares, or `--remote \\host` for another machine, using the current credentials only; `--saved/--add/--remove` edit the local saved UNC list in `%LOCALAPPDATA%\Volundex\shares.json` without touching the network. `--json` prints the list as pure JSON on stdout (no banner); `--json FILE` writes it to FILE. |
 | `service` | In-binary Windows service host: `install [--token FILE] [--port N]` registers `Volundex` running `<exe> service run` (loopback HTTP with a token; elevation required), `uninstall`, `status`, `run`. `status` is readable by all. |
 | `watch` | Watch a folder with `ReadDirectoryChangesW`, printing batched changes; `--rescan` re-measures changed folders and prints the byte delta; `--count N` stops after N batches. |
+| `delete` | Move the named files and folders to the Recycle Bin, or delete them permanently. Needs an elevated prompt and `--admin-mode`; `--dry-run` only shows what would go. Windows only. See [Deleting files](DELETE.md). |
 | `dupes` | Find duplicate files by content hash or another key (`--by content\|name\|size\|size+name\|size+date\|name-noext`); `--keep newest\|oldest\|none` marks which copy to retain; reports wasted bytes per group. |
 | `snapshot` | Scan a path and write a `.volundex` snapshot. `--usn` also saves the position in the NTFS change journal, so that `refresh` can bring the snapshot up to date. |
 | `diff` | Compare two snapshots and report changes to files and folders at all depths. |
@@ -348,8 +350,8 @@ Option values are validated before dispatch: an unparsable size or integer, a mi
 | `--fail-over SIZE` | Exit with status `2` if the scanned total exceeds `SIZE`. Intended for scheduled-task and monitoring alerts. |
 | `--print-only` | Print the exact command line a scan would run and exit without scanning — no disk is touched. This is what the Explorer menu entry runs. |
 | `--pause` | Wait for a key before exiting, when a console is attached (the Explorer menu passes this when `VolundexApp.exe` is not installed, so its window stays readable). |
-| `--read-only` | Reporting only: refuse settings/schedule/context-menu/event-log/excludes/template edits and history appends; scans and explicit report outputs still run. |
-| `--restricted-mode` | Hide admin features for non-admins (or set `VOLUNDEX_RESTRICTED=1`): refuses schedule create/remove, context-menu, `--register-source`, settings import/reset/init, exclude edits, template edits and history appends with exit 2; scans and reports still run. |
+| `--read-only` | Reporting only: refuse deleting and settings/schedule/context-menu/event-log/excludes/template edits and history appends; scans and explicit report outputs still run. |
+| `--restricted-mode` | Hide admin features for non-admins (or set `VOLUNDEX_RESTRICTED=1`): refuses deleting, schedule create/remove, context-menu, `--register-source`, settings import/reset/init, exclude edits, template edits and history appends with exit 2; scans and reports still run. |
 
 ### Other flags
 
@@ -462,6 +464,10 @@ Example: `volundex find D:\ --query '(size:>1G, path:contains:backup) kind:=file
 | `DELETE` | `/api/v1/scans/{id}` | Stop a running scan and drop its tree (`200 {"cancelled":true}`). An unknown id is `404 {"error":"no such scan"}`; a running scan is removed from the registry immediately after cancellation is signalled (a following `GET` is `404`) while the worker unwinds, and a finished scan is removed too (`GET` then `404`). |
 | `GET` | `/api/v1/scans/{id}/live` | What a running scan has found so far: the 200 largest entries below the root, each with its 12 largest folders. `children` is empty while the MFT is read, with include-only filters, and after the scan. |
 | `POST` | `/api/v1/scans/{id}/reveal` | Show one item of a finished scan in Windows Explorer; body `{"path": …}`. Only in the app window (`serve --app`), otherwise `403`; `404` for a path outside the scan, `410` when it no longer exists. |
+| `GET`, `POST` | `/api/v1/admin/mode` | Whether deleting is possible here and Admin mode is on; `{"enable": true}` turns it on and returns the token for `X-Volundex-Admin`, `{"enable": false}` ends it. |
+| `POST` | `/api/v1/delete/preview` | What a delete would do: the plan, its `planId`, and everything that stands in the way. Deletes nothing. |
+| `POST` | `/api/v1/delete` | Delete what a plan shows. A plan works once, for five minutes. `409` when something changed. |
+| `GET`, `POST` | `/api/v1/delete/{id}`, `/api/v1/delete/{id}/cancel` | How far a delete is and its result; stop after the current item. The [delete page](DELETE.md#from-the-web-api) has the four steps. |
 | `GET` | `/api/v1/scans/{id}/children/{node}` | One page of a node's children, for lazy tree expansion. `{node}` must be a non-negative base-10 integer ≤ 4294967295 (else `400 node id must be a non-negative integer`); an id outside the tree is `404 no such node`. |
 | `GET` | `/api/v1/scans/{id}/tree` | The tree, to a requested depth, with the 64 largest children per folder and in `more` the number left out; `?node=` follows the same strict node-id rule as `children/{node}`. |
 | `GET` | `/api/v1/scans/{id}/search` | Search names under a scan (`q=` glob). |
@@ -542,7 +548,8 @@ For a repeatable comparison, run `scripts\bench-mft.ps1` in an elevated PowerShe
 ## Performance
 
 All four programs scanned the same full `C:` drive on one computer: an AMD Ryzen 9 9950X3D with 64 GB of memory, a Samsung 990 PRO and Windows 11 Pro.
-Each time is the middle one of three runs, with the file information already in memory.
+Each time is the middle one of three runs, with the file information already in memory. This was version 1.0. Version 1.1 is
+[a little faster](COMPARISON.md#since-version-10) without administrator rights; the other programs were not timed again.
 
 | | Volundex | WizTree 4.35 | WinDirStat 2.9.3 | TreeSize 9.9.1 |
 |---|---|---|---|---|
@@ -554,7 +561,7 @@ drive that was in use. The other three add up a file again for every extra name 
 once, because that is the space you would get back.
 
 **Why it is fast.** As administrator, Volundex reads the file index of the drive in large pieces instead of asking for every file. Without those
-rights it asks Windows for a whole folder at a time, on several threads. The search for double files only reads files that have the same size.
+rights it asks Windows for up to 64 KB of a folder at a time, on several threads. The search for double files only reads files that have the same size.
 
 Every single run is in the [speed test](BENCHMARK-TREESIZE.md). Your computer will give other times; `volundex bench` measures them.
 
@@ -571,6 +578,7 @@ The [documentation index](README.md) lists every page. For a security or complia
 
 - **Loopback by default.** `volundex serve` binds `127.0.0.1`. Nothing is reachable from the network unless you pass `--bind`.
 - **Token auth for anything off-loopback.** Pass `--token` before you bind beyond `127.0.0.1`. Authenticated API endpoints require the bearer token or a valid cookie. Missing credentials return `401`. The login query works only on the root page.
+- **Deleting is off by default.** It needs an elevated process, Admin mode and a confirmation every time, and a policy can forbid it. [Deleting files](DELETE.md) lists what is always refused.
 - **No path traversal surface.** The UI is compiled into the binary and served from a fixed in-memory table keyed by literal request path. No URL is ever turned into a filesystem path.
 - **No privilege escalation.** MFT mode consumes administrator rights that the process already has, and `--vss-create`, `volundex service install|uninstall`, `--register-context-menu --machine` and `--register-source` refuse with exit 2 unless the shell is already elevated. Volundex never prompts for elevation or self-elevates; registry writes are limited to the explicit commands below.
 - **No telemetry, no automatic egress.** The process makes no automatic outbound connections — no update check, no crash reporting, no analytics. It never resolves a name. The only outbound-capable paths are user-invoked SMB operations: `shares --remote \\HOST` and scanning a UNC target.

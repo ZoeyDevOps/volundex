@@ -31,8 +31,8 @@ Three routes install the same program; the MSI and the NSIS setup are **both per
 
 Both GUIDs are **pinned in `installer\Product.wxs`**, not generated per build:
 
-- The ProductCode is `uuid5(DNS, "dendro.permachine.x64:1.1.0")`. Rebuilding 1.1.0 produces the same code, so Intune/SCCM detection keeps working, and so does a repair (`msiexec /fa`, which uses the cached original package). Shipping 1.0.1 **must** produce a different one, or `MajorUpgrade` treats the new package as the old one.
-- **A rebuilt package of the same version is not an upgrade.** Each build gets a new PackageCode. On a machine that already holds an earlier build of 1.1.0, `msiexec /i` of a rebuilt 1.1.0 fails with **1638**, and `MajorUpgrade` cannot help because the ProductCode is the same. Before a re-spun 1.1.0, such as the first signed or rebranded package, reaches a ring, uninstall earlier 1.1.0 builds from lab and pilot machines, or ship it as 1.0.1 ([installer/README.md](../installer/README.md#rebuilding-the-same-version-error-1638)).
+- The ProductCode is `uuid5(DNS, "dendro.permachine.x64:1.1.0")`. Rebuilding 1.1.0 produces the same code, so Intune/SCCM detection keeps working, and so does a repair (`msiexec /fa`, which uses the cached original package). Shipping 1.1.1 **must** produce a different one, or `MajorUpgrade` treats the new package as the old one.
+- **A rebuilt package of the same version is not an upgrade.** Each build gets a new PackageCode. On a machine that already holds an earlier build of 1.1.0, `msiexec /i` of a rebuilt 1.1.0 fails with **1638**, and `MajorUpgrade` cannot help because the ProductCode is the same. Before a re-spun 1.1.0, such as the first signed or rebranded package, reaches a ring, uninstall earlier 1.1.0 builds from lab and pilot machines, or ship it as 1.1.1 ([installer/README.md](../installer/README.md#rebuilding-the-same-version-error-1638)).
 - The UpgradeCode is the product lineage and must never change. `MajorUpgrade` (`AllowSameVersionUpgrades="yes"`) uses it to find and remove an older install.
 
 ### Command lines
@@ -239,6 +239,8 @@ keys refused, `//` comments allowed, `version` optional and must be `1`):
 | `eventlog` | bool | failed scans also write the Windows Application log |
 | `schedule-minutes` | int 0–1000000 | interval carried with settings (0 = not scheduled) |
 | `allow-bind` (alias `allow-remote`) | bool, default **false** | whether `serve` may bind a non-loopback address |
+| `allow-delete` | bool, default **true** | whether an administrator may delete files in [Admin mode](DELETE.md); `false` switches it off everywhere |
+| `allow-permanent-delete` | bool, default **true** | `false` leaves only the Recycle Bin |
 
 `allow-bind` is policy-only and defaults to false: out of the box `volundex serve`
 refuses `--bind 0.0.0.0` with exit 2 naming the key, and even with
@@ -261,7 +263,7 @@ icacls (Join-Path $dir 'policy.json') /inheritance:r /grant:r 'SYSTEM:(F)' 'Admi
   `deployment/intune/policy.example.json` is a ready example. (Installing with
   the MSI leaves existing files in `Program Files\Volundex` alone; the MSI does
   not ship or remove a policy file.)
-- **Group Policy template**: `deployment\policy\Volundex.admx` (12 settings; see `docs\POLICY.md`). This is the
+- **Group Policy template**: `deployment\policy\Volundex.admx` (14 settings; see `docs\POLICY.md`). This is the
   easiest route for a domain, and Intune can import it too.
 - **GPO registry preference**: `HKLM\SOFTWARE\Policies\Volundex`, value names =
   policy keys (`REG_DWORD` for integer/boolean keys, `REG_SZ` for strings;
@@ -294,7 +296,7 @@ Every claim has the command that falsifies it. Run these on the ring-0 device an
 
 ```
 WS2_32.dll  SHELL32.dll  ADVAPI32.dll  NETAPI32.dll  VSSAPI.DLL  ole32.dll
-WINSPOOL.DRV  GDI32.dll  KERNEL32.dll  USER32.dll
+WINSPOOL.DRV  GDI32.dll  VERSION.dll  PROPSYS.dll  KERNEL32.dll  USER32.dll
 api-ms-win-crt-{stdio,runtime,environment,string,locale,time,convert,math,heap,
                 private,filesystem,multibyte,utility}-l1-1-0.dll   (13 API sets)
 ```
@@ -357,7 +359,7 @@ Windows Installer computes the live uninstall values. Read the actual machine en
 | Snapshot / export | — | Writes only to the path you name; never to a scanned root |
 | `scan --vss-create` | Creates/deletes a local shadow copy via VSSAPI (elevated only) | Remote volumes, UNC targets |
 
-There is no delete, move or rename function in the product; the only exception is VSS shadow-copy deletion after a `--vss-create` scan (elevated, explicit). Denied paths are counted and reported, never retried with other credentials.
+A scan never deletes, moves or renames anything. Two things can remove data, and both need an elevated process and an explicit choice: [deleting in Admin mode](DELETE.md), which `allow-delete=false` forbids, and removing the shadow copy after a `--vss-create` scan. Denied paths are counted and reported, never retried with other credentials.
 
 ```powershell
 Get-AuthenticodeSignature .\volundex.exe | Select-Object Status    # NotSigned on 1.1.0
@@ -378,7 +380,7 @@ Measured on one fast computer (Ryzen 9 9950X3D, Samsung 990 PRO). Take it as an 
 | Walking folders, first time after a start | 2.36 million files | 14.5 s |
 | Finding double files | 11.6 GiB | 0.5 s |
 
-The runs behind the first two rows are in the [speed test](BENCHMARK-TREESIZE.md).
+The runs behind the first two rows are in the [speed test](BENCHMARK-TREESIZE.md). They are from version 1.0; [version 1.1](COMPARISON.md#since-version-10) is a little faster as a normal user.
 
 **Planning figure per endpoint:** 150–300 k files/s warm, ~100–160 k cold with the walker; reading the file index as administrator is about five times faster. A 500 k-file laptop volume is 2–5 s warm and up to 10 s cold; a 2 M-file developer workstation 7–20 s. The expensive case is not CPU but cold-cache random metadata I/O — spinning disks, and VDI hosts where 500 VMs scan in the same minute.
 
@@ -409,7 +411,7 @@ Volundex has **no self-update and no update channel**. Intune is the only update
 
 | Route | Mechanism | Notes |
 |---|---|---|
-| Per-machine MSI | MSI major upgrade | `UpgradeCode` is fixed at `{F707E891-…}`; `ProductCode` is pinned per **version**, so it is stable across rebuilds of 1.1.0 and changes for 1.0.1. A rebuild with the same ProductCode may return 1638. Use a new version for an upgrade. Downgrade condition is `NOT WIX_DOWNGRADE_DETECTED` |
+| Per-machine MSI | MSI major upgrade | `UpgradeCode` is fixed at `{F707E891-…}`; `ProductCode` is pinned per **version**, so it is stable across rebuilds of 1.1.0 and changes for 1.1.1. A rebuild with the same ProductCode may return 1638. Use a new version for an upgrade. Downgrade condition is `NOT WIX_DOWNGRADE_DETECTED` |
 | Per-machine PS1 | Re-run the installer with the new `volundex.exe` | Stops a running instance, overwrites the exe, rewrites the HKLM entry. **No downgrade guard**, so rollback is equally easy |
 | NSIS setup (per-machine) | Re-run the setup | Same directory. The new setup verifies the previous NSIS registration, writes the new entry and removes the old one. Keep the two installer families separate. |
 

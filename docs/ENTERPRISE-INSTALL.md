@@ -23,7 +23,8 @@ Identity rules (do not break them):
   never change it.
 - **ProductCode is version-derived**: `uuid5(dns, "dendro.permachine.x64:<v>")`.
   1.0.0 → `{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}`, 1.0.1 →
-  `{33EAA486-33B4-51E5-B4BB-61EECBF7D665}`. `build-installers.ps1` derives and
+  `{33EAA486-33B4-51E5-B4BB-61EECBF7D665}`, 1.1.0 →
+  `{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}`. `build-installers.ps1` derives and
   prints it on every build, hard-codes it into the NSIS ARP key, and **fails the
   build** if the MSI's ProductCode does not match — so updating
   `installer\Product.wxs` (the pinned `Product Id`) is mandatory on every

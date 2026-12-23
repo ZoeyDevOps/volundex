@@ -28,7 +28,8 @@ shows per control what Volundex covers, what is left for you, and what is still 
 | What is it? | A disk space analyzer for Windows and Linux. It runs on the computer itself. |
 | Who makes it? | An independent open-source project, under the [Apache 2.0](../LICENSE) licence. |
 | Does it need the internet? | No. It has no account, update check, licence check or crash report. |
-| Does it need administrator rights? | No. Rights are optional and make a scan of a whole NTFS drive faster. |
+| Does it need administrator rights? | No. Rights are optional. They make a scan of a whole NTFS drive faster, and deleting needs them. |
+| Can it delete files? | Yes, since 1.1: on Windows, for an administrator who turns on [Admin mode](DELETE.md). Off by default, and a policy can take it away. |
 | Does something keep running? | No. When the window closes, the program ends. A Windows service exists for teams that want one, and is off unless you install it. |
 | What does it need to run? | Nothing. It is one file, without .NET, Java or a runtime to keep patched. |
 | Where are the file hashes and test results? | In the [test report](RELEASE-RUN.md). |
@@ -61,24 +62,24 @@ means and you make the decision. **Open** means that it is not there yet.
 | Control | Status | What Volundex does | What is left for you |
 |---|---|---|---|
 | **A.5.9** Inventory of assets | Shared | One program with a version, a published hash and a parts list. Installs under one fixed product code. | Add it to your software inventory. |
-| **A.5.10** Acceptable use | Shared | Says plainly what it reads. Never changes a scanned file. | Say who may scan which folders. |
+| **A.5.10** Acceptable use | Shared | Says plainly what it reads. A scan never changes a file. Deleting is a separate mode with a preview, a confirmation and an audit trail. | Say who may scan which folders, and whether anyone may delete with it (`allow-delete`). |
 | **A.5.15** Access control | Covered | Every request to the local API needs a token. Windows decides which folders a user can see; Volundex adds no way around that. | Decide who may run it as administrator. |
 | **A.5.17** Authentication information | Covered | A random 128-bit token at every start. The [sign-in link works once](SECURITY-POSTURE.md#loopback-is-not-per-user-isolation), for ten minutes. The token is never in an address and never in a log file. | Keep tokens you choose yourself in a protected file (`--token-file`). |
 | **A.5.23** Cloud services | Not applicable | There is no cloud part. | Nothing. |
 | **A.5.34** Privacy and personal data | Shared | Collects nothing for the makers. See [GDPR](#7-gdpr). | Treat saved scans as confidential. |
-| **A.8.2** Privileged access rights | Shared | Works without administrator rights. A [restricted mode](GUIDE.md) keeps settings, schedules and menus closed for other users. | Give administrator rights only where the fast scan is needed. |
+| **A.8.2** Privileged access rights | Shared | Works without administrator rights. A [restricted mode](GUIDE.md) keeps settings, schedules, menus and deleting closed for other users. Volundex never raises its own rights. | Give administrator rights only where the fast scan is needed. |
 | **A.8.3** Access to information | Covered | The user sees what Windows lets them see. Folders that could not be opened are counted and shown. | Protect exports like any other file. |
 | **A.8.4** Access to source code | Covered | The code is public. The main branch and releases belong to one maintainer. | Nothing. |
 | **A.8.5** Secure authentication | Covered | Tokens are compared in constant time. The cookie is `HttpOnly` and `SameSite=Strict`. | Nothing. |
 | **A.8.7** Protection against malware | Shared | Never runs or opens what it scans. Built with Control Flow Guard, ASLR and DEP; the [build checks](../tools/check_pe_hardening.py) this. | Allow it by hash until the files are signed. |
 | **A.8.8** Technical vulnerabilities | Shared | A [process with deadlines](../SECURITY.md): an answer within 3 business days and a view within 10. The parts list feeds your scanner. | Follow new releases. There is no automatic update, on purpose. |
-| **A.8.9** Configuration management | Covered | [Group Policy template](POLICY.md) with 12 settings that a user cannot loosen. `volundex settings show` tells where each value came from. | Choose your baseline. |
-| **A.8.10** Deletion of information | Shared | `--no-history` keeps no history. The setup can remove saved scans when it uninstalls. | Remove `history.tsv` when a device leaves (gap G-7). |
+| **A.8.9** Configuration management | Covered | [Group Policy template](POLICY.md) with 14 settings that a user cannot loosen. `volundex settings show` tells where each value came from. | Choose your baseline. |
+| **A.8.10** Deletion of information | Shared | Files can be deleted in [Admin mode](DELETE.md). This is a normal delete and **not a secure wipe**, and the Recycle Bin keeps the data until it is emptied. `--no-history` keeps no history. The setup can remove saved scans when it uninstalls. | Use a wiping tool or drive encryption where a standard asks for it. Remove `history.tsv` when a device leaves (gap G-7). |
 | **A.8.11** Data masking | Open | Exports hold full paths. | Export only the folder you need (gap G-12). |
 | **A.8.12** Data leakage prevention | Shared | Has no HTTP client, mail or upload. | Exports are normal files, so your own rules apply. |
-| **A.8.15** Logging | Covered | The audit log records sign-ins, refused requests, scans, saved scans and changed settings, with time and address. Tokens are left out. Windows Event Log is optional. | Collect the log. It is a plain file, so it can be changed by its owner. |
+| **A.8.15** Logging | Covered | The audit log records sign-ins, refused requests, scans, saved scans, changed settings, Admin mode and every step of a delete, with time, address and, for a delete, the account. Tokens are left out. Windows Event Log is optional. | Collect the log. It is a plain file, so it can be changed by its owner. |
 | **A.8.16** Monitoring | Shared | [Prometheus metrics](GUIDE.md#http-api) and clear exit codes for your monitoring. | Connect them and set the alarms. |
-| **A.8.18** Privileged utility programs | Covered | It is not one: it cannot change, stop or bypass anything on the system it scans. | Nothing. |
+| **A.8.18** Privileged utility programs | Shared | Since 1.1 it can delete files when an administrator turns that on. It needs rights the person already has, asks every time, refuses the files of Windows, and writes each step to the audit log. It cannot get around access rights. | Decide who may use it. Set `allow-delete` to `false` where nobody should. |
 | **A.8.19** Installing software | Covered | Silent MSI and setup, [Intune scripts](ENTERPRISE-DEPLOYMENT.md) with detection, and a tested upgrade and removal. | Pilot it first, then roll out. |
 | **A.8.20** Network security | Covered | Listens on `127.0.0.1` only. Any other address needs a machine policy and a token. | Keep it that way, or put TLS in front. |
 | **A.8.21** Security of network services | Covered | Checks the host, the origin, the request type and the size before it does anything. | Nothing. |
@@ -86,7 +87,7 @@ means and you make the decision. **Open** means that it is not there yet.
 | **A.8.25** Secure development | Shared | Two compilers on Windows and one on Linux run all tests at every change. Builds are repeatable. | Read the [open points](#8-what-is-still-open). |
 | **A.8.26** Application security requirements | Covered | Written down in the [threat model](THREAT-MODEL.md), with the attacker we assume. | Compare it with your own. |
 | **A.8.28** Secure coding | Covered | Every reader of outside data checks its limits first. See [the weaknesses we test for](#4-product-quality-and-secure-code). | Nothing. |
-| **A.8.29** Security testing | Shared | More than 1,400 checks on Windows and 1,000 on Linux, with damaged and hostile files among them. Anyone can run them: `volundex selftest`. | An outside test has not been done (gap G-2). |
+| **A.8.29** Security testing | Shared | More than 1,600 checks on Windows and 1,000 on Linux, with damaged and hostile files among them. Anyone can run them: `volundex selftest`. | An outside test has not been done (gap G-2). |
 | **A.8.31** Separate environments | Covered | Releases are built on clean machines, apart from development. | Test in your own pilot group. |
 | **A.8.32** Change management | Covered | Public history, version numbers with a meaning and a [changelog](../CHANGELOG.md). | Add the version to your change ticket. |
 
@@ -101,10 +102,10 @@ means and you make the decision. **Open** means that it is not there yet.
 | Compatibility | Made for Windows 10 and 11, Windows Server 2019 and later, Ubuntu and Debian. [Tested](RELEASE-RUN.md) on Windows 11, Windows Server 2025 and Ubuntu 24.04. Ten export formats. No ARM64 build yet. |
 | Interaction capability | Works with a keyboard, in five languages. A test with a screen reader is still to be done. |
 | Reliability | A damaged file gives an error, not a crash. This is part of the tests. |
-| Security | Reads only, local only, sign-in needed. Not yet signed, and not yet tested by an outside party. |
+| Security | Scans only read, local only, sign-in needed. Not yet signed, and not yet tested by an outside party. |
 | Maintainability | C++20 without packages from others. The tests are inside the program. |
 | Flexibility | Command line, web API, policy settings, service and scheduler. |
-| Safety | Cannot delete, move or change what it scans. |
+| Safety | A scan cannot change anything. Deleting is a guarded path of its own: off by default, administrator only, previewed, confirmed, Recycle Bin first. What is left is a person who confirms the wrong thing. |
 
 **ISO/IEC 5055:2021** measures weaknesses in code. We have no official score. This is our own list of the
 weaknesses that matter most for a program like this:
@@ -113,6 +114,7 @@ weaknesses that matter most for a program like this:
 |---|---|
 | CWE-119, 125, 787: reading or writing outside a buffer | Every reader of files, drives and requests checks sizes before it copies. Damaged input is part of the tests. |
 | CWE-190: numbers that overflow | Limits are checked by subtracting, so that a huge number cannot wrap around. |
+| CWE-59, 367: following a link, or a file swapped between check and use | A permanent delete works on the opened item and never follows a link. For the Recycle Bin a small gap stays, see [the threat model](THREAT-MODEL.md#b5-deleting). |
 | CWE-22: escaping to another folder | The web page comes from inside the program. Saved scans must have a plain file name. |
 | CWE-352: another website uses your session | Checks on host, origin and request type, and a cookie that does not travel to other sites. |
 | CWE-598: secrets in an address | The token is never part of an address. The key in a sign-in link works once. |
@@ -128,11 +130,11 @@ puts Volundex in its own product becomes the manufacturer and takes on all of th
 
 | The Act asks for | Status | Where |
 |---|---|---|
-| Secure by default | Covered | Local only, sign-in needed, reads only. [Security overview](SECURITY-POSTURE.md) |
+| Secure by default | Covered | Local only, sign-in needed, scans only read, deleting off. [Security overview](SECURITY-POSTURE.md) |
 | A risk assessment | Shared | [Threat model](THREAT-MODEL.md), not yet in the format of the Act |
 | A parts list | Covered | [SBOM](../sbom/volundex.cdx.json), made for every release |
 | A way to report problems, with deadlines | Covered | [Security policy](../SECURITY.md) |
-| Updates during a stated period | Shared | Version 1.0.x gets fixes. The end date is not set yet (gap G-5) |
+| Updates during a stated period | Shared | The newest version gets fixes. The end date is not set yet (gap G-5) |
 | Technical documentation | Shared | [Architecture](ARCHITECTURE.md), threat model, tests and changelog; not bundled as one file |
 | CE mark | Open | None, and none is claimed |
 
@@ -168,7 +170,7 @@ We would rather tell you than let you find out.
 | G-1 | The files are not signed yet | Windows warns at the first start. Allow the program by hash, or sign it with your own certificate. | As soon as the certificate is there |
 | G-2 | No test by an outside party | All tests are our own, including the [test with damaged files](FUZZING.md). You are welcome to do one: see the [security policy](../SECURITY.md). | 2027 |
 | G-3 | No test with a screen reader by a person | We cannot claim WCAG conformance. | First half of 2027 |
-| G-5 | No end date for the support of 1.0.x | You cannot plan the last update yet. | First half of 2027 |
+| G-5 | No end date for the support of 1.x | You cannot plan the last update yet. | First half of 2027 |
 | G-6 | Saved scans have a checksum but no signature | Volundex notices damage, but not a careful change by someone else. | 2027 |
 | G-7 | `history.tsv` stays after removal | Delete it by hand, or use `--no-history`. | First half of 2027 |
 | G-8 | Private reports go through GitHub only | There is no security mailbox or PGP key. | First half of 2027 |
@@ -180,6 +182,7 @@ We would rather tell you than let you find out.
 | Run | You should see |
 |---|---|
 | `Get-FileHash volundex.exe` | The hash from the release |
+| `volundex delete C:\Windows\win.ini --dry-run` | A refusal: Windows needs this |
 | `volundex doctor` | The build, your rights, the data folder and the network use |
 | `volundex selftest` | `ALL TESTS PASSED` |
 | `volundex serve --bind 0.0.0.0` | A refusal, because no policy allows it |

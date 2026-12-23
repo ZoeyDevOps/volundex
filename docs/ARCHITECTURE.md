@@ -82,6 +82,9 @@ consumes a `const Tree&` and cannot tell which engine produced it.
 | `src/common.h` | `Node`, `Tree`, `ScanOptions`, `ScanStats`, `ScanResult`, `IncludeOnly`, shared helpers and limits (`kWalkMaxDepth = 4096`). |
 | `src/dispatch.cpp` | Engine selection (zip / vhd / mft / walk), auto fallback, post-scan aggregation and include-only filters. |
 | `src/walk.cpp` | Unprivileged directory walker (`NtQueryDirectoryFile`, work queue). |
+| `src/delete_rules.cpp`, `src/delete.h` | Deleting, the part without Windows calls: protected places, the plan, the confirmations, and the fixed table of refusal codes with their HTTP status and text. |
+| `src/delete.cpp` | Deleting, the part that touches the disk: comparing a plan with what is there, permanent deletes through an open handle, and the Recycle Bin (`IFileOperation`). The only file that removes something a scan showed. |
+| `src/api_delete.cpp`, `src/cli_delete.cpp` | Admin mode, previews and deletes in the web API; the `delete` command. |
 | `src/mft.cpp`, `src/ntfs.h` | Raw `$MFT` reader: runlist, USA fixup, attribute walk, FRN→node map. |
 | `src/zip.cpp`, `src/ziptree.cpp` | Read-only ZIP central-directory inspection and tree construction; bounded deflate reader for queries. |
 | `src/vhd.cpp` | Read-only VHD/VHDX byte-range reader consumed through the MFT seam. |
@@ -283,10 +286,16 @@ value is refused), `threads`, `follow_reparse`, `include_meta`,
 
 - Shared `deque<uint32_t>` of directory node ids + `pending` counter; workers wait on a
   condition variable while `pending > 0` and the queue is empty.
-- Each worker owns a 1 MiB buffer and calls `NtQueryDirectoryFile` with
-  `FileIdBothDirectoryInformation` (one syscall batch per directory) on a handle opened
-  `FILE_LIST_DIRECTORY | SYNCHRONIZE`, `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT`,
-  with a `\\?\` prefix. Directories are opened read-only; no file content is read.
+- Each worker calls `NtQueryDirectoryFile` with `FileIdFullDirectoryInformation` (up to 64 KB of
+  entries per call) on a handle opened for listing only, `FILE_FLAG_BACKUP_SEMANTICS |
+  FILE_FLAG_OPEN_REPARSE_POINT`, with a `\\?\` prefix. No file content is read.
+- The older format `FileIdBothDirectoryInformation` also asks for the short 8.3 name of every file. NTFS
+  then reads the record of each file apart, which made folders with many files up to a hundred times slower
+  to list. A file system that does not know the newer format gets the older one, folder by folder
+  (`walk/list-format-counts` compares the two).
+- A worker that goes one folder deeper opens it from the handle of the folder above. Opening by full path makes
+  Windows go through every folder in it again, which is slow in very deep trees. When that does not work, the folder is
+  opened by its full path, so errors read the same.
 - Threads: `threads = opt.threads > 0 ? opt.threads : hardware_concurrency()`, clamped to
   **1..64** in `walk.cpp`. The option validator accepts 0..4096 (`profile.cpp` message), so a
   value above 64 is accepted but runs at 64; the CLI scan and `--paths-file` headers report the
@@ -543,13 +552,13 @@ content search and the snapshot loader.
   machine floor from `HKLM\SOFTWARE\Policies\Volundex` registry values (REG_SZ/REG_DWORD) and
   `%ProgramFiles%\Volundex\policy.json`; registry wins over the file on the same key. Keys:
   engine, threads, priority, exclude, only-ext, only-newer, only-owner, only-archive-bit,
-  max-depth, eventlog, schedule-minutes, allow-bind. Unknown keys/wrong types/malformed JSON
+  max-depth, eventlog, schedule-minutes, allow-bind, allow-delete, allow-permanent-delete. Unknown keys/wrong types/malformed JSON
   are a hard error (fail closed, exit 2). Precedence: policy > CLI/user settings > defaults; a
   conflicting CLI/`--settings` value is refused, not silently ignored. `allow-bind` defaults to
   false (loopback only).
   `docs\POLICY.md` is the contract. Verify with `volundex settings show --json` and `volundex serve --bind 0.0.0.0` refusing with exit 2.
-- **Restricted mode** (`main.cpp`): `--restricted-mode` or `VOLUNDEX_RESTRICTED=1` (CLI/env only, no policy key) refuses schedule create/remove, context-menu, `--register-source`, settings import/reset/init, exclude edits, search-template edits and history appends with exit 2; scans and report output still run (8 `restricted/*` checks).
-- **log-level** (`audit.cpp`, `main.cpp`): validated/stored and used: `log_set_level` drives a timestamped stderr stream (`YYYY-MM-DDTHH:MM:SSZ [level] message`), default `warn`, `--log-level` wins over the settings key; 21 `loglevel/*` checks. `audit.cpp` also writes the API audit log (JSON Lines to `%LOCALAPPDATA%\Volundex\audit.log`, 8 MiB × 3 rotation, token redacted); `serve` audits `scan.start`, `snapshot.write`, `scan.delete`, `auth.failure`, `request.rejected`, `bind.listen/refused/failed`, and CLI `settings.change`. With `eventlog: true` each audit/serve event also writes Application log source `Volundex`, **Event ID 1002** (48 `audit/*` checks).
+- **Restricted mode** (`main.cpp`): `--restricted-mode` or `VOLUNDEX_RESTRICTED=1` (CLI/env only, no policy key) refuses schedule create/remove, context-menu, `--register-source`, settings import/reset/init, exclude edits, search-template edits, deleting and history appends with exit 2; scans and report output still run (8 `restricted/*` checks).
+- **log-level** (`audit.cpp`, `main.cpp`): validated/stored and used: `log_set_level` drives a timestamped stderr stream (`YYYY-MM-DDTHH:MM:SSZ [level] message`), default `warn`, `--log-level` wins over the settings key; 21 `loglevel/*` checks. `audit.cpp` also writes the API audit log (JSON Lines to `%LOCALAPPDATA%\Volundex\audit.log`, 8 MiB × 3 rotation, token redacted); `serve` audits `scan.start`, `snapshot.write`, `scan.delete`, `admin.on/off`, `delete.preview/begin/complete/cancelled/failed/refused`, `auth.failure`, `request.rejected`, `bind.listen/refused/failed`, and CLI `settings.change`. With `eventlog: true` each audit/serve event also writes Application log source `Volundex`, **Event ID 1002** (48 `audit/*` checks).
 - **Profiles** (`profile.cpp`): `--profile FILE`, same field schema; `profile init/check`.
 
 ## 9. History, events and scheduler
@@ -608,6 +617,7 @@ content search and the snapshot loader.
 | HTTP main workers | 16 (clamp 1..64) | Parse, gate, route, serialise; one request per connection. |
 | HTTP healthz workers | 2 | Only `GET /healthz` connections. |
 | API scan jobs | 1 detached thread per running scan | `scan_dispatch`; registry keeps ≤12 jobs. |
+| Delete job | 1 at a time | Works through one plan. Each item for the Recycle Bin gets a thread of its own, so that a stuck Windows shell cannot block the server. |
 
 Shared state: `ScanStats` counters are relaxed atomics; `Tree` appends are mutex-guarded during
 a scan; finished trees are immutable and only read; cancellation is a single atomic checked
@@ -643,19 +653,27 @@ snapshots stream; they do not hold a second tree.
 
 **Invariants (enforced in code; see Evidence):**
 
-1. **Read-only by construction.** Walk opens directories read-only and never file content;
+1. **A scan only reads.** Walk opens directories read-only and never file content;
    MFT opens the volume `GENERIC_READ`; ZIP/VHD readers open read-only; content/metadata search
    opens files `GENERIC_READ` and only returns paths/metadata. Writes exist only to: the data
    directory (settings, history, snapshots, shares.json, search-templates.json, tasks/*.json,
    scheduled-task.xml, audit.log), a user-named export/snapshot path, and selftest temporary
    fixtures. Optional VSS creation/deletion and service registration are explicit elevated
-   commands (`--vss-create`, `service install|uninstall`), not scan-path writes. No
-   delete/move/rename of a scanned file exists outside selftests; product deletions are
-   limited to its own data files (audit rotation, schedule plan removal, stored template
-   removal) and explicit elevated service/VSS objects. The `doctor` write probe is a
+   commands (`--vss-create`, `service install|uninstall`), not scan-path writes. Nothing moves or
+   renames a scanned file. Everything outside `src/delete.cpp` that deletes is limited to its own
+   data files (audit rotation, schedule plan removal, stored template removal) and explicit
+   elevated service/VSS objects. The `doctor` write probe is a
    create/delete in the data directory.
+   **Deleting has one way in** (Windows only, see [Deleting files](DELETE.md)): `src/delete.cpp`,
+   called by `src/api_delete.cpp` and `src/cli_delete.cpp`. Both ask the same gate first: the process is
+   elevated, Admin mode is on, policy allows it, and it is not the service, session 0, restricted or
+   read-only mode, a server without a token, or one that other computers can reach. A plan is built from the disk,
+   compared with the scan, compared again before the first delete and once more per item. A
+   permanent delete is `SetFileInformationByHandle(FileDispositionInfoEx)` with `FILE_DISPOSITION_DELETE` on the
+   handle that was checked; items in a folder are opened relative to that folder's handle, never through a link.
+   `tools/check_delete_engine.py` fails the build when a call that deletes by name appears there.
 2. **No automatic network egress.** Imports: `WS2_32`, `NETAPI32`, `ADVAPI32`, `SHELL32`,
-   `GDI32`, `KERNEL32`, `USER32`, `ole32`, `VSSAPI`, `WINSPOOL`, and 13 UCRT `api-ms-*` sets;
+   `GDI32`, `KERNEL32`, `USER32`, `ole32`, `VSSAPI`, `WINSPOOL`, `VERSION`, `PROPSYS`, and 13 UCRT `api-ms-*` sets;
    **no** `wininet`, `winhttp`, `urlmon`, `dnsapi`, `bcrypt`. `WS2_32` is the listener plus the
    selftest loopback client; `NETAPI32` is `NetShareEnum` for `volundex shares [--remote HOST]`
    and CLI UNC-target scans are the outbound-capable SMB paths (both user-invoked with the
@@ -665,13 +683,14 @@ snapshots stream; they do not hold a second tree.
    third-party libraries, no web directory at runtime. The non-MSVC build also passes
    `-mguard=cf -fstack-protector-strong` to compiles and `-mguard=cf` to the link line (both
    probed with `check_cxx_compiler_flag`); the PE load config carries the GuardCF function
-   table (`GuardFlags 0x10500`, 1,334 entries) and a stack cookie.
+   table (`GuardFlags 0x10500`, more than 1,300 entries) and a stack cookie.
 4. **No service, driver, shell extension or auto-start from the installers.** Installers
    register files, ARP, shortcuts and optional PATH only. `volundex service install` registers
    the Windows service `Volundex` only when an administrator runs it explicitly.
 5. **Fail closed.** Routable bind without policy+token → exit 2; UNC in the API, device/drive-relative
    targets → refused (CLI accepts plain UNC by design); snapshot outside the snapshot directory → 400; unsupported snapshot
    version → error; MFT without elevation → error; VSS create and service install/run without elevation → exit 2;
+   deleting without elevation, Admin mode, a fresh plan or the confirmation → refused, nothing deleted;
    malformed policy/settings → exit 2; `--restricted-mode`/`VOLUNDEX_RESTRICTED=1` refuses admin edits → exit 2.
 6. **Path writes from the API are confined** to `<data_dir>\snapshots` (lexical containment,
    whole base including trailing separator; `..`, UNC, device and drive-relative forms refused;

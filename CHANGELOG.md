@@ -3,9 +3,39 @@
 What is new in Volundex, newest first. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 numbers follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - not released yet
 
-Everything below is ready for the first public version, 1.0.0.
+### Delete what you find
+
+- **Admin mode**, on Windows. It is off at every start. Someone who started Volundex as administrator can turn it on, and it ends after ten
+  unused minutes.
+- **Delete…** in the lists, the chart and the right-click menu, and `volundex delete` on the command line. You see what will go,
+  and you are asked every time.
+- The Recycle Bin is the normal way. A permanent delete is a separate step: type `DELETE`, and for a large one also the number of items. Volundex never
+  goes from the Recycle Bin to a permanent delete by itself.
+- Nothing is deleted when it changed after the scan. Windows, drive roots, boot files and network drives are always refused, and links are never followed.
+- Two new policy settings, `allow-delete` and `allow-permanent-delete`, so that a company can switch it off.
+- The audit log records Admin mode and every step of a delete.
+- [Deleting files](docs/DELETE.md) explains all of it, with what can still go wrong.
+
+### Faster without administrator rights
+
+- Folders are read without asking Windows for the short 8.3 names. That took longer than everything else in folders with many files.
+- Very deep folders open from the folder above them. The files, folders and totals that a scan finds stay the same.
+- The [measurements](docs/COMPARISON.md#since-version-10) show both.
+
+### Fixed
+
+- "Volundex CLI" in the Start menu opens the normal 64-bit command prompt. It opened the 32-bit one, from both installers.
+
+### Behind the screens
+
+- The script of the page is split into 27 smaller files. The page itself works as before.
+- More than 200 new checks, and a test of deleting with administrator rights on a virtual disk.
+
+## [1.0.0]
+
+The first public version.
 
 ### Look at your disk
 
@@ -41,7 +71,7 @@ Everything below is ready for the first public version, 1.0.0.
 
 ### Safety
 
-- Volundex only reads. It has no function to delete, move or rename what it scans.
+- This version only reads. It has no function to delete, move or rename what it scans.
 - No account, tracking, update check or other traffic to the internet.
 - The local web API asks for an access token and listens on your own computer only.
 - The sign-in link that `volundex serve` shows works once, for ten minutes. After that you enter the access token in the
@@ -56,4 +86,5 @@ Everything below is ready for the first public version, 1.0.0.
 - The program, the page and the web API also run on Ubuntu and Debian, as a `.deb` or a `.tar.gz`.
 - The systemd service keeps its token in a file that only it can read, not in the journal.
 
-[Unreleased]: https://github.com/ZoeyDevOps/volundex/commits/main
+[1.1.0]: https://github.com/ZoeyDevOps/volundex/commits/main
+[1.0.0]: https://github.com/ZoeyDevOps/volundex/releases/tag/v1.0.0

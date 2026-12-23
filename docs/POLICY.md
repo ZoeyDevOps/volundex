@@ -32,7 +32,7 @@ the same key.
 
 `allow-delete` and `allow-permanent-delete` are policy-only as well. They
 default to **true**, and matter only for an administrator who turns on Admin
-mode (new in 1.1.0). Set `allow-delete` to false to take deleting away from
+mode (new in 1.1.0, see [Deleting files](DELETE.md)). Set `allow-delete` to false to take deleting away from
 everyone.
 
 ### Registry values

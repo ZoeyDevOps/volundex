@@ -47,7 +47,7 @@ On the same day we also ran the test as administrator, before the drive got new 
 - **One computer, one drive.** A laptop, a hard disk or a server can give another order.
 - **File information in memory.** The first scan after a restart is slower for every program.
 - **Windows does more than the test.** Virus protection stayed on, for all four.
-- **Later builds of Volundex** were not timed again against the others.
+- **Later versions of Volundex.** Version 1.1 was timed [next to version 1.0](COMPARISON.md#since-version-10), and not against the others.
 
 ## Do it yourself
 
