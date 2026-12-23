@@ -19,6 +19,7 @@ treemap.js
 charts.js
 inspector.js
 menu.js
+delete.js
 columns.js
 options.js
 views.js

@@ -123,6 +123,7 @@ function loadMeta() {
   apiGet('/meta').then(function (m) {
     S.meta = m;
     setConn('ok', 'connected');
+    setAdminInfo(m.admin);
     syncBrandMeta(m);
     fillHelpMeta(m);
     syncWelcomeShortcuts();

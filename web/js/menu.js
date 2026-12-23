@@ -2,7 +2,7 @@
 
 // ---------------------------------------------------------- context menu
 // Right-click, Shift+F10 or the menu key on anything that stands for a file
-// or folder. Every action shows or copies; none of them changes the disk.
+// or folder. Every action shows or copies; the last one opens the delete dialog.
 var ctxMenu = null;            // { el, back }
 function ctxOpen() { return !!ctxMenu; }
 
@@ -47,6 +47,8 @@ function openCtx(node, path, x, y) {
       startScan();
     }]);
   }
+  var gate = deleteGate(node);
+  if (gate) items.push([xlate('del-action', 'Delete…'), function () { startDelete(node); }, gate]);
 
   var m = el('div', 'ctx');
   m.setAttribute('role', 'menu');
@@ -60,6 +62,13 @@ function openCtx(node, path, x, y) {
     b.type = 'button';
     b.setAttribute('role', 'menuitem');
     b.tabIndex = -1;
+    if (it[2]) {
+      m.appendChild(el('div', 'ctx-sep')).setAttribute('role', 'separator');
+      if (it[2] !== 'ok') {
+        b.setAttribute('aria-disabled', 'true');   // it still opens, to say why
+        b.title = xlate(it[2] === 'off' ? 'del-action-off' : 'admin-needs-elevation');
+      }
+    }
     b.addEventListener('click', function () { closeCtx(true); it[1](); });
     b.addEventListener('pointerenter', function () { b.focus({ preventScroll: true }); });
     m.appendChild(b);

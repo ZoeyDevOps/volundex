@@ -146,6 +146,11 @@ const CodeInfo& code_info(const std::string& code) {
         if (code == c.code) return c;
     return kUnknown;
 }
+std::vector<std::string> all_codes() {
+    std::vector<std::string> v;
+    for (const CodeInfo& c : kCodes) v.push_back(c.code);
+    return v;
+}
 
 // ------------------------------------------------------- who may delete
 std::string gate_refusal(const Gate& g, bool permanent) {

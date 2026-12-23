@@ -373,6 +373,7 @@ function wireEvents() {
   });
 
   wireCtx();
+  wireDelete();
 
   // treemap
   var cv = $('treemap');
@@ -813,6 +814,8 @@ function refreshChrome() {
   syncHighlight(false);
   buildColList();
   syncDelta();
+  syncAdmin();
+  drawDelete();
   updateFilterSummary();
   if (S.ready) rebuildTree();
   if ($('tm-legend') && !$('tm-legend').hidden) renderTmLegend(true);

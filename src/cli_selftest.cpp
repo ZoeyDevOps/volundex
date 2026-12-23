@@ -1791,6 +1791,74 @@ bool web_selftest(std::string& report) {
           has(js, "function toast(msg, kind)") && rawToasts == 0 && translatedToasts >= 20,
           std::to_string(translatedToasts) + " translated toast calls, " +
               std::to_string(rawToasts) + " raw literals");
+
+    // ---- Admin mode and delete: the texts, the dialog and the reasons.
+    auto part = [](const std::string& s, const std::string& from, const std::string& to) {
+        const size_t a = s.find(from), b = a == std::string::npos ? a : s.find(to, a);
+        return b == std::string::npos ? std::string() : s.substr(a, b - a);
+    };
+    auto missing = [&](std::initializer_list<const char*> keys) {
+        std::string gone;
+        for (const char* k : keys)
+            if (!keySeen.count(k)) gone += std::string(gone.empty() ? "" : " ") + k;
+        return gone;
+    };
+    int delTexts = 0;
+    for (const auto& kv : keySeen)
+        delTexts += kv.first.rfind("admin-", 0) == 0 || kv.first.rfind("del-", 0) == 0;
+    std::string gone = missing({"scan-stale-bar", "scan-stale-tab", "scan-stale-rescan", "toast-deleted-recycle",
+                                "toast-deleted-perm", "help-h-delete", "help-delete-1", "help-delete-2"});
+    check("web/delete-i18n-keys", delTexts >= 145 && gone.empty(), std::to_string(delTexts) + " texts " + gone);
+
+    const std::string box = part(htmls, "<dialog class=\"del-dialog\"", "</dialog>");
+    check("web/delete-markup-no-inline", !box.empty() && box.find("<script") == std::string::npos &&
+          box.find("<style") == std::string::npos && box.find("style=") == std::string::npos &&
+          box.find("onclick=") == std::string::npos && box.find("<form") == std::string::npos);
+
+    std::string lost;
+    for (const char* id : {"admin-btn", "admin-chip", "admin-count", "admin-count-text", "admin-off", "admin-live", "insp-delete",
+                           "del-dialog", "del-title", "del-close", "del-body", "del-live", "del-foot", "stale-bar", "stale-msg",
+                           "stale-rescan", "stale-dismiss"})
+        if (htmls.find(std::string("id=\"") + id + "\"") == std::string::npos ||
+            jss.find(std::string("$('") + id + "')") == std::string::npos)
+            lost += std::string(" ") + id;
+    check("web/delete-admin-control-refs", lost.empty(), lost);
+
+    // Cancel is the first thing with the focus, and nothing listens for Enter.
+    const std::string dels = part(jss, "// Volundex page - Admin mode and delete", "\n// Volundex page - ");
+    check("web/delete-dialog-aria", box.find("role=\"alertdialog\"") != std::string::npos &&
+          box.find("aria-modal=\"true\"") != std::string::npos && box.find("aria-labelledby=\"del-title\"") != std::string::npos &&
+          box.find("aria-describedby=\"del-sum\"") != std::string::npos && box.find("aria-live=\"polite\"") != std::string::npos &&
+          dels.find("label.htmlFor = f.id") != std::string::npos && dels.find("$('del-no').focus()") != std::string::npos &&
+          dels.find("'Enter'") == std::string::npos);
+
+    const std::string help = part(htmls, "id=\"help-modal\"", "id=\"del-dialog\"");
+    check("web/delete-help-keyboard-refs", help.find("help-h-delete") != std::string::npos &&
+          help.find("started as administrator") != std::string::npos && help.find("Recycle Bin is the default") != std::string::npos &&
+          help.find("type DELETE") != std::string::npos && help.find("not a security boundary") != std::string::npos);
+
+    // The page knows a text for every "no" of the server, and invents none.
+    const std::string map = part(jss, "var DEL_TEXT = {", "};");
+    std::string bad;
+    size_t rows = 0;
+    const std::vector<std::string> codes = del::all_codes();
+    for (const std::string& c : codes) {
+        const std::string row = part(map, "'" + c + "': '", "\n");
+        const size_t a = row.rfind(": '"), b = row.rfind('\'');
+        if (row.empty() || b < a + 3 || !keySeen.count(row.substr(a + 3, b - a - 3))) bad += " " + c;
+        else ++rows;
+    }
+    check("web/delete-error-copy-keys", bad.empty() && rows == codes.size() &&
+          count_of(map, "': '") == (int)rows, std::to_string(rows) + " codes" + bad);
+
+    gone = missing({"del-done-title-recycle", "del-done-title-perm", "del-done-summary-recycle", "del-done-summary-perm",
+                    "del-done-restore", "del-done-freed", "del-partial-title", "del-partial-none", "del-partial-summary-recycle",
+                    "del-partial-summary-perm", "del-partial-summary-none", "del-partial-stopped", "del-scan-lost", "del-result-copy"});
+    check("web/delete-result-keys", gone.empty(), gone);
+
+    const std::string narrow = part(csss, "@media (max-width: 420px) {\n  .admin-chip", "\n}");
+    check("web/delete-320px-safe", narrow.find(".del-foot { flex-direction: column; }") != std::string::npos &&
+          narrow.find(".admin-off") != std::string::npos && csss.find("width: min(560px, calc(100vw - 24px))") != std::string::npos);
     return ok;
 }
 

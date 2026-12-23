@@ -58,6 +58,17 @@
       <span class="conn" id="status-conn" data-state="idle">
         <i class="dot" aria-hidden="true"></i><span id="conn-text" data-i18n="conn-connecting">connecting</span>
       </span>
+      <!-- Admin mode: hidden until the server says that deleting is possible here. -->
+      <button class="ibtn" id="admin-btn" type="button" hidden aria-haspopup="dialog"
+              data-i18n-aria="admin-btn" data-i18n-title="admin-btn-title"
+              title="Turn admin mode on or off" aria-label="Admin mode"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6Z"></path><path d="M9.2 12.2l2 2 3.6-3.8"></path></svg><span class="txt" data-i18n="admin-btn">Admin mode</span></button>
+      <span class="admin-chip" id="admin-chip" hidden data-i18n-title="admin-chip-title">
+        <i class="admin-dot" aria-hidden="true"></i>
+        <span class="admin-word" data-i18n="admin-chip">Admin mode</span>
+        <b class="admin-count" id="admin-count" aria-hidden="true"></b><span class="sr-only" id="admin-count-text"></span>
+        <button class="admin-off" id="admin-off" type="button" data-i18n-aria="admin-turn-off-aria" data-i18n-title="admin-turn-off-aria"
+                aria-label="Turn off admin mode"><span class="admin-off-word" data-i18n="admin-turn-off">Turn off</span><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v8"></path><path d="M7.5 6.8a7 7 0 1 0 9 0"></path></svg></button>
+      </span>
       <button class="ibtn icon-only" id="theme-btn" type="button" data-mode="auto"
               data-i18n-title="theme-title" data-i18n-aria="theme-aria-auto"
               title="Theme: follow the system — click for dark" aria-label="Colour theme: Auto (follow system)"><svg class="th-i th-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 4v16a8 8 0 0 0 0-16Z" fill="currentColor"></path></svg><svg class="th-i th-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4 8 8 0 1 0 20 14.2Z"></path></svg><svg class="th-i th-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"></path></svg></button>
@@ -182,6 +193,12 @@
     <span class="banner-msg" id="banner-msg"></span>
     <button class="btn small" id="banner-retry" type="button" hidden data-i18n="retry">Retry</button>
     <button class="btn ghost small" id="banner-dismiss" type="button" data-i18n="dismiss">Dismiss</button>
+  </div>
+  <div class="sr-only" id="admin-live" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div class="banner stale" id="stale-bar" role="status" hidden>
+    <span class="banner-msg" id="stale-msg"></span>
+    <button class="btn small" id="stale-rescan" type="button" data-i18n="scan-stale-rescan">Rescan</button>
+    <button class="btn ghost small" id="stale-dismiss" type="button" data-i18n="dismiss">Dismiss</button>
   </div>
 
   <!-- ============================================================ summary -->
@@ -492,7 +509,7 @@
           <div class="welcome-in">
             <div class="welcome-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="mk-a" d="M4 8.5L27.59 52.86A5 5 0 0 0 36.41 52.86L60 8.5H51.62L33.94 41.74A2.2 2.2 0 0 1 30.06 41.74L12.38 8.5Z"/><path class="mk-a" d="M16.46 8.5L29.7 33.41A2.6 2.6 0 0 0 34.3 33.41L47.54 8.5H42.22L32.88 26.06A1 1 0 0 1 31.12 26.06L21.78 8.5Z"/><path class="mk-p" d="M25.29 8.5L30.94 19.12A1.2 1.2 0 0 0 33.06 19.12L38.71 8.5Z"/></svg></div>
             <h1 id="empty-title" data-i18n="welcome-title">See what fills your disk.</h1>
-            <p id="empty-body" class="welcome-short" data-i18n="welcome-body">Choose a drive, or type a folder above. Volundex only reads: it never deletes, moves or sends anything.</p>
+            <p id="empty-body" class="welcome-short" data-i18n="welcome-body">Choose a drive, or type a folder above. Scanning only reads. Volundex sends nothing, and deletes nothing unless you turn on admin mode and confirm it.</p>
             <div class="drives" id="drives" role="group" aria-label="Drives" data-i18n-aria="drives-aria"></div>
             <div class="welcome-paths" role="group" aria-label="Suggested targets — one click starts the scan" data-i18n-aria="welcome-paths-aria">
               <button class="chipbtn" type="button" data-path="C:\" data-i18n-title="chip-c-title" title="One click — scan the system volume">C:\</button>
@@ -596,6 +613,7 @@
             <button class="ibtn" id="insp-open" type="button" disabled data-i18n="insp-show-contents">Show contents</button>
             <button class="ibtn" id="insp-up" type="button" disabled data-i18n="insp-parent">Parent</button>
             <button class="ibtn" id="copy-path" type="button" data-i18n="insp-copy-path" data-i18n-title="insp-copy-path-title" title="Copy the selected item's full path to the clipboard">Copy path</button>
+            <button class="ibtn" id="insp-delete" type="button" hidden aria-haspopup="dialog" data-i18n="del-action">Delete…</button>
           </header>
           <div class="insp-body" id="insp-body">
             <div class="insp-scroll" id="insp-scroll">
@@ -885,8 +903,11 @@
         <li data-i18n="help-n1">It sends nothing: no usage data, no statistics, no crash reports.</li>
         <li data-i18n="help-n2">It does not use the internet: the page talks only to the program on this computer.</li>
         <li data-i18n="help-n3">It loads no fonts, scripts or images from elsewhere.</li>
-        <li data-i18n="help-n4">It never deletes, moves or renames a file; it only reads them.</li>
+        <li data-i18n="help-n4">It never moves or renames a file, and never deletes one by itself. Deleting needs admin mode and your confirmation, every time.</li>
       </ul>
+      <h3 data-i18n="help-h-delete">Deleting files (admin mode)</h3>
+      <p data-i18n="help-delete-1">Delete is off until admin mode is on: Volundex must have been started as administrator, and you turn admin mode on in the top bar. It ends by itself after 10 minutes without a delete, when you turn it off, on reload, or when Volundex closes.</p>
+      <p data-i18n="help-delete-2">Move to the Recycle Bin is the default. Delete permanently is a separate red dialog that asks you to type DELETE. Nothing is deleted when it changed since the scan. Admin mode is an extra safety step, not a security boundary.</p>
       <h3 data-i18n="help-h-keys">Keyboard</h3>
       <label class="chk tight help-shortcuts"><input type="checkbox" id="opt-shortcuts" checked>
         <span data-i18n="shortcuts-toggle">Enable / to focus search</span></label>
@@ -909,6 +930,19 @@
     </div>
   </div>
 </div>
+
+<!-- Admin mode, the question before a delete, its progress and its result: one
+     native modal dialog, filled by web/js/delete.js. Nothing in it is a form, so
+     Enter never confirms; Cancel has the focus when it opens. -->
+<dialog class="del-dialog" id="del-dialog" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-sum">
+  <header class="modal-hd">
+    <h2 id="del-title" tabindex="-1"></h2>
+    <button class="ibtn" id="del-close" type="button" data-i18n="close">Close</button>
+  </header>
+  <div class="modal-body del-body" id="del-body"></div>
+  <div class="sr-only" id="del-live" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div class="ask-bar del-foot" id="del-foot"></div>
+</dialog>
 
 <!-- Rich tooltip: one shared element for tree rows, contents rows and treemap
      tiles. Positioned fixed and clamped to the viewport by the script; emptied

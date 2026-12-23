@@ -100,6 +100,7 @@ function renderInspector() {
     $('insp-flags').textContent = '';
     $('insp-open').disabled = true;
     $('insp-up').disabled = true;
+    syncDeleteButton();
     return;
   }
 
@@ -158,6 +159,7 @@ function renderInspector() {
   var canParent = parentId !== undefined && !!S.byId[parentId];
   $('insp-up').disabled = !canParent;
   $('insp-open').disabled = !(n.is_dir && S.focus && n.id !== S.focus.id);
+  syncDeleteButton();
 }
 
 function updateStatus() {

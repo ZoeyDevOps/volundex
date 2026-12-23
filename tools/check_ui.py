@@ -37,6 +37,7 @@ BROWSERS = [
 ]
 # (width, height): a desktop, two laptops with their taskbars, half a laptop
 # screen (or 200% zoom), a phone and the narrowest width WCAG 1.4.10 names.
+MIN_CHECKS = 286
 SIZES = [(2560, 1440), (1920, 1080), (1920, 1000), (1440, 900), (1366, 768),
          (1366, 690), (1280, 800), (1280, 720), (1024, 700), (960, 540),
          (764, 429), (666, 521), (640, 400), (480, 800), (320, 640)]
@@ -153,6 +154,63 @@ window.T = {
 """
 
 
+# Answers for the delete dialogs where the program does not run as administrator
+# and says no to Admin mode. With rights the same checks talk to the program
+# itself, and its preview must have the fields that this one has.
+PLAN = {
+    "planId": "p1", "planMs": 300000, "scan": "", "mode": "", "allowed": True,
+    "totals": {"items": 5, "files": 3, "dirs": 2, "bytes": 1200, "alloc": 4096}, "freed": 4096,
+    "items": [{"path": "", "name": "", "isDir": True, "isLink": False, "skipped": False, "links": 1, "important": False,
+               "totals": {"items": 5, "files": 3, "dirs": 2, "bytes": 1200, "alloc": 4096}, "warnings": []}],
+    "listed": 1, "selected": 1, "warnings": [{"code": "readonly", "count": 1, "param": "includeReadOnly", "included": False}],
+    "blockers": [], "needsConfirm": {"deleteWord": False, "count": 0, "paths": []},
+    "recycleBin": {"account": "DESK\\tester", "sameAccount": True, "used": 1048576, "capacity": 1073741824},
+    "volume": "C:", "volumeFree": 50000000000, "leftMs": 600000,
+}
+STAND_IN = r"""
+(() => {
+  const real = window.fetch, plan = PLAN_HERE;
+  const admin = { available: true, reason: '', canRecycle: true, canPermanent: true, idleMs: 600000, account: 'DESK\\tester', sameAccount: true };
+  const say = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
+  const no = (status, code, details) => ({ status, o: { error: code, code, details } });
+  window.D = { sent: [], answers: ALL_HERE, blocker: null, refuse: null, result: null };
+  window.fetch = async (url, init) => {
+    const path = new URL(url, location.href).pathname.replace('/api/v1', ''), body = init && init.body ? JSON.parse(init.body) : {};
+    if (path === '/delete' && init.method === 'POST') {
+      D.sent.push(body);
+      if (D.result) return say(202, { id: 'job', state: 'deleting', total: 5, leftMs: 600000 });
+      if (D.answers) return say(D.refuse.status, D.refuse.o);
+      if (!D.real) throw new Error('this check must not delete');
+    }
+    if (path === '/delete/job') return say(200, { id: 'job', scan: body.scan, mode: 'recycle', total: 5, count: 5, bytes: 1200, cancelling: false,
+      newScan: '', scanLost: false, ...D.result });
+    if (path === '/delete/preview' && (D.answers || D.blocker)) {
+      const p = structuredClone(plan), forever = body.mode === 'permanent';
+      Object.assign(p, { scan: body.scan, mode: body.mode, needsConfirm: { deleteWord: forever, count: 0, paths: [] } });
+      if (forever) delete p.recycleBin;
+      p.warnings.forEach(w => { w.included = !!body[w.param]; });
+      if (!D.blocker) return say(200, D.plan = p);
+      delete p.planId;
+      return say(D.blocker.status, { ...p, allowed: false, blockers: [D.blocker.o], ...D.blocker.o });
+    }
+    if (D.answers && path === '/admin/mode') return say(200, body.enable ? { enabled: true, token: 't', leftMs: 600000, ...admin } : { enabled: false });
+    const r = await real(url, init);
+    if (path === '/delete/preview') D.plan = await r.clone().json();
+    if (!D.answers || path !== '/meta' || !r.ok) return r;
+    return say(200, { ...await r.json(), admin });
+  };
+  D.no = no;
+})();
+"""
+
+
+def fields(v, at=""):
+    """Every field of an answer, as "items.path"."""
+    if isinstance(v, dict):
+        return {f for k, x in v.items() for f in {at + k} | fields(x, at + k + ".")}
+    return {f for x in v for f in fields(x, at)} if isinstance(v, list) else set()
+
+
 def make_folder(base: Path) -> Path:
     """Folders with one file, with none and with many, of several ages. Two are over 1 GiB, which the lists print in
     bold: that space is reserved, not written."""
@@ -243,6 +301,12 @@ def run(a) -> int:
                     break
                 time.sleep(0.05)
             page.js(HELPERS + "0")
+
+        def shot(name):
+            if a.shots:
+                Path(a.shots).mkdir(parents=True, exist_ok=True)
+                data = page.call("Page.captureScreenshot", format="png")["data"]
+                (Path(a.shots) / f"{name}.png").write_bytes(base64.b64decode(data))
 
         def sign_in(text):
             page.js(f"document.querySelector('#signin-token').value={json.dumps(text)};document.querySelector('#signin button').click()")
@@ -349,10 +413,7 @@ def run(a) -> int:
                 page.js("document.getElementById('insp-hide').click()")
                 page.settle()
                 check(f"{at} and back to the map", page.js("T.box('#tm-wrap').h") >= 140)
-            if a.shots:
-                Path(a.shots).mkdir(parents=True, exist_ok=True)
-                shot = page.call("Page.captureScreenshot", format="png")["data"]
-                (Path(a.shots) / f"{at}.png").write_bytes(base64.b64decode(shot))
+            shot(at)
 
         page.size(320,640)
         page.js("const label=document.querySelector('#ct-scroll .td-name .lbl');label.dataset.original=label.textContent;label.textContent='W'.repeat(8000)")
@@ -592,6 +653,178 @@ def run(a) -> int:
             finally:
                 subprocess.run(acl + ["/remove:d", "*S-1-1-0"], check=True, stdout=subprocess.DEVNULL)
 
+        # Admin mode and the delete dialogs. Nothing is deleted here: the only delete that is sent to the program
+        # is one it has to refuse, because the folder changed. Everything it is sent stays in D.sent.
+        page.size(1440, 900)
+        locale("en")
+        goner = base / "deletable"
+        (goner / "old stuff" / "inside").mkdir(parents=True)
+        for name in ("a.log", "b.log", "inside/c.log"):
+            (goner / "old stuff" / name).write_text("test")
+        os.chmod(goner / "old stuff" / "b.log", 0o444)
+        (goner / "keep.txt").write_text("test")
+        shown = "[...document.querySelectorAll('.dt-row')].some(r=>r.innerText.includes('old stuff'))"
+
+        def until(code, seconds=10):
+            for _ in range(int(seconds * 20)):
+                if page.js(code):
+                    page.settle()
+                    return True
+                time.sleep(0.05)
+            return False
+        ended = "fetch('/api/v1/scans').then(r=>r.json()).then(r=>r.scans.filter(s=>s.state==='done').length)"
+        def scan_goner():
+            before = page.js(ended)
+            page.js(f"(()=>{{const p=document.querySelector('#scan-path');p.value={json.dumps(str(goner))};"
+                    "p.dispatchEvent(new Event('input',{bubbles:true}));p.closest('form').requestSubmit()})()")
+            until(f"{ended}.then(n=>n>{before})")
+            until("!document.querySelector('#insp-delete').hidden || document.querySelector('.dt-row')")
+            until(shown)
+            time.sleep(0.3)
+        def act(what):
+            page.js(f"document.querySelector('{what}').click()")
+            page.settle()
+        def says(what="#del-dialog"):
+            return page.js(f"document.querySelector('{what}').innerText")
+        def typed(what, value):
+            page.js(f"(()=>{{const i=document.querySelector('{what}');i.value={json.dumps(value)};"
+                    "i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))})()")
+        is_open, at = "document.querySelector('#del-dialog').open", "document.activeElement.id"
+        plan_there = "!!document.querySelector('#del-go')"
+        def open_row():
+            """Delete… by keyboard, from the row of the folder in the list."""
+            page.js("[...document.querySelectorAll('.dt-row')].find(r=>r.innerText.includes('old stuff')).dispatchEvent("
+                    "new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:600,clientY:400}))")
+            page.settle()
+            item = page.js("(()=>{const b=[...document.querySelectorAll('.ctx-item')].pop();return [b.innerText,b.getAttribute('aria-disabled'),b.title]})()")
+            page.js("[...document.querySelectorAll('.ctx-item')].pop().click()")
+            page.settle()
+            return item
+
+        can = page.js("fetch('/api/v1/meta').then(r=>r.json()).then(m=>m.admin)")
+        check("admin mode control is present and named", page.js("T.seen(document.querySelector('#admin-btn')) && "
+              "document.querySelector('#admin-btn').getAttribute('aria-label') === 'Admin mode'"), str(can))
+        if not can["available"]:
+            act("#admin-btn")
+            why = says()
+            shot("delete-explain")
+            act("#del-no")
+        page.call("Page.addScriptToEvaluateOnNewDocument", source=STAND_IN.replace("PLAN_HERE", json.dumps(PLAN))
+                  .replace("ALL_HERE", "false" if can["available"] else "true"))
+        load()
+        scan_goner()
+        needed = open_row()                       # Admin mode is off: the answer is the way to turn it on
+        asks = page.js(is_open) and "Turn on admin mode?" in says()
+        shot("delete-enable")
+        if can["available"]:
+            act("#del-on")
+            until(plan_there)
+            why = says("#admin-count")
+        check("admin mode turns on, or explains why it cannot", re.search(r"^\d+:\d\d$|as administrator", why.strip()) is not None, why[:80])
+        check("delete actions need admin mode", asks and needed[1] == "true" and len(needed[2]) > 10, str(needed))
+        if not can["available"]:
+            act("#del-on")
+            until(plan_there)
+        check("delete opens a question, with the focus on Cancel", page.js(is_open) and page.js(at) == "del-no" and page.js("D.sent.length") == 0)
+        text = says()
+        shot("delete-recycle")
+        check("the question names counts, size and account", all(re.search(w, text) for w in
+              (r"5 items", r"3 files", r"2 folders", r"old stuff", r"1\.17 KiB", r"DESK\\tester" if not can["available"] else r"\\")) and "Recycle Bin is emptied" in text, text[:300])
+        check("Recycle Bin is the default action", page.js("document.querySelector('#del-go').textContent") == "Move to the Recycle Bin"
+              and "1 item is read-only" in text)
+        seen = set()
+        for _ in range(12):
+            page.key("Tab", 9)
+            seen.add(page.js("document.querySelector('#del-dialog').contains(document.activeElement) ? document.activeElement.id : 'out'"))
+        check("Tab stays inside the delete dialog", "out" not in seen and {"del-no", "del-go", "del-close"} <= seen, str(seen))
+        page.key("Escape", 27)
+        check("Escape closes the delete dialog", not page.js(is_open) and page.js("D.sent.length") == 0)
+        check("cancel returns to the list", page.js("document.activeElement.id==='ct-grid'"), page.js(at))
+        for key, code in (("Delete", 46), ("Backspace", 8), ("Enter", 13)):
+            page.js("document.getElementById('ct-grid').focus()")
+            page.key(key, code)
+        check("no single key deletes", not page.js(is_open) and page.js("D.sent.length") == 0)
+        scan_goner()                              # Backspace may have left the folder
+        open_row()
+        until(plan_there)
+        red = "getComputedStyle(document.querySelector('#del-go')).backgroundColor"
+        calm = page.js(red)
+        act("#del-forever")
+        until("!!document.querySelector('#del-word')")
+        check("permanent delete is a separate red step", page.js("document.querySelector('#del-go').textContent") == "Delete permanently"
+              and page.js("document.querySelector('#del-dialog').dataset.mode") == "permanent" and "no undo" in says())
+        off = "document.querySelector('#del-go').disabled"
+        states = [page.js(off)]
+        for word in ("delete", "DELET", "DELETE"):
+            typed("#del-word", word)
+            states.append(page.js(off))
+        check("permanent delete needs DELETE typed", states == [True, True, True, False] and page.js("D.sent.length") == 0, str(states))
+        page.settle()
+        shot("delete-permanent")
+        loud = page.js(red)
+        page.call("Emulation.setEmulatedMedia", features=[{"name": "forced-colors", "value": "active"}])
+        page.settle()
+        edge = page.js("['#del-go','#del-no'].map(q=>{const c=getComputedStyle(document.querySelector(q));return c.borderStyle+c.borderWidth})")
+        page.call("Emulation.setEmulatedMedia", features=[])
+        check("the red action differs, also in forced colours", calm != loud and edge[0] != edge[1], f"{calm} {loud} {edge}")
+        page.size(320, 640)
+        shot("delete-320")
+        check("the delete dialog fits 320x640", page.js("(()=>{const d=document.querySelector('#del-dialog'),b=document.querySelector('#del-body'),r=d.getBoundingClientRect(),"
+              "g=document.querySelector('#del-go').getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth && b.scrollWidth<=b.clientWidth && "
+              "r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && g.bottom<=innerHeight && !T.small().length && !T.cut().length})()"),
+              str(page.js("[T.small(),T.cut()]")))
+        for lang in ("en", "nl", "de", "fr", "es"):
+            locale(lang)
+            words = says()
+            check(f"{lang} delete dialog is whole", not re.search(r"\{\d", words) and (lang == "en") == ("Type DELETE to confirm" in words)
+                  and page.js("document.querySelector('#del-word').value") == "DELETE", words[:200])
+        locale("en")
+        page.size(1440, 900)
+        # A new file after the preview: the program has to say no, and everything has to stay.
+        act("#del-no")
+        scan_goner()
+        open_row()
+        until(plan_there)
+        got = fields(page.js("D.plan"))
+        check("the preview has the fields the page reads", fields(PLAN) <= got, str(fields(PLAN) - got))
+        page.js("D.real = true")
+        if not can["available"]:
+            page.js("D.refuse = D.no(409,'changed-since-preview',{path:'',added:1,removed:0,changed:0,sample:['new.log']})")
+        (goner / "old stuff" / "new.log").write_text("test")
+        act("#del-go")
+        until("!!document.querySelector('.del-alert')")
+        text = says()
+        shot("delete-changed")
+        check("a changed folder is refused, not deleted", "changed" in text and page.js("D.sent.length") == 1 and
+              len([f for f in goner.rglob("*") if f.is_file()]) == 5 and page.js("!document.querySelector('#del-go')"), text[:300])
+        page.js("D.real = false; D.blocker = D.no(409,'folder-not-fully-scanned')")
+        act("#del-no")
+        open_row()
+        until("!!document.querySelector('.del-alert')")
+        text = says()
+        check("a blocked item names its reason", "not fully scanned" in text and page.js("!document.querySelector('#del-go') && !!document.querySelector('#del-rescan')"), text[:200])
+        act("#del-no")
+        page.js("D.blocker = null")
+        scan_goner()
+        # How an end is shown. The answer is made up here, so nothing is gone.
+        page.js("D.result = {state:'partial',result:{mode:'recycle',done:{items:3,files:3,dirs:0,bytes:1200,alloc:4096},freed:0,failed:2,"
+                "failures:[{path:'C:\\\\x\\\\open.log',code:'file-in-use',error:'x'},{path:'C:\\\\x',code:'dir-not-empty',error:'x'}],skipped:0,account:'DESK\\\\tester',sameAccount:true}}")
+        open_row()
+        until(plan_there)
+        act("#del-go")
+        until("!!document.querySelector('.del-list')")
+        text = says()
+        shot("delete-result")
+        check("the result is announced", page.js("(()=>{const l=document.querySelector('#del-live');return l.getAttribute('aria-live')==='polite'&&l.textContent.includes('Not deleted: 2 of 5')})()")
+              and page.js(at) == "del-title" and "in use by another program" in text, text[:300])
+        act("#del-no")
+        check("a recycled item is not shown as space that is free", "No space is freed until" in text and "Open Recycle Bin" in text)
+        act("#admin-off")
+        needed = open_row()
+        act("#del-no")
+        check("admin mode can be turned off", page.js("T.seen(document.querySelector('#admin-btn')) && document.querySelector('#admin-chip').hidden") and needed[1] == "true")
+        os.chmod(goner / "old stuff" / "b.log", 0o666)
+
         # Standalone output has its own mark and print layout. Exercise both in the browser.
         reports = base / "reports"
         reports.mkdir()
@@ -628,6 +861,8 @@ def run(a) -> int:
             if not base.exists():
                 break
             time.sleep(0.2)
+    if os.name == "nt" and len(results) < MIN_CHECKS:      # a part that did not run is not a pass
+        check(f"at least {MIN_CHECKS} checks ran", False, str(len(results)))
     bad = results.count(False)
     print(f"check_ui: {len(results) - bad} passed, {bad} failed")
     return 1 if bad else 0

@@ -87,6 +87,7 @@ function endLive(empty) {
 function resetScanState() {
   S.gen++;
   closeCtx(false);
+  $('stale-bar').hidden = true;
   S.live = null;
   S.liveBusy = false;
   S.liveHue = {};
@@ -224,6 +225,7 @@ function upsertScanTab(scan) {
   if (scan.path) { t.path = String(scan.path); t.name = scanTabName(t.path, scan.id); }
   else if (!t.name) { t.name = scanTabName('', scan.id); }
   if (scan.state) t.state = String(scan.state);
+  if (scan.modified) t.stale = true;
   return t;
 }
 function updateTabFromScan(scan) {
@@ -261,7 +263,7 @@ function renderScanTabs() {
   list.textContent = '';
   S.tabs.forEach(function (t, i) {
     var state = t.state || '';
-    var stateTxt = scanStateText(state);
+    var stateTxt = t.stale ? xlate('scan-stale-tab') : scanStateText(state);
     var wrap = el('div', 'scan-tab-wrap');
     wrap.setAttribute('role', 'presentation');
     wrap.dataset.active = t.id === S.scanId ? 'true' : 'false';
@@ -276,7 +278,7 @@ function renderScanTabs() {
     tab.setAttribute('aria-label', xlatef('tab-aria', [t.name || t.id]) +
       (t.path ? ' — ' + t.path : '') + (stateTxt ? ' (' + stateTxt + ')' : ''));
     tab.title = (t.path || t.name || t.id) + (stateTxt ? ' — ' + stateTxt : '');
-    var dot = el('span', 'scan-tab-dot' + (state ? ' ' + state : ''));
+    var dot = el('span', 'scan-tab-dot' + (t.stale ? ' stale' : state ? ' ' + state : ''));
     dot.setAttribute('aria-hidden', 'true');
     tab.appendChild(dot);
     tab.appendChild(el('span', 'scan-tab-name', t.name || t.id));
@@ -649,6 +651,7 @@ function announceScanStatus(text, force) {
 
 function updateTelemetry(scan) {
   if (!scan) return;
+  syncStale();
   var p = scan.progress || {};
   var r = scan.result;
   var files = r ? r.files : p.files;

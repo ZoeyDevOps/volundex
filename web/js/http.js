@@ -57,6 +57,7 @@ function apiFetch(path, opts) {
     init.headers = { 'Content-Type': 'application/json' };
     init.body = JSON.stringify(opts.body);
   }
+  if (opts.headers) init.headers = Object.assign(init.headers || {}, opts.headers);
   if (window.AbortController && opts.timeout !== 0) {
     ctrl = new AbortController();
     init.signal = ctrl.signal;
@@ -72,6 +73,8 @@ function apiFetch(path, opts) {
         var msg = (data && data.error) ? data.error : ('HTTP ' + res.status);
         var err = new Error(hint ? msg + ' — ' + hint : msg);
         err.detail = msg;
+        err.code = data && data.code;
+        err.data = data;
         err.status = res.status;
         err.hint = hint;
         // The very first failure is usually the token: make that banner

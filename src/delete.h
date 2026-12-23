@@ -38,6 +38,7 @@ struct CodeInfo {
     const char* message;
 };
 const CodeInfo& code_info(const std::string& code);
+std::vector<std::string> all_codes();
 
 struct Refusal {
     std::string code;              // empty: nothing is wrong
