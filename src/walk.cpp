@@ -1,9 +1,14 @@
 // Volundex - unprivileged parallel directory walker
 //
-// Uses NtQueryDirectoryFile with FileIdBothDirectoryInformation so that name,
+// Uses NtQueryDirectoryFile with FileIdFullDirectoryInformation so that name,
 // size, allocation, attributes, timestamps and the file id all arrive in one
 // batched kernel call per directory. FindFirstFileExW would need the same
 // syscall pattern but returns no allocation size, forcing a per-file open.
+//
+// The sister format, FileIdBothDirectoryInformation, adds the 8.3 name. Nothing
+// here needs that, and NTFS can have to look into the record of every file for
+// it: C:\Windows\WinSxS\Manifests with 39,000 files takes 2 s that way and 0.02 s
+// this way. It is only asked for on a file system that does not know the other.
 //
 // Two invariants make the result reproducible and bounded, and both used to be
 // violated:
@@ -40,9 +45,12 @@ namespace volundex {
 // change; owner_selftest covers the rule itself (attribution/*).
 uint32_t hardlink_owner(const Tree& tree, const std::vector<uint32_t>& names);
 
+std::atomic<bool> g_walk_test_83_only{false};
+
 namespace {
 
 constexpr int kFileIdBothDirectoryInformation = 37;   // FILE_INFORMATION_CLASS value, NOT 10
+constexpr int kFileIdFullDirectoryInformation = 38;
 constexpr NTSTATUS kStatusBufferOverflow = (NTSTATUS)0x80000005L;
 constexpr NTSTATUS kStatusNoMoreFiles    = (NTSTATUS)0x80000006L;
 
@@ -71,15 +79,62 @@ typedef struct _DNDR_DIR_INFO {
     ULONG          FileAttributes;
     ULONG          FileNameLength;
     ULONG          EaSize;
+    LARGE_INTEGER  FileId;
+    WCHAR          FileName[1];
+} DNDR_DIR_INFO;
+// The same with the 8.3 name in between. Everything before it is in one place.
+typedef struct _DNDR_DIR_INFO_83 {
+    ULONG          Same[17];
     CCHAR          ShortNameLength;
     WCHAR          ShortName[12];
     LARGE_INTEGER  FileId;
     WCHAR          FileName[1];
-} DNDR_DIR_INFO;
+} DNDR_DIR_INFO_83;
+static_assert(offsetof(DNDR_DIR_INFO, EaSize) == 64 && offsetof(DNDR_DIR_INFO, FileId) == 72 &&
+              offsetof(DNDR_DIR_INFO, FileName) == 80 && offsetof(DNDR_DIR_INFO_83, FileId) == 96 &&
+              offsetof(DNDR_DIR_INFO_83, FileName) == 104);
 
 typedef NTSTATUS(NTAPI* PFN_NtQueryDirectoryFile)(HANDLE, HANDLE, PVOID, PVOID, PIO_STATUS_BLOCK,
                                                   PVOID, ULONG, FILE_INFORMATION_CLASS, BOOLEAN,
                                                   PUNICODE_STRING, BOOLEAN);
+
+// A file system says in one of these ways that it does not know a format.
+bool unknown_format(NTSTATUS st) {
+    return st == (NTSTATUS)0xC0000003L || st == (NTSTATUS)0xC0000002L || st == (NTSTATUS)0xC00000BBL ||
+           st == (NTSTATUS)0xC000000DL || st == (NTSTATUS)0xC0000010L;
+}
+
+typedef NTSTATUS(NTAPI* PFN_NtCreateFile)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK,
+                                          PLARGE_INTEGER, ULONG, ULONG, ULONG, ULONG, PVOID, ULONG);
+
+// Opens a folder from the handle of the one it is in. By its full path Windows
+// goes through every folder above it again, which adds up in a deep tree.
+HANDLE open_below(HANDLE parent, const wchar_t* name, size_t chars) {
+    static const PFN_NtCreateFile create =
+        (PFN_NtCreateFile)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtCreateFile");
+    if (!create || !chars || chars > 255) return INVALID_HANDLE_VALUE;
+    UNICODE_STRING leaf;
+    leaf.Buffer = const_cast<wchar_t*>(name);
+    leaf.Length = leaf.MaximumLength = (USHORT)(chars * sizeof(wchar_t));
+    OBJECT_ATTRIBUTES at;
+    InitializeObjectAttributes(&at, &leaf, OBJ_CASE_INSENSITIVE, parent, nullptr);
+    IO_STATUS_BLOCK io{};
+    HANDLE h = nullptr;
+    // CreateFileW asks for FILE_READ_ATTRIBUTES by itself; this call does not.
+    const NTSTATUS st = create(&h, FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE, &at, &io, nullptr, 0,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN,
+                               FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT |
+                                   FILE_OPEN_REPARSE_POINT, nullptr, 0);
+    return st >= 0 && h ? h : INVALID_HANDLE_VALUE;
+}
+
+// For the self-test: a file system that only knows the format with 8.3 names.
+PFN_NtQueryDirectoryFile g_real_query = nullptr;
+NTSTATUS NTAPI only_with_83(HANDLE h, HANDLE e, PVOID r, PVOID x, PIO_STATUS_BLOCK io, PVOID buf, ULONG n,
+                            FILE_INFORMATION_CLASS format, BOOLEAN one, PUNICODE_STRING mask, BOOLEAN restart) {
+    if ((int)format != kFileIdBothDirectoryInformation) return (NTSTATUS)0xC0000003L;
+    return g_real_query(h, e, r, x, io, buf, n, format, one, mask, restart);
+}
 
 PFN_NtQueryDirectoryFile resolve_query() {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
@@ -211,6 +266,9 @@ struct Job {
     // which is what makes the option do what it says.
     bool         follow = false;
     LiveTotals::Cell* cell = nullptr;   // running total this folder counts into
+    // The folder above, still open. Only the job that the same worker does next
+    // has it, so there is one more open handle for each worker and no pile.
+    std::shared_ptr<void> above = nullptr;
 };
 
 struct Queue {
@@ -402,9 +460,18 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
     // point itself, enumerated as an empty directory, and --follow-reparse
     // silently did nothing.
     if (!job.follow) flags |= FILE_FLAG_OPEN_REPARSE_POINT;
-    HANDLE h = CreateFileW(dir.c_str(), FILE_LIST_DIRECTORY | SYNCHRONIZE,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                           nullptr, OPEN_EXISTING, flags, nullptr);
+    HANDLE h = INVALID_HANDLE_VALUE;
+    if (job.above && !job.follow && dir.size() < 32000) {
+        const size_t slash = job.path.find_last_of(L'\\');
+        if (slash != std::wstring::npos)
+            h = open_below(job.above.get(), job.path.c_str() + slash + 1, job.path.size() - slash - 1);
+    }
+    job.above.reset();
+    // Also after a "no" from above: this one says why in a Windows error number.
+    if (h == INVALID_HANDLE_VALUE)
+        h = CreateFileW(dir.c_str(), FILE_LIST_DIRECTORY | SYNCHRONIZE,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        nullptr, OPEN_EXISTING, flags, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
         const DWORD code = GetLastError(); // capture before conversion or allocation
         if (code == ERROR_ACCESS_DENIED)
@@ -415,6 +482,7 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
         note_error_at(c, job.node, msg);
         return;
     }
+    const std::shared_ptr<void> open(h, CloseHandle);
 
     // Identity of the directory about to be read. It supplies the volume serial
     // that qualifies every dedupe key below, and for a followed reparse point it
@@ -464,7 +532,6 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
             // until the process dies (M8).
             note_error_at(c, job.node, "reparse cycle: " + wide_to_utf8(job.path) +
                              " resolves to a directory already walked");
-            CloseHandle(h);
             return;
         }
     }
@@ -476,12 +543,17 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
     const bool split = at_root || (job.cell && !job.cell->parent);
 
     BOOLEAN restart = TRUE;
+    int format = kFileIdFullDirectoryInformation;
     for (;;) {
         if (c.cancel && c.cancel->load(std::memory_order_relaxed)) break;
         if (c.cap_hit.load(std::memory_order_relaxed)) break;
         IO_STATUS_BLOCK iosb{};
         NTSTATUS st = query(h, nullptr, nullptr, nullptr, &iosb, buf.data(), (ULONG)buf.size(),
-                            (FILE_INFORMATION_CLASS)kFileIdBothDirectoryInformation, FALSE, nullptr, restart);
+                            (FILE_INFORMATION_CLASS)format, FALSE, nullptr, restart);
+        if (restart && format == kFileIdFullDirectoryInformation && unknown_format(st)) {
+            format = kFileIdBothDirectoryInformation;
+            continue;
+        }
         restart = FALSE;
         if (st == kStatusNoMoreFiles) break;
         if (st != 0 && st != kStatusBufferOverflow) {
@@ -502,8 +574,11 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
             std::lock_guard<std::mutex> batch_lock(c.heavy);
             for (;;) {
                 const size_t name_chars = p->FileNameLength / sizeof(WCHAR);
-                const bool dot = name_chars == 1 && p->FileName[0] == L'.';
-                const bool dotdot = name_chars == 2 && p->FileName[0] == L'.' && p->FileName[1] == L'.';
+                const bool with_83 = format == kFileIdBothDirectoryInformation;
+                const WCHAR* const name = with_83 ? ((const DNDR_DIR_INFO_83*)p)->FileName : p->FileName;
+                const uint64_t fid = (uint64_t)(with_83 ? ((const DNDR_DIR_INFO_83*)p)->FileId : p->FileId).QuadPart;
+                const bool dot = name_chars == 1 && name[0] == L'.';
+                const bool dotdot = name_chars == 2 && name[0] == L'.' && name[1] == L'.';
                 if (!dot && !dotdot) {
                     // Arena ceiling: the tree cannot be represented past this
                     // point, so the walk stops and says so rather than being
@@ -522,7 +597,7 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
                     const bool is_dir = (attr & FILE_ATTRIBUTE_DIRECTORY) != 0;
 
                     c.st->entries.fetch_add(1, std::memory_order_relaxed);
-                    if (excluded(c, job.path, p->FileName, name_chars)) {
+                    if (excluded(c, job.path, name, name_chars)) {
                         c.st->filtered.fetch_add(1, std::memory_order_relaxed);
                     } else {
                         uint16_t flags = 0;
@@ -537,7 +612,7 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
                         const uint64_t on_disk = is_dir ? 0 : (uint64_t)std::max<LONGLONG>(0, p->AllocationSize.QuadPart);
 
                         const size_t old_names_size = c.tree->names.size();
-                        const uint32_t id = c.tree->add_node(job.node, p->FileName, name_chars, flags);
+                        const uint32_t id = c.tree->add_node(job.node, name, name_chars, flags);
                         Node& n = c.tree->nodes[id];
                         n.size = logical;
                         n.alloc = on_disk;
@@ -549,7 +624,7 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
                         if (exq) {
                             std::wstring child_path = job.path;
                             if (!child_path.empty() && child_path.back() != L'\\') child_path.push_back(L'\\');
-                            child_path.append(p->FileName, name_chars);
+                            child_path.append(name, name_chars);
                             if (exclude_new_node(c, exq, id, child_path, old_names_size)) {
                                 c.st->filtered.fetch_add(1, std::memory_order_relaxed);
                                 goto next_entry;
@@ -564,7 +639,6 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
                         // directory has its own id.
                         bool dup_link = false;
                         if (!is_dir && dedupe) {
-                            const uint64_t fid = (uint64_t)p->FileId.QuadPart;
                             // 0 means the filesystem did not supply an id; an
                             // unknown id must never be treated as a duplicate.
                             if (fid != 0) {
@@ -596,11 +670,11 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
                             if (descend) {
                                 std::wstring child = job.path;
                                 if (!child.empty() && child.back() != L'\\') child.push_back(L'\\');
-                                child.append(p->FileName, name_chars);
+                                child.append(name, name_chars);
                                 LiveTotals::Cell* cell = job.cell;
                                 if (split) {
                                     LiveTotals::Cell* own =
-                                        c.opt->live->add(job.cell, p->FileName, name_chars, true);
+                                        c.opt->live->add(job.cell, name, name_chars, true);
                                     if (own) cell = own;
                                 }
                                 subdirs.push_back(Child{id, std::move(child),
@@ -641,7 +715,7 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
                             live_alloc += on_disk;
                             ++live_files;
                             if (at_root && logical >= LiveTotals::kBigFile)
-                                LiveTotals::count(c.opt->live->add(nullptr, p->FileName, name_chars, false),
+                                LiveTotals::count(c.opt->live->add(nullptr, name, name_chars, false),
                                                   logical, on_disk, 0, 0);
                         }
                     }
@@ -660,6 +734,7 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
                     ++c.queue.pending;
                     Job found{sd.node, std::move(sd.path), sd.follow, sd.cell};
                     if (has_next) { c.queue.q.push_back(std::move(found)); continue; }
+                    found.above = open;
                     next = std::move(found);
                     has_next = true;
                 }
@@ -667,7 +742,6 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
             c.queue.cv.notify_all();
         }
     }
-    CloseHandle(h);
 }
 
 // The owner of an inode's bytes, chosen after the walk from the tree alone (M6).
@@ -743,6 +817,10 @@ bool walk_impl(const ScanOptions& opt, Tree& tree, ScanStats& st, std::string& e
                std::atomic<bool>* cancel) {
     PFN_NtQueryDirectoryFile query = resolve_query();
     if (!query) { err = "NtQueryDirectoryFile unavailable"; return false; }
+    if (g_walk_test_83_only) {
+        g_real_query = query;
+        query = only_with_83;
+    }
 
     Ctx ctx;
     ctx.opt = &opt;

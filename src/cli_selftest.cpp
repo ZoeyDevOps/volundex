@@ -1476,6 +1476,54 @@ bool internal_selftest(std::string& out) {
         check("walk/unreadable-root-fails", refused && stats.errors == 1 && tree.nodes[0].errors == 1 &&
               err.find("cannot read scan root") != std::string::npos);
         check("walk/open-captures-win32", refused && err.find("Windows error 2)") != std::string::npos, err);
+        // Both list formats of Windows, read into the same tree. Folders in
+        // folders, a second name for a file, and names of every length.
+        {
+            const std::wstring top = dir + L"\\formats";
+            std::vector<std::wstring> files, dirs = {top};
+            bool ready = made && CreateDirectoryW(top.c_str(), nullptr) != 0;
+            for (int d = 0; d < 6; ++d) {
+                dirs.push_back(dirs.back() + L"\\" + (d % 2 ? L"next" : L"a folder with a longer name"));
+                ready = ready && CreateDirectoryW(dirs.back().c_str(), nullptr);
+                for (int f = 0; f < 9; ++f) {
+                    files.push_back(dirs.back() + L"\\" + std::wstring((size_t)1 + f * 7, (wchar_t)(L'a' + f)) + L".bin");
+                    HANDLE h = CreateFileW(files.back().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+                    const std::string some((size_t)100 * (f + 1) + d, 'x');
+                    DWORD n = 0;
+                    ready = ready && h != INVALID_HANDLE_VALUE && WriteFile(h, some.data(), (DWORD)some.size(), &n, nullptr);
+                    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+                }
+            }
+            files.push_back(top + L"\\second name.bin");
+            ready = ready && CreateHardLinkW(files.back().c_str(), files[4].c_str(), nullptr);
+            const auto read = [&](bool with_83, ScanStats& st, bool& ok) {
+                Tree t;
+                ScanOptions o;
+                o.engine = "walk";
+                o.threads = 3;
+                o.path = top;
+                std::string e;
+                g_walk_test_83_only = with_83;
+                ok = scan_walk(o, t, st, e);
+                g_walk_test_83_only = false;
+                std::vector<std::string> rows;
+                for (uint32_t i = 1; i < t.nodes.size(); ++i)
+                    rows.push_back(t.path_of(i) + "|" + std::to_string(t.nodes[i].size) + "|" + std::to_string(t.nodes[i].alloc) +
+                                   "|" + std::to_string(t.nodes[i].flags) + "|" + std::to_string(t.nodes[i].ctime));
+                std::sort(rows.begin(), rows.end());
+                return rows;
+            };
+            ScanStats s1, s2;
+            bool ok1 = false, ok2 = false;
+            const std::vector<std::string> plain = read(false, s1, ok1), with_83 = read(true, s2, ok2);
+            check("walk/list-format-counts", ready && ok1 && s1.files == 54 && s1.links == 1 && s1.dirs == 6 && !s1.errors,
+                  "files=" + std::to_string(s1.files) + " links=" + std::to_string(s1.links) + " dirs=" + std::to_string(s1.dirs) +
+                      " errors=" + std::to_string(s1.errors));
+            check("walk/list-format-with-83-names", ready && ok2 && plain.size() == 61 && plain == with_83 && s1.bytes == s2.bytes && !s2.errors,
+                  std::to_string(plain.size()) + " and " + std::to_string(with_83.size()) + " rows");
+            for (const std::wstring& f : files) DeleteFileW(f.c_str());
+            for (size_t i = dirs.size(); i-- > 0;) RemoveDirectoryW(dirs[i].c_str());
+        }
         if (made) RemoveDirectoryW(dir.c_str());
     }
 

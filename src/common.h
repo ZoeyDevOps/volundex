@@ -443,6 +443,7 @@ struct ScanResult {
 // walk.cpp - bounded-concurrency directory walker, always available.
 bool scan_walk(const ScanOptions& opt, Tree& tree, ScanStats& st, std::string& err,
                std::atomic<bool>* cancel = nullptr);
+extern std::atomic<bool> g_walk_test_83_only;   // only the self-test sets it
 
 // mft.cpp - raw $MFT reader, requires an elevated handle on \\.\X:.
 // Honours opt.excludes (leaf-name globs; a pattern containing a path separator

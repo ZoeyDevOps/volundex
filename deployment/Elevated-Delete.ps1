@@ -124,7 +124,11 @@ try {
     [IO.File]::SetAttributes($p, [IO.FileAttributes]$k[0])
     $x = Remove "$t\attr" $forever
     Check "$($k[0]): left in place and counted" ($x.rc -eq 1 -and (There $p) -and -not (There "$t\attr\plain-$($k[0]).txt") -and [int]$x.json.skipped -ge 1) (Short $x.out)
-    $x = Remove $p ($forever + $k[1])
+    if ($k[0] -eq 'System') {
+      $x = Remove $p ($forever + $k[1])
+      Check 'System: also needs its full path' ($x.rc -eq 2 -and $x.json.code -eq 'confirm-path-required' -and (There $p)) (Short $x.out)
+      $x = Remove $p ($forever + $k[1] + '--confirm-path' + $p)
+    } else { $x = Remove $p ($forever + $k[1]) }
     Check "$($k[0]): goes with $($k[1])" ($x.rc -eq 0 -and -not (There $p)) (Short $x.out)
   }
   New-File "$t\use\open.txt"; New-File "$t\use\free.txt"

@@ -37,7 +37,7 @@ BROWSERS = [
 ]
 # (width, height): a desktop, two laptops with their taskbars, half a laptop
 # screen (or 200% zoom), a phone and the narrowest width WCAG 1.4.10 names.
-MIN_CHECKS = 286
+MIN_CHECKS = 287
 SIZES = [(2560, 1440), (1920, 1080), (1920, 1000), (1440, 900), (1366, 768),
          (1366, 690), (1280, 800), (1280, 720), (1024, 700), (960, 540),
          (764, 429), (666, 521), (640, 400), (480, 800), (320, 640)]
@@ -189,9 +189,10 @@ STAND_IN = r"""
       Object.assign(p, { scan: body.scan, mode: body.mode, needsConfirm: { deleteWord: forever, count: 0, paths: [] } });
       if (forever) delete p.recycleBin;
       p.warnings.forEach(w => { w.included = !!body[w.param]; });
-      if (!D.blocker) return say(200, D.plan = p);
+      const stop = D.blocker || (!forever && !body.includeReadOnly ? no(409, 'recycle-skipped-inside') : null);
+      if (!stop) return say(200, D.plan = p);
       delete p.planId;
-      return say(D.blocker.status, { ...p, allowed: false, blockers: [D.blocker.o], ...D.blocker.o });
+      return say(stop.status, { ...p, allowed: false, blockers: [stop.o], ...stop.o });
     }
     if (D.answers && path === '/admin/mode') return say(200, body.enable ? { enabled: true, token: 't', leftMs: 600000, ...admin } : { enabled: false });
     const r = await real(url, init);
@@ -700,6 +701,14 @@ def run(a) -> int:
             page.js("[...document.querySelectorAll('.ctx-item')].pop().click()")
             page.settle()
             return item
+        def include():
+            """One file in the folder is read-only, and the Recycle Bin takes a folder whole or not at all."""
+            box = "document.querySelector('#del-body input[type=checkbox]')"
+            until(f"!!{box}")
+            before = says(), page.js("!!document.querySelector('#del-go')"), page.js(at)
+            page.js(f"{box}.focus();{box}.click()")
+            until(plan_there)
+            return before
 
         can = page.js("fetch('/api/v1/meta').then(r=>r.json()).then(m=>m.admin)")
         check("admin mode control is present and named", page.js("T.seen(document.querySelector('#admin-btn')) && "
@@ -718,20 +727,22 @@ def run(a) -> int:
         shot("delete-enable")
         if can["available"]:
             act("#del-on")
-            until(plan_there)
+            until("!!document.querySelector('#del-body input[type=checkbox]')")
             why = says("#admin-count")
         check("admin mode turns on, or explains why it cannot", re.search(r"^\d+:\d\d$|as administrator", why.strip()) is not None, why[:80])
         check("delete actions need admin mode", asks and needed[1] == "true" and len(needed[2]) > 10, str(needed))
         if not can["available"]:
             act("#del-on")
-            until(plan_there)
-        check("delete opens a question, with the focus on Cancel", page.js(is_open) and page.js(at) == "del-no" and page.js("D.sent.length") == 0)
+        text, offered, focus = include()
+        kept = page.js("document.activeElement.type || document.activeElement.id")
+        check("a read-only file has to be included first", "1 item is read-only" in text and not offered and kept == "checkbox", f"{kept}: {text[:300]}")
+        check("delete opens a question, with the focus on Cancel", page.js(is_open) and focus == "del-no" and page.js("D.sent.length") == 0)
         text = says()
         shot("delete-recycle")
         check("the question names counts, size and account", all(re.search(w, text) for w in
               (r"5 items", r"3 files", r"2 folders", r"old stuff", *((r"\d (B|bytes)\b", r"\\") if can["available"] else (r"1\.17 KiB", r"DESK\\tester")))) and "Recycle Bin is emptied" in text, text[:300])
         check("Recycle Bin is the default action", page.js("document.querySelector('#del-go').textContent") == "Move to the Recycle Bin"
-              and "1 item is read-only" in text)
+              and "Include the 1 read-only item" in text, text[:400])
         seen = set()
         for _ in range(12):
             page.key("Tab", 9)
@@ -746,7 +757,7 @@ def run(a) -> int:
         check("no single key deletes", not page.js(is_open) and page.js("D.sent.length") == 0)
         scan_goner()                              # Backspace may have left the folder
         open_row()
-        until(plan_there)
+        include()
         red = "getComputedStyle(document.querySelector('#del-go')).backgroundColor"
         calm = page.js(red)
         act("#del-forever")
@@ -784,7 +795,7 @@ def run(a) -> int:
         act("#del-no")
         scan_goner()
         open_row()
-        until(plan_there)
+        include()
         got = fields(page.js("D.plan"))
         check("the preview has the fields the page reads", fields(PLAN) <= got, str(fields(PLAN) - got))
         page.js("D.real = true")
@@ -810,7 +821,7 @@ def run(a) -> int:
         page.js("D.result = {state:'partial',result:{mode:'recycle',done:{items:3,files:3,dirs:0,bytes:1200,alloc:4096},freed:0,failed:2,"
                 "failures:[{path:'C:\\\\x\\\\open.log',code:'file-in-use',error:'x'},{path:'C:\\\\x',code:'dir-not-empty',error:'x'}],skipped:0,account:'DESK\\\\tester',sameAccount:true}}")
         open_row()
-        until(plan_there)
+        include()
         act("#del-go")
         until("!!document.querySelector('.del-list')")
         text = says()
