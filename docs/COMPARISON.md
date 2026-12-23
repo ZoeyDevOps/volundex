@@ -81,6 +81,7 @@ computer, as a normal user. **The other programs were not timed again**, so this
 - **What changed.** Version 1.0 also asked for the short 8.3 name of every file, which nobody sees. For that, Windows has to look up each file on its own.
   In one Windows folder with 39,281 files, leaving it out took the time from 2.1 seconds to 0.02.
 - **What to expect.** On a normal drive the gain is small, because opening the folders takes most of the time. It is large in folders with very many files.
+  On a computer at GitHub with 1.17 million files we saw no real difference: 8.9 seconds before, 8.8 now, each the best of three.
 - **The two test folders** are more than 4,000 levels deep. Nobody has such folders by accident, so do not count on the last row. In
   version 1.0 one of them alone took 44 seconds, now 7. On 20 December version 1.0 still read the whole drive in 15.0 seconds, with these folders. Since then this
   computer opens very long paths more slowly. We do not know why.
@@ -98,6 +99,19 @@ computer, as a normal user. **The other programs were not timed again**, so this
 
 From 8 threads on the differences are small, and no number wins everywhere. So the standard is still one thread for every core. The single
 number for 1 thread on all of `C:` is one run.
+
+**Bringing a saved scan up to date.** An administrator can do this with [`volundex refresh`](GUIDE.md#usn-incremental-refresh). It
+reads from Windows what changed and looks only at that. We made 50 new files on a drive with 1.17 million files, three times, on a
+computer at GitHub. Every time includes saving the result:
+
+| | Middle of three | All three |
+|---|---|---|
+| `volundex refresh` | **2.2 s** | 2.13, 2.22, 2.25 |
+| New scan, from the file index | 5.3 s | 4.94, 5.31, 6.03 |
+| New scan, folder by folder | 9.7 s | 9.61, 9.67, 11.81 |
+
+This does not help without administrator rights: Volundex needs them to read the list of changes, and the saved scan must be made by
+an administrator too. If anything is wrong with that list, `refresh` changes nothing and asks for a new scan.
 
 ## Where Volundex is ahead
 

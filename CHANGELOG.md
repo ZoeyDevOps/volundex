@@ -22,7 +22,7 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 - Folders are read without asking Windows for the short 8.3 names. That took longer than everything else in folders with many files.
 - Very deep folders open from the folder above them. The files, folders and totals that a scan finds stay the same.
-- The [measurements](docs/COMPARISON.md#since-version-10) show both.
+- On a normal drive this saves a little, in folders with very many files a lot: `C:\Windows` took 1.6 seconds instead of 3.0. See [the measurements](docs/COMPARISON.md#since-version-10).
 
 ### Fixed
 
