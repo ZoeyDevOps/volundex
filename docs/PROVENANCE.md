@@ -164,7 +164,7 @@ Huizing and van Wijk, from their published paper. Volundex does not read or writ
 | Control | State |
 |---|---|
 | CI build | GitHub Actions, `windows-latest` with MSVC and clang-cl, and Ubuntu 24.04. Each runs `selftest` and a real scan; both Windows builds also check the app page in a browser (`.github/workflows/ci.yml`). |
-| Release build | `.github/workflows/release.yml` builds the packages with the toolchain in §2 and checks that the program is byte-identical to the tested one in `tools/pins.json`. It is started by hand, has read access only and signs nothing. A second, clean computer then installs, uses and removes the packages as administrator. `tools/draft_release.py` turns exactly those files into a draft. |
+| Release build | `.github/workflows/release.yml` builds the packages with the toolchain in §2 and checks that the program is byte-identical to the tested one in `tools/pins.json`. It is started by hand, has read access only and signs nothing. Two other clean computers then install, use and remove the packages as administrator, and scan a whole drive. `tools/draft_release.py` turns exactly those files into a draft. |
 | Actions used | Pinned to full commit SHAs, with the version next to each one. Downloaded tools are checked against a SHA-256; NSIS comes from Chocolatey at a fixed version. |
 | Release build host | A clean computer at GitHub that is thrown away after the build. The maintainer builds the program once more on another computer and compares: both must be the same, byte for byte. |
 | Contributions from others | DCO sign-off required (`git commit -s`); no CLA (`CONTRIBUTING.md`). |

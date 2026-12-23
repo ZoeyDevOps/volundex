@@ -218,14 +218,15 @@ function DiskPart([string[]]$lines) {
   $o = & diskpart.exe /s $f 2>&1 | ForEach-Object { "$_" }
   return @{ rc = $LASTEXITCODE; out = ($o -join "`n") }
 }
+# Not with DiskPart: on Windows Server 2025 it answers "already detached" and leaves the disk attached.
 # Windows can hold on to a disk for a moment (virus scanner, shadow copies).
 function Detach([string]$file) {
-  $o = ''
+  $why = ''
   for ($i = 0; $i -lt 20; $i++) {
-    $o = (DiskPart @("select vdisk file=`"$file`"", 'detach vdisk')).out
+    try { Dismount-DiskImage -ImagePath $file -ErrorAction Stop | Out-Null } catch { $why = "$_" }
     try { [IO.File]::Open($file, 'Open', 'ReadWrite', 'None').Close(); if ($i) { Say "  the disk was released after $($i * 3) seconds" }; return } catch { Start-Sleep -Seconds 3 }
   }
-  Say "  the disk is still in use after a minute: $(Short $o 400)"
+  Say "  the disk is still in use after a minute (attached: $((Get-DiskImage -ImagePath $file).Attached)): $(Short $why 400)"
 }
 # Known content in <root>\truth. Returns what a correct scan of it must report.
 function MakeTruth($volRoot) {
@@ -431,8 +432,6 @@ if (-not $SkipVss) {
       foreach ($s in @(Get-CimInstance Win32_ShadowCopy -ErrorAction SilentlyContinue | Where-Object { $ours -contains $_.ID.ToUpper() -and $before -notcontains $_.ID })) { Say "  removing leftover $($s.ID)"; $s | Remove-CimInstance }
       $after = Shadows
       Check 'every earlier shadow copy is still there' (-not ($before | Where-Object { $after -notcontains $_ })) ("before=$($before.Count) after=$($after.Count)")
-      # Leave the services as they were. Until they stop by themselves, minutes later, they keep the test disk open.
-      if ($state -eq 'Stopped' -and $after.Count -eq 0) { Stop-Service VSS, swprv -Force -ErrorAction SilentlyContinue; Say "shadow copy services stopped again: VSS $((Get-Service VSS).Status), swprv $((Get-Service swprv).Status)" }
     }
   } finally {
     if (Test-Path -LiteralPath $vhd) {
