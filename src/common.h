@@ -617,6 +617,11 @@ private:
 };
 
 std::string human_bytes(uint64_t n);
+// A decimal number as a size: what is too large becomes the largest size, what is
+// below zero or no number becomes 0. A plain cast is undefined for those.
+inline uint64_t as_size(double v) {
+    return v >= 18446744073709551616.0 ? UINT64_MAX : v > 0 ? (uint64_t)v : 0;
+}
 std::string iso8601(int64_t unix_secs);
 
 // case-insensitive wildcard match ('*' and '?' are the only metacharacters)

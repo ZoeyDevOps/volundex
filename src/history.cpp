@@ -300,7 +300,7 @@ std::string history_svg(const std::string& root, const std::vector<HistoryPoint>
     uint64_t scale_max = maxv;
     {   // a little headroom so the top point never touches the frame
         const double head = (double)maxv * 1.08;
-        scale_max = (uint64_t)head + 1;
+        scale_max = std::max(maxv, as_size(head + 1.0));
     }
     const auto x_of = [&](size_t i) -> double {
         if (points.size() <= 1) return L + pw / 2.0;
@@ -319,7 +319,7 @@ std::string history_svg(const std::string& root, const std::vector<HistoryPoint>
          "font-weight=\"600\">Size history - " + hx_esc(root) + "</text>";
     // Grid lines + y labels (5 horizontal rules).
     for (int g = 0; g <= 4; ++g) {
-        const uint64_t v = (uint64_t)((double)scale_max * (4 - g) / 4.0);
+        const uint64_t v = as_size((double)scale_max * (4 - g) / 4.0);
         const double y = T + ph * g / 4.0;
         char yb[32];
         snprintf(yb, sizeof yb, "%.1f", y);

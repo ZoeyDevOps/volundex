@@ -731,7 +731,7 @@ void place_name(scan_ctx& c, uint64_t parent_frn, uint64_t frn, const uint16_t* 
 // simply came back already fixed up from one that is genuinely corrupt.
 bool plausible_record(const uint8_t* rec, uint32_t rec_len) {
     if (std::memcmp(rec, "FILE", 4) != 0) return false;
-    uint16_t attrs = rd16(rec + 0x14);
+    uint32_t attrs = rd16(rec + 0x14);
     uint32_t used = rd32(rec + 0x18);
     if (used < 0x30 || used > rec_len) return false;
     if (attrs < 0x30 || attrs + 4 > used) return false;

@@ -48,7 +48,7 @@ class Page:
 
     def __init__(self, ws_url: str):
         host, port, path = re.match(r"ws://([^:/]+):(\d+)(/.*)", ws_url).groups()
-        self.s = socket.create_connection((host, int(port)), timeout=30)
+        self.s = socket.create_connection((host, int(port)), timeout=60)
         key = base64.b64encode(os.urandom(16)).decode()
         self.s.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
                         f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
@@ -219,8 +219,19 @@ def run(a) -> int:
                 time.sleep(0.1)
         if not port:
             sys.exit(f"check_ui: the browser did not start within a minute (exit code {view.poll()})")
-        tabs = json.load(urlopen(f"http://127.0.0.1:{port}/json", timeout=10))
-        page = Page(next(t for t in tabs if t["type"] == "page")["webSocketDebuggerUrl"])
+        address = None
+        until = time.monotonic() + 60    # the port can be open long before the browser answers
+        while not address:
+            try:
+                tabs = json.load(urlopen(f"http://127.0.0.1:{port}/json", timeout=10))
+                address = next((t["webSocketDebuggerUrl"] for t in tabs if t["type"] == "page"), None)
+            except (OSError, ValueError):
+                pass
+            if not address and time.monotonic() > until:
+                sys.exit("check_ui: the browser started and did not answer within a minute")
+            if not address:
+                time.sleep(0.2)
+        page = Page(address)
         page.call("Runtime.enable")
         page.call("Page.enable")
         page.call("Emulation.setFocusEmulationEnabled", enabled=True)

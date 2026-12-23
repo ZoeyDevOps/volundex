@@ -42,7 +42,7 @@ We gave four programs the same full drive and a stopwatch.
 
 - **WizTree** is known for its speed. It took 1.7 times as long.
 - **WinDirStat** took twice as long.
-- **TreeSize** was still busy when Volundex could have finished its 16th scan.
+- **TreeSize** was still busy when Volundex could have finished its 15th scan.
 
 No administrator rights? Volundex was still first: 15.0 seconds, against 16.3, 26.0 and 41.9.
 
@@ -100,7 +100,7 @@ Some disk tools have a delete button. One wrong click and your files can be gone
 | **Only you can open it.** The window needs a sign-in link that works once. Others on the same PC are kept out. | [Who can reach the API](docs/SECURITY-POSTURE.md#loopback-is-not-per-user-isolation) |
 | **You get what we built.** Anyone can build the same file, byte for byte. | [Build it twice](docs/REPRODUCIBLE-BUILDS.md) |
 | **No hidden parts.** Every part inside is on one list. | [Parts list (SBOM)](sbom/volundex.cdx.json) |
-| **It is tested.** Every change must pass more than 1,400 checks on Windows, more than 900 on Linux, and a test with damaged files. | [Test results](docs/RELEASE-RUN.md) |
+| **It is tested.** Every change must pass more than 1,400 checks on Windows, more than 1,000 on Linux, and a test with damaged files. | [Test results](docs/RELEASE-RUN.md) |
 
 **Working with ISO 27001, the Cyber Resilience Act or the GDPR?** [This page](docs/COMPLIANCE.md) shows, control by control, what Volundex covers, what is left for you, and what is still open.
 

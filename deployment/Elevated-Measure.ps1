@@ -431,6 +431,8 @@ if (-not $SkipVss) {
       foreach ($s in @(Get-CimInstance Win32_ShadowCopy -ErrorAction SilentlyContinue | Where-Object { $ours -contains $_.ID.ToUpper() -and $before -notcontains $_.ID })) { Say "  removing leftover $($s.ID)"; $s | Remove-CimInstance }
       $after = Shadows
       Check 'every earlier shadow copy is still there' (-not ($before | Where-Object { $after -notcontains $_ })) ("before=$($before.Count) after=$($after.Count)")
+      # Leave the services as they were. Until they stop by themselves, minutes later, they keep the test disk open.
+      if ($state -eq 'Stopped' -and $after.Count -eq 0) { Stop-Service VSS, swprv -Force -ErrorAction SilentlyContinue; Say "shadow copy services stopped again: VSS $((Get-Service VSS).Status), swprv $((Get-Service swprv).Status)" }
     }
   } finally {
     if (Test-Path -LiteralPath $vhd) {

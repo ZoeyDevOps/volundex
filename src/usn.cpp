@@ -991,6 +991,8 @@ bool usn_selftest(std::string& report) {
         const UsnCheckpoint cp{0xABCDEF01, 300, 0x1234ABCD};
         const UsnJournalInfo live{0xABCDEF01, 200, 500};
         check("usn/verdict-apply", usn_checkpoint_verdict(cp, 0x1234ABCD, live) == UsnRefresh::apply);
+        check("usn/verdict-new-journal", usn_checkpoint_verdict(UsnCheckpoint{0xABCDEF01, 0, 0x1234ABCD}, 0x1234ABCD,
+                                                                UsnJournalInfo{0xABCDEF01, 0, 500}) == UsnRefresh::apply);
         check("usn/verdict-no-cp",
               usn_checkpoint_verdict(UsnCheckpoint{}, 0x1234ABCD, live) ==
                   UsnRefresh::full_rescan_no_checkpoint);

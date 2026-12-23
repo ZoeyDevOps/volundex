@@ -3,6 +3,8 @@
 #include "cli.h"
 #include "jsonread.h"
 
+#include <cmath>
+
 namespace volundex::cli {
 
 // ------------------------------------------- saved search templates
@@ -56,7 +58,7 @@ bool json_opt_string(const JsonValue* v, const char* key, std::string& out, std:
 
 bool json_opt_int(const JsonValue* v, const char* key, long long& out, std::string& err) {
     if (!v) return true;
-    if (v->type != JsonValue::Num || v->num != (double)(long long)v->num) {
+    if (v->type != JsonValue::Num || v->num != std::floor(v->num)) {
         err = std::string(key) + ": expected an integer (at byte " +
               std::to_string(v->offset) + ")";
         return false;

@@ -24,7 +24,8 @@ struct UsnCheckpoint {
     uint64_t journal_id = 0;
     uint64_t next_usn = 0;
     uint32_t volume_serial = 0;
-    bool has() const { return journal_id != 0 && next_usn != 0; }
+    // The position alone says nothing: a new journal starts at 0.
+    bool has() const { return journal_id != 0; }
 };
 
 // Scan provenance carried inside format version 5 (see snapshot.cpp): the

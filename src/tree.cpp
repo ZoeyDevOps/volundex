@@ -163,8 +163,10 @@ void Tree::aggregate() {
     for (uint32_t i = n; i-- > 1;) {
         Node& c = nodes[i];
         Node& p = nodes[c.parent];
-        p.size += c.size;
-        p.alloc += c.alloc;
+        // Sparse files can say they are millions of terabytes. A total stops at
+        // the largest number, so that it is never smaller than one of its parts.
+        p.size = c.size > UINT64_MAX - p.size ? UINT64_MAX : p.size + c.size;
+        p.alloc = c.alloc > UINT64_MAX - p.alloc ? UINT64_MAX : p.alloc + c.alloc;
         p.files += c.files;
         p.dirs += c.dirs + (c.is_dir() ? 1u : 0u);
         if (c.newest > p.newest) p.newest = c.newest;

@@ -1634,7 +1634,7 @@ std::string bar_svg(const Tree& t) {
     // Vertical grid lines at 0/25/50/75/100% of the largest child.
     for (int g = 0; g <= 4; ++g) {
         const double x = L + plot_w * g / 4.0;
-        const uint64_t v = (uint64_t)((double)maxv * g / 4.0);
+        const uint64_t v = as_size((double)maxv * g / 4.0);
         o += "<line class=\"grid\" x1=\"" + std::to_string((int)x) + "\" y1=\"" +
              std::to_string((int)T) + "\" x2=\"" + std::to_string((int)x) + "\" y2=\"" +
              std::to_string((int)(T + n * row_h)) +
@@ -4051,6 +4051,15 @@ bool report_selftest(std::string& report) {
     all = st_check(chart_label("abc\xc3\xa9xyz", 5) == "abc\u2026" &&
                    chart_label("short", 5) == "short",
                    report, "html/chart-utf8", "whole characters") && all;
+    {
+        Tree big = t;   // a file of the largest size there is
+        big.nodes[f3].size = UINT64_MAX;
+        big.aggregate();
+        const std::string h = report_html(big, m);
+        all = st_check(h.find("<svg id=\"bar\"") != std::string::npos && as_size(1e300) == UINT64_MAX &&
+                       as_size(-1.0) == 0 && as_size(1.5) == 1 && big.nodes[big.root].size == UINT64_MAX,
+                       report, "html/largest-size", "a scan with a file of 16 EiB") && all;
+    }
     const bool html_bar = html.find("<svg id=\"bar\"") != std::string::npos &&
                           html.find("class=\"grid\"") != std::string::npos &&
                           html.find("data-chart=\"bar\"") != std::string::npos &&

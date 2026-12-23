@@ -86,7 +86,7 @@ means and you make the decision. **Open** means that it is not there yet.
 | **A.8.25** Secure development | Shared | Two compilers on Windows and one on Linux run all tests at every change. Builds are repeatable. | Read the [open points](#8-what-is-still-open). |
 | **A.8.26** Application security requirements | Covered | Written down in the [threat model](THREAT-MODEL.md), with the attacker we assume. | Compare it with your own. |
 | **A.8.28** Secure coding | Covered | Every reader of outside data checks its limits first. See [the weaknesses we test for](#4-product-quality-and-secure-code). | Nothing. |
-| **A.8.29** Security testing | Shared | More than 1,400 checks on Windows and 900 on Linux, with damaged and hostile files among them. Anyone can run them: `volundex selftest`. | An outside test has not been done (gap G-2). |
+| **A.8.29** Security testing | Shared | More than 1,400 checks on Windows and 1,000 on Linux, with damaged and hostile files among them. Anyone can run them: `volundex selftest`. | An outside test has not been done (gap G-2). |
 | **A.8.31** Separate environments | Covered | Releases are built on clean machines, apart from development. | Test in your own pilot group. |
 | **A.8.32** Change management | Covered | Public history, version numbers with a meaning and a [changelog](../CHANGELOG.md). | Add the version to your change ticket. |
 

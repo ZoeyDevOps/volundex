@@ -148,7 +148,7 @@ def main() -> int:
     work = (a.work or Path(tempfile.mkdtemp(prefix="volundex-fuzz-"))).resolve()
     images = work / "images"
     images.mkdir(parents=True, exist_ok=True)
-    for f in sorted(IMAGES.glob("*.gz")):
+    for f in sorted(IMAGES.glob("*.gz")) if "image" in want else []:
         (images / f.stem).write_bytes(gzip.decompress(f.read_bytes()))
     limit = max(1, a.jobs)
     waiting, running, bad = list(want), {}, 0
