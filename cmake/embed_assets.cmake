@@ -1,9 +1,11 @@
 # Volundex - build-time asset embedding
-# Only the five shipped web assets go in the C++ table. With no runtime file access,
+# Only the five shipped web assets go in the C++ table; app.js is put together from
+# web/js/ (page_script.cmake), unless it is there already. With no runtime file access,
 # the shipped exe is genuinely self-contained and cannot be pointed at an
 # arbitrary path on disk (no traversal surface in the static handler).
 #
 # Invoked by CMake:  cmake -DROOT=<web dir> -DOUT_H=<path> -DOUT_CPP=<path> -P embed_assets.cmake
+include("${CMAKE_CURRENT_LIST_DIR}/page_script.cmake")
 set(ASSET_FILES)
 foreach(name IN ITEMS app.js favicon.ico icon.svg index.html styles.css)
     list(APPEND ASSET_FILES "${ROOT}/${name}")
@@ -66,7 +68,12 @@ foreach(f ${ASSET_FILES})
     else()
         set(url "/${name}")
     endif()
-    file(READ "${f}" hex HEX)
+    if(name STREQUAL "app.js" AND NOT EXISTS "${f}")
+        page_script("${ROOT}" js)
+        string(HEX "${js}" hex)
+    else()
+        file(READ "${f}" hex HEX)
+    endif()
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
     mime_of("${f}" mime)
     set(var "a${COUNT}")

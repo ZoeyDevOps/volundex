@@ -57,7 +57,7 @@ find_package(Threads REQUIRED)
 # directory is needed and the static handler never touches the filesystem.
 set(ASSET_H   "${CMAKE_BINARY_DIR}/gen/assets.h")
 set(ASSET_CPP "${CMAKE_BINARY_DIR}/gen/assets.cpp")
-file(GLOB WEB_FILES CONFIGURE_DEPENDS "${VOLUNDEX_ROOT}/web/*")
+file(GLOB WEB_FILES CONFIGURE_DEPENDS "${VOLUNDEX_ROOT}/web/*.*" "${VOLUNDEX_ROOT}/web/js/*")
 
 add_custom_command(
     OUTPUT "${ASSET_H}" "${ASSET_CPP}"
@@ -70,6 +70,7 @@ add_custom_command(
             "-DOUT_CPP=${ASSET_CPP}"
             -P "${VOLUNDEX_ROOT}/cmake/embed_assets.cmake"
     DEPENDS ${WEB_FILES} "${VOLUNDEX_ROOT}/cmake/embed_assets.cmake"
+            "${VOLUNDEX_ROOT}/cmake/page_script.cmake"
             "${CMAKE_CURRENT_LIST_DIR}/adapt_web.cmake"
     COMMENT "Embedding web assets"
     VERBATIM)

@@ -37,6 +37,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from page_script import page_script
+
 ROOT = Path(__file__).resolve().parent.parent
 HISTORICAL_MARKER = "<!-- doc-truth:historical -->"
 
@@ -106,12 +108,15 @@ COUNT_RE = re.compile(
     r"|checks?\s*[:=]\s*(?P<n2>(?:\d{1,3}(?:,\d{3})+|\d{3,4}))\b)", re.I)
 
 
+def file_bytes(path: Path) -> bytes:
+    """The file; for web/app.js the script that the build makes of web/js/."""
+    if path.name == "app.js" and not path.is_file():
+        return page_script(path.parent).encode("utf-8")
+    return path.read_bytes()
+
+
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return hashlib.sha256(file_bytes(path)).hexdigest()
 
 
 def collect_live():
@@ -120,11 +125,13 @@ def collect_live():
     missing = []
     for rel in LIVE_PATHS:
         path = ROOT / rel
-        if not path.is_file():
+        try:
+            size = len(file_bytes(path))
+        except OSError:
             missing.append(rel)
             continue
         live_hashes[sha256_file(path)] = rel
-        live_sizes.setdefault(path.stat().st_size, []).append(rel)
+        live_sizes.setdefault(size, []).append(rel)
     for rel in OPTIONAL_LIVE_PATHS:
         path = ROOT / rel
         if path.is_file():

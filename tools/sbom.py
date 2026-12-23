@@ -126,6 +126,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from page_script import page_script
+
 SPEC_VERSION = "1.5"
 PRODUCT = "Volundex"
 VERSION = "1.1.0"
@@ -242,7 +244,7 @@ ARTEFACTS = [
 
 WEB_ASSETS = [
     ("web/index.html", "text/html"),
-    ("web/app.js", "text/javascript"),
+    ("web/app.js", "text/javascript"),            # made of web/js/ by the build
     ("web/styles.css", "text/css"),
     ("web/favicon.ico", "image/x-icon"),
     ("web/icon.svg", "image/svg+xml"),
@@ -387,15 +389,23 @@ def build_artefact_components(missing: list) -> list:
     return components
 
 
+def file_bytes(path: Path) -> bytes:
+    """The file; for web/app.js the script that the build makes of web/js/."""
+    if path.name == "app.js" and not path.is_file():
+        return page_script(path.parent).encode("utf-8")
+    return path.read_bytes()
+
+
 def build_web_component(missing: list) -> list:
     children = []
     bundle = hashlib.sha256()
     for rel, media_type in WEB_ASSETS:
-        path = ROOT / rel
-        if not path.is_file():
+        try:
+            data = file_bytes(ROOT / rel)
+        except OSError:
             missing.append(rel)
             continue
-        digest = sha256_file(path)
+        digest = hashlib.sha256(data).hexdigest()
         bundle.update(digest.encode("ascii"))
         children.append(
             {
@@ -408,7 +418,7 @@ def build_web_component(missing: list) -> list:
                 "properties": [
                     {"name": "volundex:path", "value": rel},
                     {"name": "volundex:media-type", "value": media_type},
-                    {"name": "volundex:size-bytes", "value": str(path.stat().st_size)},
+                    {"name": "volundex:size-bytes", "value": str(len(data))},
                     {
                         "name": "volundex:embedded-in",
                         "value": "volundex.exe, via cmake/embed_assets.cmake and build/gen/assets.cpp",
@@ -621,17 +631,19 @@ def verify_document(document: dict, sbom_path=None, verbose: bool = True):
             continue
         path = ROOT / rel
         described.add(path.resolve())
-        if not path.is_file():
+        try:
+            data = file_bytes(path)
+        except OSError:
             problems.append("{}: described by the BOM but missing on disk".format(rel))
             continue
-        digest = sha256_file(path)
+        digest = hashlib.sha256(data).hexdigest()
         recorded = (component.get("hashes") or [{}])[0].get("content", "")
         if digest != recorded:
             problems.append(
                 "{}: SHA-256 mismatch (BOM {}, on disk {})".format(rel, recorded, digest)
             )
             continue
-        size = path.stat().st_size
+        size = len(data)
         recorded_size = _prop(component, "volundex:size-bytes")
         if recorded_size and recorded_size != str(size):
             problems.append(

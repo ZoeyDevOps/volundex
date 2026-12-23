@@ -1,0 +1,30 @@
+# The page's script is made of these files, in this order. The build puts them
+# into one /app.js: before-paint.js first, then all others inside one function,
+# so that nothing of the page is visible outside it. They see each other's
+# functions; a "var" with a value is set when its file has its turn.
+before-paint.js
+core.js
+strings.js
+i18n.js
+helpers.js
+http.js
+state.js
+lists.js
+connection.js
+scan.js
+tree.js
+table.js
+search.js
+treemap.js
+charts.js
+inspector.js
+menu.js
+columns.js
+options.js
+views.js
+prefs.js
+dock.js
+start.js
+layout.js
+events.js
+boot.js

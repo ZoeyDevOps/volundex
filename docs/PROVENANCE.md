@@ -151,7 +151,7 @@ What signing does *not* change: it says who built a file, not what the file does
 
 Everything in that table except the first row arrives with the compiler, is compiled in, and has no independent version a user could update or a scanner could flag as an outdated dependency. That is why the SBOM lists no runtime dependencies and an empty dependency graph — see the reasoning in `tools/sbom.py`'s module docstring — and why the toolchain entries are marked `scope: "excluded"`.
 
-There is no vendored source tree, no git submodule, no package manifest (`package.json`, `vcpkg.json`, `conanfile`, `requirements.txt`) and no lockfile. The UI is vanilla ES2020 by hand (`web/app.js:1`) with no bundler and no framework; the only JavaScript in the product is the three files in `web/`.
+There is no vendored source tree, no git submodule, no package manifest (`package.json`, `vcpkg.json`, `conanfile`, `requirements.txt`) and no lockfile. The UI is plain JavaScript written by hand (`web/js/`) with no framework and no package tools; the build only puts those files together, in the order of `web/js/order.txt`, into the one script that the program serves. There is no other JavaScript in the product.
 
 ### Other products
 

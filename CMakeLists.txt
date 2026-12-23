@@ -42,7 +42,7 @@ endif()
 # files from disk.
 set(ASSET_H   "${CMAKE_BINARY_DIR}/gen/assets.h")
 set(ASSET_CPP "${CMAKE_BINARY_DIR}/gen/assets.cpp")
-file(GLOB WEB_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/web/*")
+file(GLOB WEB_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/web/*.*" "${CMAKE_SOURCE_DIR}/web/js/*")
 
 add_custom_command(
     OUTPUT "${ASSET_H}" "${ASSET_CPP}"
@@ -52,6 +52,7 @@ add_custom_command(
             -DOUT_CPP=${ASSET_CPP}
             -P "${CMAKE_SOURCE_DIR}/cmake/embed_assets.cmake"
     DEPENDS ${WEB_FILES} "${CMAKE_SOURCE_DIR}/cmake/embed_assets.cmake"
+            "${CMAKE_SOURCE_DIR}/cmake/page_script.cmake"
     COMMENT "Embedding web assets"
     VERBATIM)
 add_custom_target(volundex_assets DEPENDS "${ASSET_H}" "${ASSET_CPP}")

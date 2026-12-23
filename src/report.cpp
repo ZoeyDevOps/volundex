@@ -1457,7 +1457,7 @@ const char* tm_ink(const TmRgb& c) {
     return 1.05 / (lum + 0.05) >= (lum + 0.05) / (plum + 0.05) ? "#FFFFFF" : "#1B1426";
 }
 
-// Same Bruls algorithm as the web app (web/app.js): rows grow along the
+// Same Bruls algorithm as the web app (web/js/treemap.js): rows grow along the
 // shorter side until adding another tile worsens the worst aspect ratio.
 struct TmRect {
     double x, y, w, h;

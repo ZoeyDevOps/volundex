@@ -19,7 +19,7 @@ Disabled controls are not counted.
 | Success text | `#17683C` on `#FFFFFF` = 6.81 | `#5CCB8A` on `#1C1826` = 8.58 |
 | Control outline (needs 3:1) | `#82779A` on `#FFFFFF` = 4.15 | `#83779B` on `#1C1826` = 4.20 |
 
-Chart tiles carry white or plum text, whichever contrasts more; `tilePaint()` in `web/app.js` moves a
+Chart tiles carry white or plum text, whichever contrasts more; `tilePaint()` in `web/js/treemap.js` moves a
 tile away from its text colour until 4.5:1 is reached. The eight chart colours keep neighbours apart
 under simulated protanopia and deuteranopia in both themes.
 

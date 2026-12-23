@@ -70,7 +70,7 @@ Every line is something Volundex can do, with the command that shows it.
 | Scheduled export plan and interval | `volundex schedule --path DIR --export csv --out FILE [--every 60] [--run-now]`; `--remove` also removes a dry-run plan when the task was never registered |
 | Saved UNC share list | `volundex shares --saved` / `--add \\host\share [--name LABEL]` / `--remove N\|UNC` (stored in `%LOCALAPPDATA%\Volundex\shares.json`) |
 | App without a console window | `VolundexApp.exe`, or double-click `volundex.exe`; `volundex serve --app` underneath |
-| Ring chart, 3D cushion treemap, multiple scan tabs, UI Automation roles | `web/app.js` Rings/Blocks/Iso/Cushion/Pie modes; `#scan-tabs` `role="tablist"`; UIA story in `docs/ACCESSIBILITY.md` |
+| Ring chart, 3D cushion treemap, multiple scan tabs, UI Automation roles | `web/js/treemap.js` Rings/Blocks/Iso/Cushion/Pie modes; `#scan-tabs` `role="tablist"`; UIA story in `docs/ACCESSIBILITY.md` |
 | Interface languages | Language selector (`#lang-select`) with en/nl/de/fr/es chrome translations; string table parity enforced by the `web/i18n-table` selftest |
 
 Two things to know: `volundex diff` prints a table and has no `--json`, and [refreshing a saved scan](#usn-incremental-refresh) needs administrator

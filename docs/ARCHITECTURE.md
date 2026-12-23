@@ -92,7 +92,7 @@ consumes a `const Tree&` and cannot tell which engine produced it.
 | `src/http.cpp/.h` | Blocking AF_INET HTTP/1.1 server: accept loop, fixed worker pool, `/healthz` fast lane, deadlines, header/body caps, CSP, HTTP/1.1 keep-alive, gzip content-coding for the static UI assets. |
 | `src/json.cpp`, `src/hash.cpp` | Streaming JSON writer; in-tree SHA-256 (duplicate/content hashing). |
 | `src/query.cpp`, `pattern.cpp`, `compare.cpp`, `dupfolders.cpp`, `content.cpp`, `metadata.cpp`, `targets.cpp`, `volumes.cpp`, `shares.cpp`, `audit.cpp`, `usn.cpp`, `usn_decode.cpp`, `vss.cpp`, `watch.cpp`, `history.cpp`, `runsettings.cpp`, `profile.cpp`, `eventlog.cpp` | Query language (incl. `group:`/`content:`), regular expressions that always finish, snapshot compare, duplicate folders, bounded content search, metadata (OOXML/PDF/EXIF/Property System), target lists, drives, SMB shares + saved share list, API audit log, USN journal refresh, VSS enumerate/create/delete, watch, history, settings/policy, profiles, Event Log. |
-| `web/index.html`, `web/app.js`, `web/styles.css` | Single-page UI: ring chart and treemap (incl. 3D cushion mode), age strip, scan tabs, 5-locale string table, UI Automation roles. Embedded at configure time into a generated C++ header; served from an in-memory table. |
+| `web/index.html`, `web/js/*.js`, `web/styles.css` | Single-page UI: ring chart and treemap (incl. 3D cushion mode), age strip, scan tabs, 5-locale string table, UI Automation roles. Embedded at configure time into a generated C++ header; served from an in-memory table. |
 | `src/app_main.cpp`, `src/applaunch.h` | `VolundexApp.exe`: starts `volundex.exe serve --app` hidden, hands it two pipe handles and nothing else, waits until it is ready and ends; shows its error text in a dialog when it is not. |
 | `src/appsession.h` | When the app ends: windows report open, suspended and closed; the clock stands still while the computer sleeps. |
 | `cmake/embed_assets.cmake`, `CMakeLists.txt` | Asset embedding; `-static -static-libgcc -static-libstdc++ -s`; VERSIONINFO resource. |
@@ -498,8 +498,8 @@ rather than terminating.
 
 ### 6.5 Embedded UI
 
-`cmake/embed_assets.cmake` reads `web/index.html`, `web/app.js`, `web/styles.css` at configure
-time and emits `build/gen/assets.cpp` + `assets.h` (byte arrays + MIME + exact-path table).
+`cmake/embed_assets.cmake` reads `web/index.html`, `web/styles.css` and the files of `web/js/` at build
+time. It joins the script files, in the order of `web/js/order.txt`, into one `/app.js`, and emits `build/gen/assets.cpp` + `assets.h` (byte arrays + MIME + exact-path table).
 `http.cpp` routes exact literal paths to that table; a request for `/../../etc/passwd` matches
 nothing and returns 404 — there is no path concatenation or filesystem lookup to escape. The
 SBOM lists `web/*` as the `volundex-ui-assets` component and verifies their hashes.

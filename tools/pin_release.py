@@ -38,6 +38,8 @@ from types import SimpleNamespace
 from datetime import datetime, timezone
 from pathlib import Path
 
+from page_script import page_script
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 PINS_PATH = TOOLS / "pins.json"
@@ -72,12 +74,15 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def file_bytes(path: Path) -> bytes:
+    """The file; for web/app.js the script that the build makes of web/js/."""
+    if path.name == "app.js" and not path.is_file():
+        return page_script(path.parent).encode("utf-8")
+    return path.read_bytes()
+
+
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return hashlib.sha256(file_bytes(path)).hexdigest()
 
 
 def load_truth_module():
@@ -94,10 +99,10 @@ def measure_pins() -> dict:
     missing = []
     for key, rel in ARTIFACTS:
         path = ROOT / rel
-        if not path.is_file():
+        try:
+            pins[key] = {"sha256": sha256_file(path), "size": len(file_bytes(path))}
+        except OSError:
             missing.append(rel)
-            continue
-        pins[key] = {"sha256": sha256_file(path), "size": path.stat().st_size}
     if missing:
         raise RuntimeError("missing release artefact(s): " + ", ".join(missing))
     return pins
