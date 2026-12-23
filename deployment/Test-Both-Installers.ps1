@@ -236,9 +236,13 @@ $envAppendLast = if ($envRow) { $envRow.Value -match '^\[~\];' -or $envRow.Value
 Check 'MSI PATH entry (when enabled) is the machine PATH, appended last' `
     ($null -ne $envRow -and $envMachine -and $envAppendLast) $envDetail
 
-$shortcuts = Get-MsiRows -MsiFile $msiPath.FullName -Query 'SELECT `Shortcut`, `Arguments` FROM `Shortcut`' -Columns 'Shortcut', 'Arguments'
+$shortcuts = Get-MsiRows -MsiFile $msiPath.FullName -Query 'SELECT `Shortcut`, `Arguments`, `Target` FROM `Shortcut`' -Columns 'Shortcut', 'Arguments', 'Target'
 $portPinned = @($shortcuts | Where-Object { $_.Arguments -match '(^|\s)--port(\s|=)' })
 Check 'MSI no shortcut pins a TCP port' ($portPinned.Count -eq 0) (@($shortcuts) | ForEach-Object { "$($_.Shortcut): $($_.Arguments)" }) -join '; '
+$prompt = @($shortcuts | Where-Object { $_.Shortcut -eq 'CliShortcut' })
+Check 'MSI command prompt is the 64-bit one' `
+    ($prompt.Count -eq 1 -and $prompt[0].Target -eq '[System64Folder]cmd.exe' -and $prompt[0].Arguments -eq '/k cd /d "[INSTALLDIR]"') `
+    ($prompt | ForEach-Object { "$($_.Target) $($_.Arguments)" })
 
 # The payload inside the MSI equals the payload of record (build2\volundex.exe).
 # dark -x writes each MSI file row out under its file id (File\VolundexExe).

@@ -415,7 +415,8 @@ Section "Volundex (required)" SEC_MAIN
   CreateShortcut "$SMPROGRAMS\Volundex\Volundex.lnk" "$INSTDIR\${APP_GUI}" \
                  "" "$INSTDIR\${APP_GUI}" 0 SW_SHOWNORMAL "" \
                  "See what fills your disk"
-  CreateShortcut "$SMPROGRAMS\Volundex\Volundex CLI.lnk" "$SYSDIR\cmd.exe" \
+  ; The path is written out: this installer is a 32-bit program, and the prompt must be the 64-bit one.
+  CreateShortcut "$SMPROGRAMS\Volundex\Volundex CLI.lnk" "$WINDIR\System32\cmd.exe" \
                  '/k cd /d "$INSTDIR"' "$INSTDIR\${APP_EXE}" 0 SW_SHOWNORMAL "" \
                  "Command prompt in the Volundex install folder"
   ${LogWrite} "start menu shortcuts created (all users)"

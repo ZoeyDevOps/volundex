@@ -85,9 +85,11 @@ add_custom_target(volundex_assets DEPENDS "${ASSET_H}" "${ASSET_CPP}")
 # replaced by linux/src/*_linux.cpp and are NOT built here.
 set(VOLUNDEX_PORTABLE_SOURCES
     "${VOLUNDEX_ROOT}/src/api.cpp"
+    "${VOLUNDEX_ROOT}/src/api_delete.cpp"
     "${VOLUNDEX_ROOT}/src/audit.cpp"
     "${VOLUNDEX_ROOT}/src/compare.cpp"
     "${VOLUNDEX_ROOT}/src/content.cpp"
+    "${VOLUNDEX_ROOT}/src/delete_rules.cpp"
     "${VOLUNDEX_ROOT}/src/dispatch.cpp"
     "${VOLUNDEX_ROOT}/src/dupfolders.cpp"
     "${VOLUNDEX_ROOT}/src/hash.cpp"

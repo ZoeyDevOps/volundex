@@ -240,7 +240,7 @@
             <Shortcut Id="CliShortcut"
                       Name="Volundex CLI"
                       Description="Command prompt in the Volundex install folder"
-                      Target="[SystemFolder]cmd.exe"
+                      Target="[System64Folder]cmd.exe"
                       Arguments="/k cd /d &quot;[INSTALLDIR]&quot;"
                       WorkingDirectory="INSTALLDIR"
                       Icon="VolundexIcon.ico" />

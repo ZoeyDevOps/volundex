@@ -2425,7 +2425,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
         {
             std::wstring where;
             if (normalise_target(sr.path, where, err) && deletes->busy_in(where)) {
-                const del::CodeInfo& c = del::code_info("delete-in-progress");
+                const del::CodeInfo c = del::code_info("delete-in-progress");
                 fail(res, c.http, c.message);
                 return;
             }

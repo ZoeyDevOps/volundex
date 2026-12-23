@@ -26,18 +26,18 @@ std::string admin_header(const Request& req) {
     const auto it = req.headers.find("x-volundex-admin");
     return it == req.headers.end() ? std::string() : it->second;
 }
-bool flag(const JsonValue& v, const char* key, bool& bad) {
+[[maybe_unused]] bool flag(const JsonValue& v, const char* key, bool& bad) {
     const JsonValue* f = v.find(key);
     if (!f) return false;
     if (f->type != JsonValue::Bool) bad = true;
     return f->type == JsonValue::Bool && f->b;
 }
-std::string text(const JsonValue& v, const char* key) {
+[[maybe_unused]] std::string text(const JsonValue& v, const char* key) {
     const JsonValue* f = v.find(key);
     return f && f->type == JsonValue::Str ? f->s : std::string();
 }
 // A whole number from 0 to 2^53, or `bad`.
-uint64_t whole(const JsonValue* f, bool& bad) {
+[[maybe_unused]] uint64_t whole(const JsonValue* f, bool& bad) {
     if (!f) return 0;
     if (f->type != JsonValue::Num || f->num < 0 || f->num > 9007199254740992.0 || f->num != (double)(uint64_t)f->num) {
         bad = true;

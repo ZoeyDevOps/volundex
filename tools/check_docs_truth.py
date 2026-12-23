@@ -83,7 +83,7 @@ HEX64_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
 SHORT_HASH_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{8}…")
 SIZE_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+|\d{4,})(?:\s*(?:bytes?|B)\b)")
 ARTIFACT_CONTEXT_RE = re.compile(
-    r"volundex\.exe|volundex-1\.0\.0|volundex-setup|sbom|\bMSI\b|payload|README|"
+    r"volundex\.exe|volundex-1\.\d\.\d|volundex-setup|sbom|\bMSI\b|payload|README|"
     r"build2|build-cli|installer/bin|dist[/\\]",
     re.I,
 )

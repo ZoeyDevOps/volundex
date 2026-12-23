@@ -38,7 +38,7 @@ Check 'msi fresh install exit 0' ($p.ExitCode -eq 0) ("exit=" + $p.ExitCode)
 Check 'exe installed'            (Test-Path $exe) $exe
 if (Test-Path $exe) {
   $v = (& $exe --version) 2>&1
-  Check 'installed exe runs'     ($LASTEXITCODE -eq 0 -and $v -match '1\.0\.0') $v
+  Check 'installed exe runs'     ($LASTEXITCODE -eq 0 -and $v -match '1\.1\.0') $v
   $h0 = (Get-FileHash $exe -Algorithm SHA256).Hash.Substring(0,16)
   Say ("installed exe sha " + $h0)
 }

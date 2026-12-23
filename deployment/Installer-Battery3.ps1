@@ -23,6 +23,15 @@ function Msi($a) { (Start-Process msiexec -ArgumentList $a -Wait -PassThru).Exit
 function Arp { Get-ItemProperty $arpKey -ErrorAction SilentlyContinue }
 function ArpKeys { @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' |
                      Where-Object { $_.PSChildName -eq $code -or $_.PSChildName -eq 'Volundex' }).Count }
+# The prompt in the Start menu must be the 64-bit one, opened in the install folder.
+function CheckPrompt($n, $dir) {
+  $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Volundex\Volundex CLI.lnk'
+  $l = if (Test-Path -LiteralPath $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk) }
+  $to = if ($l) { $l.TargetPath + ' ' + $l.Arguments } else { 'MISSING' }
+  Check "$n command prompt is the 64-bit one" ($l -and $l.TargetPath -eq "$env:SystemRoot\System32\cmd.exe") $to
+  Check "$n command prompt opens the install folder" `
+    ($l -and $l.Arguments -match '^/k cd /d "([^"]+)"$' -and $Matches[1].TrimEnd('\') -eq $dir.TrimEnd('\')) $to
+}
 function PkgInfo($p) {
   if (-not (Test-Path -LiteralPath $p)) { return @{ sha = 'MISSING'; bytes = -1 } }
   return @{ sha = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower();
@@ -58,9 +67,10 @@ $rc = Msi @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$env:TEMP\volundex
 Check 'silent install exit 0' ($rc -eq 0) "rc=$rc"
 Check 'exe under Program Files (x64)' (Test-Path (Join-Path $pf 'volundex.exe')) $pf
 Check 'not installed under x86' (-not (Test-Path $pf86)) $pf86
+CheckPrompt 'msi' $pf
 if (Test-Path (Join-Path $pf 'volundex.exe')) {
   $v = (& (Join-Path $pf 'volundex.exe') --version) 2>&1
-  Check 'installed exe runs' ($v -match '1\.0\.0') $v
+  Check 'installed exe runs' ($v -match '1\.1\.0') $v
 }
 Check 'machine PATH unchanged' ((RawPath) -eq $path0) ("len " + (RawPath).Length)
 Check 'machine PATH kind kept' ((PathKind) -eq $kind0) (PathKind)
@@ -116,6 +126,7 @@ $p = Start-Process $setup -ArgumentList @('/S', "/D=$nsis") -Wait -PassThru
 Check 'nsis silent install exit 0' ($p.ExitCode -eq 0) ("rc=" + $p.ExitCode)
 $nx = Join-Path $nsis 'volundex.exe'
 Check 'nsis exe present' (Test-Path $nx) $nx
+CheckPrompt 'nsis' $nsis
 $un = Join-Path $nsis 'uninstall.exe'
 if (Test-Path $un) {
   $p = Start-Process $un -ArgumentList @('/S') -Wait -PassThru

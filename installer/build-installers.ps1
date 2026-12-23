@@ -168,8 +168,9 @@ WiX v3 (candle.exe / light.exe) not found.
 "@
 }
 
-$pythonCmd = Get-Command python3 -ErrorAction SilentlyContinue
-if (-not $pythonCmd) { $pythonCmd = Get-Command python -ErrorAction SilentlyContinue }
+# The Python in WindowsApps can be a placeholder that only opens the Store.
+$pythonCmd = Get-Command python3, python -All -CommandType Application -ErrorAction SilentlyContinue |
+    Where-Object { $_.Source -notlike '*\Microsoft\WindowsApps\*' } | Select-Object -First 1
 $clangCmd  = Get-Command clang++ -ErrorAction SilentlyContinue
 
 $python = Find-Tool -Leaf 'python.exe' -Candidates @(

@@ -599,6 +599,14 @@ void server_checks(Report& r, const std::string& base) {
     r.add("linux/api-owner-filter-refused",
           has(http(port, "POST", "/api/v1/scans", "{\"path\":\"" + base + "/cmd\",\"only_owner\":\"root\"}"),
               "HTTP/1.1 400"));
+    // Deleting is for Windows. Here every way to it says no, and nothing goes.
+    std::string no;
+    for (const char* path : {"/api/v1/admin/mode", "/api/v1/delete/preview", "/api/v1/delete"}) {
+        const std::string got = http(port, "POST", path, "{\"enable\":true,\"scan\":\"" + id + "\",\"nodes\":[1],\"mode\":\"permanent\"}");
+        if (!has(got, "HTTP/1.1 403") || !has(got, "\"code\":\"admin-mode-unsupported\"")) no += path + (" " + got);
+    }
+    r.add("linux/delete-refused", has(meta, "\"available\":false,\"reason\":\"admin-mode-unsupported\"") && no.empty() &&
+          fs::exists(base + "/cmd/keep/a.txt"), no);
     const std::string audit = read_file(data + "/audit.log");
     r.add("linux/audit-log-keeps-every-event",
           has(audit, "scan.start") && has(audit, "snapshot.write") && std::count(audit.begin(), audit.end(), '\n') >= 2,

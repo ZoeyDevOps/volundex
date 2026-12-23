@@ -22,7 +22,9 @@ namespace volundex {
 
 // What tests put in place of the real thing.
 struct DeleteSeams {
+#if defined(_WIN32)
     del::ShellOps shell;
+#endif
     del::Limits limits;
     std::function<uint64_t()> clock;
 };

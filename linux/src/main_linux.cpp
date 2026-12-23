@@ -244,6 +244,7 @@ const Unsupported kUnsupportedCommands[] = {
     {"open",     "the Windows shell open command is not supported on Linux"},
     {"excludes", "the global typed exclude store is not supported on Linux"},
     {"bench",    "the bench command is not supported in this Linux build"},
+    {"delete",   "deleting is only available on Windows"},
 };
 
 // Options that ask for a Windows-only facility. Refused with exit 2.

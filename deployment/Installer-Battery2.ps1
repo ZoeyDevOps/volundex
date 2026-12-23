@@ -33,7 +33,7 @@ try {
     $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.Substring(0,16)
     Check 'installed binary is the current build' ($sha -eq 'A421F582F3AA4B82') $sha
     $v = (& $exe --version) 2>&1
-    Check 'installed exe runs' ($v -match '1\.0\.0') $v
+    Check 'installed exe runs' ($v -match '1\.1\.0') $v
   }
   Check 'PATH unchanged' ((RawPath) -eq $path0) ("len " + (RawPath).Length)
   Check 'PATH kind kept' ((PathKind) -eq $kind0) (PathKind)

@@ -28,7 +28,7 @@ $pf86 = Join-Path ${env:ProgramFiles(x86)} 'Volundex\volundex.exe'
 $where = if (Test-Path $pf) { $pf } elseif (Test-Path $pf86) { $pf86 } else { '(not found)' }
 Check 'installed under Program Files (x64)' (Test-Path $pf) $where
 if (Test-Path $where) {
-  Check 'installed exe runs' ((& $where --version) -match '1\.0\.0') (& $where --version)
+  Check 'installed exe runs' ((& $where --version) -match '1\.1\.0') (& $where --version)
 }
 
 # 4. the ARP contract, read straight from the registry
