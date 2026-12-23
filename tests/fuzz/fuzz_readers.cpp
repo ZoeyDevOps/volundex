@@ -24,11 +24,13 @@
 #include "xmlio.h"
 #include "zip.h"
 #include "ziptree.h"
-#if defined(_WIN32)
+#include "pattern.h"
 #include "usn.h"
+#if defined(_WIN32)
 #include "vhd.h"
 #endif
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -185,7 +187,6 @@ void f_http(const uint8_t* p, size_t n) {
     (void)keep;
 }
 
-#if defined(_WIN32)
 void f_usn(const uint8_t* p, size_t n) {
     std::vector<UsnRecord> out;
     UsnReadStatsLite st;
@@ -194,6 +195,27 @@ void f_usn(const uint8_t* p, size_t n) {
     std::vector<uint8_t> b(p, p + n);
     usn_decode_buffer(b.data(), b.size(), out, st, err);
 }
+
+// A regular expression, a line end, and the text to search.
+void f_pattern(const uint8_t* p, size_t n) {
+    const std::string s((const char*)p, n);
+    const size_t cut = std::min(s.find('\n'), s.size());
+    const std::string text = cut < s.size() ? s.substr(cut + 1) : std::string();
+    Pattern re;
+    std::string err;
+    if (!re.compile(s.substr(0, cut), err)) {
+        if (err.empty()) std::abort();     // a refusal must say why
+        return;
+    }
+    size_t from = 0, b = 0, e = 0;
+    while (re.search(text.data(), text.size(), from, b, e)) {
+        if (b < from || e < b || e > text.size()) std::abort();
+        from = e > b ? e : e + 1;
+        if (from > text.size()) break;
+    }
+}
+
+#if defined(_WIN32)
 
 // Disk images are megabytes, mostly zeros. The input is therefore a list of
 // changes to a good image: which image, then (place, length, bytes) again and
@@ -286,9 +308,10 @@ struct Target { const char* name; void (*run)(const uint8_t*, size_t); };
 const Target kTargets[] = {
     {"snapshot", f_snapshot}, {"zip", f_zip},       {"inflate", f_inflate},
     {"metadata", f_metadata}, {"content", f_content}, {"xml", f_xml},
-    {"config", f_config},     {"query", f_query},   {"http", f_http},
+    {"config", f_config},     {"query", f_query},   {"pattern", f_pattern},
+    {"http", f_http},         {"usn", f_usn},
 #if defined(_WIN32)
-    {"usn", f_usn},           {"image", f_image},
+    {"image", f_image},
 #endif
 };
 const Target* g_target = nullptr;

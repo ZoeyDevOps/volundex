@@ -97,8 +97,8 @@
 //                    case-insensitive); numerics are unsigned.
 //   contains         exact substring (case-sensitive)
 //   starts ends      exact prefix / suffix (case-sensitive)
-//   regex            ECMAScript regular expression, case-sensitive, matched
-//                    with std::regex. See the safety note in query.cpp.
+//   regex            ECMAScript regular expression, case-sensitive, without back
+//                    references and look-ahead. See pattern.h.
 //   ~                case-insensitive substring (the "basic search box" op)
 //   glob             case-insensitive wildcard, '*' and '?' (legacy --name)
 //

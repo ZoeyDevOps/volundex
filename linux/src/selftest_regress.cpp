@@ -46,6 +46,7 @@ bool audit_selftest(std::string&);
 bool loglevel_selftest(std::string&);
 bool compare_selftest(std::string&);
 bool content_selftest(std::string&);
+bool pattern_selftest(std::string&);
 bool history_selftest(std::string&);
 bool metadata_selftest(std::string&);
 bool profile_selftest(std::string&);
@@ -215,7 +216,7 @@ struct Report {
 void shared_suites(Report& r) {
     bool (*const suites[])(std::string&) = {
         owner_selftest, snapshot_selftest, history_selftest, profile_selftest, compare_selftest,
-        metadata_selftest, content_selftest, report_selftest, xmlio_selftest, // report_selftest already exercises XLS and XLSX
+        metadata_selftest, pattern_selftest, content_selftest, report_selftest, xmlio_selftest, // report_selftest already exercises XLS and XLSX
         zip_selftest, ziptree_selftest, zipwrite_selftest, loglevel_selftest, audit_selftest,
         runsettings_selftest, eventlog_selftest, volumes_selftest, api_selftest,
     };

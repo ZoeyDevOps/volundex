@@ -3,19 +3,9 @@
 //
 // The grammar and the property/operator contract are documented in query.h.
 //
-// Regex safety (documented limit): std::regex has no evaluation timeout, so
-// parsing rejects the known exponential families instead of racing them:
-//   - the pattern is capped at 256 characters,
-//   - group nesting is capped at 8,
-//   - a quantifier applied to a group that itself contains a quantifier
-//     (the (a+)+b family) is rejected,
-//   - repetition counts above 1000 are rejected,
-//   - runs of more than four consecutive quantified atoms are rejected.
-// Patterns past these guards still run on std::regex, but the subject is at
-// most the node name or the first 4096 characters of the path, so the worst
-// case is bounded work per node rather than unbounded backtracking. A
-// pathological pattern that slips through the guards may therefore be slow;
-// it cannot hang on unbounded input.
+// Regular expressions run on Pattern (pattern.h), whose work is bounded by the
+// length of the text, so it cannot explode. The pattern itself is capped at 256
+// characters and a path at its first 4096.
 //
 // Content search (documented limit): the `content` property reads the first
 // 64 KiB of each candidate file, so matching is byte-exact over that window
@@ -27,6 +17,7 @@
 // latch (see query_content_budget_state below). A NUL byte in the first
 // 1 KiB marks a file binary: it is skipped, not scanned.
 #include "query.h"
+#include "pattern.h"
 #include "dupfolders.h"
 
 #include <windows.h>
@@ -36,7 +27,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <regex>
 #include <unordered_map>
 
 namespace volundex {
@@ -314,7 +304,7 @@ struct Cmp {
     int64_t tval = 0;              // mtime/age threshold in seconds
     bool dur_units = false;        // mtime value carried d/w/m/y units
     uint32_t attr_mask = 0;        // attrs: NF_* bits
-    std::unique_ptr<std::regex> re; // compiled when op == Regex
+    std::unique_ptr<Pattern> re; // compiled when op == Regex
     std::string nfold;             // content ~: needle pre-folded for byte matching
 };
 
@@ -884,113 +874,14 @@ struct Parser {
         return true;
     }
 
-    // std::regex with the guards described in the file header comment.
     bool compile_regex(Cmp& c, size_t off) {
         const std::string& pat = c.sval;
         if (pat.size() > 256)
             return fail(off, "regex pattern is longer than the 256-character limit");
+        auto re = std::make_unique<Pattern>();
         std::string why;
-        if (!regex_pattern_ok(pat, why)) return fail(off, "regex rejected: " + why);
-        try {
-            c.re = std::make_unique<std::regex>(pat, std::regex::ECMAScript);
-        } catch (const std::regex_error&) {
-            return fail(off, "invalid regular expression \"" + pat + '"');
-        }
-        return true;
-    }
-
-    // Guard scan: returns false with a reason when the pattern belongs to a
-    // family std::regex would backtrack exponentially on.
-    static bool regex_pattern_ok(const std::string& p, std::string& why) {
-        int depth = 0;
-        int quantified_run = 0;      // consecutive quantified atoms
-        bool last_quant = false;     // previous token was a quantifier
-        for (size_t k = 0; k < p.size(); ++k) {
-            const char ch = p[k];
-            if (ch == '\\' && k + 1 < p.size()) { ++k; last_quant = false; continue; }
-            if (ch == '(') {
-                // Escape-aware scan for the matching ')'; nested groups count.
-                int d = 1;
-                bool inner_quant = false;
-                size_t j = k;
-                while (j + 1 < p.size()) {
-                    ++j;
-                    const char cj = p[j];
-                    if (cj == '\\' && j + 1 < p.size()) { ++j; continue; }
-                    if (cj == '(') ++d;
-                    else if (cj == ')') {
-                        --d;
-                        if (d == 0) break;    // j is the matching ')'
-                    } else if (cj == '+' || cj == '*' || cj == '?') inner_quant = true;
-                    else if (cj == '{') {
-                        // {n} counts as a quantifier for the inner check
-                        size_t q = j + 1;
-                        while (q < p.size() && p[q] >= '0' && p[q] <= '9') ++q;
-                        if (q > j + 1) inner_quant = true;
-                    }
-                }
-                ++depth;
-                if (depth > 8) { why = "more than 8 nested groups"; return false; }
-                if (j >= p.size() || p[j] != ')') return true;  // unbalanced: std::regex will reject
-                k = j;                            // continue at the ')'
-                const char next = k + 1 < p.size() ? p[k + 1] : 0;
-                const bool quant_next = next == '+' || next == '*' || next == '?';
-                if (quant_next && inner_quant) {
-                    why = "quantifier applied to a group that already contains a "
-                          "quantifier (catastrophic backtracking)";
-                    return false;
-                }
-                if (quant_next) {
-                    if (!last_quant) ++quantified_run;
-                    if (quantified_run > 4) {
-                        why = "more than 4 consecutive quantified atoms";
-                        return false;
-                    }
-                    last_quant = true;
-                } else {
-                    last_quant = false;
-                }
-                continue;
-            }
-            if (ch == '{') {
-                // Bounded repetition {n} / {n,m}; a huge n is itself a hang.
-                int64_t n = 0;
-                size_t j = k + 1;
-                bool any = false;
-                while (j < p.size() && p[j] >= '0' && p[j] <= '9') {
-                    n = n * 10 + (p[j] - '0');
-                    if (n > 1000) { why = "repetition count above 1000"; return false; }
-                    ++j;
-                    any = true;
-                }
-                if (!any) { last_quant = false; continue; }   // literal '{' in ECMAScript
-                if (j >= p.size() || (p[j] != '}' && p[j] != ',')) { last_quant = false; continue; }
-                const char next = p[j] == '}' && j + 1 < p.size() ? p[j + 1] : 0;
-                if (next == '+' || next == '*' || next == '?') {
-                    why = "quantifier applied to a bounded repetition";
-                    return false;
-                }
-                k = j;                 // skip past the digits
-                if (!last_quant) ++quantified_run;
-                if (quantified_run > 4) {
-                    why = "more than 4 consecutive quantified atoms";
-                    return false;
-                }
-                last_quant = true;
-                continue;
-            }
-            if (ch == '+' || ch == '*' || ch == '?') {
-                if (!last_quant) ++quantified_run;
-                if (quantified_run > 4) {
-                    why = "more than 4 consecutive quantified atoms";
-                    return false;
-                }
-                last_quant = true;
-                continue;
-            }
-            // plain atom (including stray ')' and '}')
-            last_quant = false;
-        }
+        if (!re->compile(pat, why)) return fail(off, "invalid regular expression \"" + pat + "\": " + why);
+        c.re = std::move(re);
         return true;
     }
 };
@@ -1614,20 +1505,10 @@ struct Query::Impl {
         }
     }
 
-    // Regex over UTF-8 text. The subject is capped at 4096 characters: a
-    // longer path matches against its first 4096 characters (documented in
-    // the file header). This keeps the per-node worst case bounded even for a
-    // pattern the parse-time guards let through.
-    static bool regex_hit(const std::string& subject, const std::regex& re) {
-        if (subject.empty()) return false;
-        const char* data = subject.data();
-        size_t len = subject.size();
-        if (len > 4096) len = 4096;
-        try {
-            return std::regex_search(data, data + len, re);
-        } catch (const std::regex_error&) {
-            return false;   // a runtime error on one node must not abort the sweep
-        }
+    // Regex over UTF-8 text: the name, or the first 4096 bytes of the path.
+    static bool regex_hit(const std::string& subject, const Pattern& re) {
+        size_t b = 0, e = 0;
+        return !subject.empty() && re.search(subject.data(), std::min<size_t>(subject.size(), 4096), 0, b, e);
     }
 };
 
@@ -1916,6 +1797,7 @@ bool query_selftest(std::string& report) {
         {"kind:=file name:contains:report", 1},
         {"name:~:REPORT", 1},                           // ~ folds case
         {"name:regex:^[ab]\\.", 2},                     // a.txt, b.log
+        {"name:regex:^\\(\\(a|b\\)+\\)+[.]", 2},         // the same with loops in loops
         {"name:glob:*.log", 1},                         // legacy wildcard operator
         {"kind:=file age:>30d", 3},                     // a.txt, x.jpg, y.png
         {"kind:=file age:>1y", 1},                      // y.png only
@@ -2021,11 +1903,11 @@ bool query_selftest(std::string& report) {
         {"attrs:contains:h", 15, "takes = and !="},
         {"kind:=folder", 6, "kind takes"},
         {"mtime:>1099511627777", 7, "out of range"},
-        {"name:regex:\\(a+\\)+b", 11, "catastrophic"},   // regex groups must be escaped
+        {"name:regex:\\(a\\)\\\\1", 11, "back references"},   // the filter reads a backslash first
         {"name:regex:a{2000}", 11, "repetition count"},
         {long_regex.c_str(), 11, "256-character"},
         {"name:regex:[", 11, "invalid regular expression"},
-        {"name:regex:.*.*.*.*.*", 11, "consecutive quantified"},
+        {"name:regex:a**", 11, "repetition of a repetition"},
         {"pathlen:contains:5", 17, "takes =, !=, <, <="},
         {"pathlen:=1K", 10, "plain digits"},            // the 'K' byte is the offender
         {"pathlen:=32768", 13, "cannot exceed 32767"},  // the 5th digit crosses the cap

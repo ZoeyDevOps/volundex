@@ -91,7 +91,7 @@ consumes a `const Tree&` and cannot tell which engine produced it.
 | `src/api.cpp/.h` | Scan registry, all `/api/v1` routes, request gate (Host/Origin/Sec-Fetch/Content-Type/token), snapshot confinement, archive root check, metrics, API selftests. |
 | `src/http.cpp/.h` | Blocking AF_INET HTTP/1.1 server: accept loop, fixed worker pool, `/healthz` fast lane, deadlines, header/body caps, CSP, HTTP/1.1 keep-alive, gzip content-coding for the static UI assets. |
 | `src/json.cpp`, `src/hash.cpp` | Streaming JSON writer; in-tree SHA-256 (duplicate/content hashing). |
-| `src/query.cpp`, `compare.cpp`, `dupfolders.cpp`, `content.cpp`, `metadata.cpp`, `targets.cpp`, `volumes.cpp`, `shares.cpp`, `audit.cpp`, `usn.cpp`, `vss.cpp`, `watch.cpp`, `history.cpp`, `runsettings.cpp`, `profile.cpp`, `eventlog.cpp` | Query language (incl. `group:`/`content:`), snapshot compare, duplicate folders, bounded content search, metadata (OOXML/PDF/EXIF/Property System), target lists, drives, SMB shares + saved share list, API audit log, USN journal refresh, VSS enumerate/create/delete, watch, history, settings/policy, profiles, Event Log. |
+| `src/query.cpp`, `pattern.cpp`, `compare.cpp`, `dupfolders.cpp`, `content.cpp`, `metadata.cpp`, `targets.cpp`, `volumes.cpp`, `shares.cpp`, `audit.cpp`, `usn.cpp`, `usn_decode.cpp`, `vss.cpp`, `watch.cpp`, `history.cpp`, `runsettings.cpp`, `profile.cpp`, `eventlog.cpp` | Query language (incl. `group:`/`content:`), regular expressions that always finish, snapshot compare, duplicate folders, bounded content search, metadata (OOXML/PDF/EXIF/Property System), target lists, drives, SMB shares + saved share list, API audit log, USN journal refresh, VSS enumerate/create/delete, watch, history, settings/policy, profiles, Event Log. |
 | `web/index.html`, `web/app.js`, `web/styles.css` | Single-page UI: ring chart and treemap (incl. 3D cushion mode), age strip, scan tabs, 5-locale string table, UI Automation roles. Embedded at configure time into a generated C++ header; served from an in-memory table. |
 | `src/app_main.cpp`, `src/applaunch.h` | `VolundexApp.exe`: starts `volundex.exe serve --app` hidden, hands it two pipe handles and nothing else, waits until it is ready and ends; shows its error text in a dialog when it is not. |
 | `src/appsession.h` | When the app ends: windows report open, suspended and closed; the clock stands still while the computer sleeps. |
@@ -415,7 +415,9 @@ message (selftests `snapshot/downgrade-v*`, `snapshot/truncated`,
 `snapshot/provenance-v5` etc.).
 
 **Save semantics.** Directories store own size/alloc as 0 ("own size only"); load rebuilds
-aggregates. `--usn`/`refresh` can store a journal checkpoint; a zero checkpoint means "none".
+aggregates. `--usn`/`refresh` can store a journal checkpoint; a zero checkpoint means "none". The checkpoint is the
+position *before* the scan, so a change during the scan is looked at again and never missed. `refresh` takes from the
+journal only which names changed; what they are now is read from the disk.
 The writer streams nodes through a 65,536-record batch, so it never materialises a second full
 copy of the tree.
 

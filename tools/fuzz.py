@@ -51,6 +51,7 @@ TARGETS = {
                       "\\\"version\\\"", "//", "\\\\u0000", "true", "null", "1e999"]),
     "query": (512, ["name:", "size:", "ext:", "age:", "group:", "regex:", "glob:", "path:", "attrs:", " and ",
                     " or ", " not ", ">=", "!=", "Video files"]),
+    "pattern": (512, ["(?:", "[^", "[[:alpha:]]", "\\\\b", "\\\\W", "{2,3}", "{4,}", "*?", "|", "\\\\u00e9", "\\x0a"]),
     "http": (4096, ["GET ", "HTTP/1.1", "Content-Length:", "Transfer-Encoding: chunked", "Cookie:",
                     "%00", "%2e%2e%2f", "\\x0d\\x0a"]),
     "usn": (4096, []),
@@ -91,6 +92,8 @@ def seeds(target: str, exe: Path | None, tmp: Path) -> list[bytes]:
     if target == "query":
         return [b'name:glob:*.txt and size:>=1K', b'group:Video files or not ext:=jpg', b'age:>30d attrs:h',
                 b'(path:regex:"a+b" or name:contains:x) and depth:<4', b'mtime:<2024-01-01']
+    if target == "pattern":
+        return [b"^(IMG|DSC)_[0-9]{4}\\.jpe?g$\nIMG_2026.jpg", b"(a*)*(b|[^c-e])+?\\b\naaaab c", "é.?\\w\ncafés".encode()]
     if target == "http":
         return [b"GET /api/v1/scans/1/tree?node=0&depth=2&q=%C3%A9 HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n"
                 b"Cookie: a=b\r\nAccept-Encoding: gzip;q=0.5\r\n\r\n",

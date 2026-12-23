@@ -21,7 +21,9 @@ Everything below is ready for the first public version, 1.0.0.
 - Counts a file with several names (hard links) once.
 - Says which folders it could not open, and counts them apart from other errors.
 - Handles paths longer than 259 characters, and folder lists from a file.
-- Can scan a shadow copy, a VHD or VHDX image, and only what changed since the last scan.
+- Can scan a shadow copy and a VHD or VHDX image.
+- `volundex refresh` brings a saved scan of a drive up to date from the change journal of Windows, and gives the same
+  result as a new scan.
 
 ### Work with the results
 
@@ -46,6 +48,8 @@ Everything below is ready for the first public version, 1.0.0.
   page. When the output goes to a file, neither the link nor the token is written.
 - `--token-file` reads a token from a file, so that it is not on the command line.
 - The audit log records every sign-in.
+- Every file format that Volundex reads is tested with millions of damaged inputs, in every change.
+- No search pattern can block it. Regular expressions have their own matcher, whose work grows with the text and not faster.
 
 ### Linux
 

@@ -329,6 +329,8 @@ void usage() {
         "  --include-meta           include NTFS metafiles ($MFT, $Bitmap, ...)\n"
         "  --json/--csv/--html FILE write a report (also --pdf, --xlsx, --xml)\n"
         "  --snapshot FILE          write a snapshot\n"
+        "  --usn                    with --snapshot: save the position in the change\n"
+        "                           journal, for `refresh` (whole drive, administrator)\n"
         "  --vss-create             scan a VSS snapshot of the target's volume\n"
         "                           (creating it requires administrator privileges;\n"
         "                           the shadow is deleted after the scan unless\n"

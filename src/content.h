@@ -13,10 +13,8 @@
 //     skipped with "binary". OOXML, ZIP and gzip containers legitimately
 //     contain NULs, so the check applies only to the plain-text/HTML routes
 //     and to each inflated archive member / gzip payload.
-//   - regex=1 reuses the query engine's regex guards verbatim: the pattern is
-//     validated by compiling it as a `name:regex:` term (see the safety note
-//     in query.cpp), so the 256-character cap and the catastrophic-
-//     backtracking families are refused with the same messages.
+//   - regex=1 takes the patterns of pattern.h, checked by the query engine: at
+//     most 256 characters, and no pattern can keep a search busy.
 //   - ZIP (.zip and the ODF/EPUB/JAR document flavours) is walked entry by
 //     entry: at most 256 entries, per-part and total inflated work bounded by
 //     the text budget, CRC-32 verified; XML/HTML members are stripped of

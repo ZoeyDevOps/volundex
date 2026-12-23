@@ -28,7 +28,7 @@ Your disk is full. Volundex shows you why, in seconds.
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/media/app-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/app-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/demo-dark.gif">
-  <img src="docs/media/demo-light.gif" alt="A short demo: a folder is scanned, the ring chart opens, the view changes to blocks, and a double click zooms into one folder" width="100%">
+  <img src="docs/media/demo-light.gif" alt="A short demo: a folder is scanned, the ring chart opens, the view changes to the cushion map, and a double click zooms into one folder" width="100%">
 </picture>
 
 ## Fast. Really fast.

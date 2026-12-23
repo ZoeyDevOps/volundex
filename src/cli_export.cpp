@@ -828,24 +828,28 @@ int cmd_refresh(const Args& a) {
     }
     const std::wstring vol = L"\\\\.\\" + root.substr(0, 2);
 
+    // The position for the next refresh is taken first: what changes from here on
+    // is read again then, and reading a change twice is harmless.
     UsnJournalInfo info;
     uint32_t serial = 0;
     if (!usn_query(vol, info, serial, err)) {
-        fprintf(stderr, "error: cannot read the USN journal: %s\n"
-                        "  (opening the volume for that query needs an elevated shell)\n",
-                err.c_str());
+        fprintf(stderr, "error: %s\n", err.c_str());
         return 1;
     }
-    if (info.journal_id != stored.journal_id) {
-        fprintf(stderr, "error: the journal was recreated since this snapshot "
-                        "(id %llu -> %llu); run a full scan\n",
-                (unsigned long long)stored.journal_id, (unsigned long long)info.journal_id);
+    switch (usn_checkpoint_verdict(stored, serial, info)) {
+    case UsnRefresh::apply: break;
+    case UsnRefresh::full_rescan_volume_changed:
+        fprintf(stderr, "error: this scan is of another disk than the one in %s now; run a full scan\n",
+                wide_to_utf8(root).c_str());
         return 2;
-    }
-    if (stored.next_usn < info.first_usn) {
-        fprintf(stderr, "error: the checkpoint (%llu) is older than the journal's oldest "
-                        "record (%llu), so changes have been lost; run a full scan\n",
-                (unsigned long long)stored.next_usn, (unsigned long long)info.first_usn);
+    case UsnRefresh::full_rescan_journal_wrapped:
+        fprintf(stderr, "error: this scan is older than the oldest change Windows still knows, so changes "
+                        "have been lost; run a full scan\n");
+        return 2;
+    default:
+        fprintf(stderr, "error: Windows started a new change journal since this scan (id %llu, now %llu); "
+                        "run a full scan\n",
+                (unsigned long long)stored.journal_id, (unsigned long long)info.journal_id);
         return 2;
     }
 
@@ -855,10 +859,10 @@ int cmd_refresh(const Args& a) {
         fprintf(stderr, "error: %s\n", err.c_str());
         return 1;
     }
+    usn_enable_backup_right();   // without it a few of Windows' own folders keep their old numbers
     UsnApplyStats as;
-    if (!usn_apply(tree, records, as)) {
-        fprintf(stderr, "error: the journal touched subtrees the snapshot cannot place; "
-                        "run a full scan\n");
+    if (!usn_apply(tree, records, UsnDisk(root), as)) {
+        fprintf(stderr, "error: %s is empty; run a full scan\n", in.c_str());
         return 2;
     }
 
@@ -870,16 +874,16 @@ int cmd_refresh(const Args& a) {
         fprintf(stderr, "error: could not write %s: %s\n", in.c_str(), err.c_str());
         return 1;
     }
-    printf("\n  %zu record(s) read, %llu created, %llu deleted, %llu renamed\n"
-           "  %llu subtree(s) marked dirty, %llu node(s) with no known size\n"
-           "  refreshed to usn %llu\n",
-           records.size(), (unsigned long long)as.creates, (unsigned long long)as.deletes,
-           (unsigned long long)as.renames, (unsigned long long)as.data_dirty,
-           (unsigned long long)as.unmeasured, (unsigned long long)info.next_usn);
-    if (as.full_rescan) {
-        fprintf(stderr, "warning: part of the journal could not be attributed; "
-                        "a full scan is recommended\n");
-    }
+    printf("Refreshed %s from %zu journal record(s)\n"
+           "  %llu added, %llu removed, %llu measured again\n"
+           "  %s in %llu file(s)\n",
+           in.c_str(), records.size(), (unsigned long long)as.created, (unsigned long long)as.deleted,
+           (unsigned long long)as.measured, human_bytes(tree.nodes[tree.root].size).c_str(),
+           (unsigned long long)tree.nodes[tree.root].files);
+    if (as.unreadable)
+        fprintf(stderr, "warning: Windows did not show %llu changed item(s); they keep their old numbers. "
+                        "A full scan as administrator reads everything.\n",
+                (unsigned long long)as.unreadable);
     return 0;
 }
 

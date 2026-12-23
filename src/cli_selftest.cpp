@@ -1,6 +1,7 @@
 // Volundex - `selftest`: the checks of the program as a whole
 // SPDX-License-Identifier: Apache-2.0
 #include "cli.h"
+#include "pattern.h"
 #include "benchmark.h"
 
 namespace volundex::cli {
@@ -2474,6 +2475,7 @@ int cmd_selftest() {
         {"content",   content_selftest},
         {"metadata",  metadata_selftest},
         {"usn",       usn_selftest},
+        {"pattern",   pattern_selftest},
         {"profile",   profile_selftest},
         {"vhd",       vhd_selftest},
         {"compare",   compare_selftest},

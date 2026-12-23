@@ -96,6 +96,7 @@ add_executable(volundex
     src/tree.cpp
     src/hash.cpp
     src/compare.cpp
+    src/pattern.cpp
     src/query.cpp
     src/dupfolders.cpp
     src/json.cpp
@@ -107,6 +108,7 @@ add_executable(volundex
     ${VOLUNDEX_MFT_SRC}
     src/snapshot.cpp
     src/usn.cpp
+    src/usn_decode.cpp
     src/history.cpp
     src/report.cpp
     src/textreport.cpp
@@ -219,6 +221,7 @@ add_executable(xmlio_harness EXCLUDE_FROM_ALL
     src/tree.cpp
     src/hash.cpp
     src/json.cpp
+    src/pattern.cpp
     src/query.cpp
     src/dupfolders.cpp
     src/metadata.cpp
@@ -254,6 +257,7 @@ add_executable(vss_harness EXCLUDE_FROM_ALL
     src/walk.cpp
     src/tree.cpp
     src/hash.cpp
+    src/pattern.cpp
     src/query.cpp
     src/json.cpp
     src/metadata.cpp
@@ -307,6 +311,7 @@ add_executable(fleet_harness EXCLUDE_FROM_ALL
     src/tree.cpp
     src/hash.cpp
     src/json.cpp
+    src/pattern.cpp
     src/query.cpp
     src/dupfolders.cpp
     src/metadata.cpp

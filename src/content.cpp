@@ -21,15 +21,14 @@
 //     rather than searched as raw bytes - an undecodable PDF produces garbage,
 //     and garbage matches are worse than an honest skip.
 //
-// regex=1 reuses the query engine's guards verbatim: the pattern is validated
-// by compiling it as a `name:regex:` term (grammar characters escaped), so the
-// 256-character cap and the catastrophic-backtracking families are refused
-// with the query engine's own messages instead of a drifting copy.
+// A regular expression is checked by the query engine first (as a `name:regex:`
+// term), so both refuse the same patterns with the same words.
 //
 // There is no zip writer in the shipped path; the one in the selftest exists
 // so the docx/xlsx/pdf cases can be tested without touching a disk.
 #include "content.h"
 #include "common.h"
+#include "pattern.h"
 #include "query.h"
 #include "zip.h"
 
@@ -39,7 +38,6 @@
 #include <chrono>
 #include <cstring>
 #include <map>
-#include <regex>
 
 namespace volundex {
 namespace {
@@ -939,7 +937,7 @@ bool extract_pdf(const std::string& buf, std::string& text, std::string& skip,
 struct Matcher {
     bool use_regex = false;
     std::string needle;                 // folded, for the substring path
-    std::unique_ptr<std::regex> re;     // compiled, for the regex path
+    std::unique_ptr<Pattern> re;        // compiled, for the regex path
 };
 
 void find_hits(const std::string& text, const Matcher& m, size_t cap,
@@ -947,18 +945,11 @@ void find_hits(const std::string& text, const Matcher& m, size_t cap,
     if (cap == 0) return;
     if (m.use_regex && m.re) {
         const size_t len = std::min(text.size(), kRegexSubjectCap);
-        try {
-            // The subject is copied (bounded by kRegexSubjectCap) so the
-            // iterator gets a real string range; a 4 MB worst case per file
-            // is the price of keeping the regex path decodable.
-            const std::string subj = text.substr(0, len);
-            std::sregex_iterator it(subj.begin(), subj.end(), *m.re);
-            const std::sregex_iterator end;
-            for (; it != end && out.size() < cap; ++it)
-                out.push_back({(uint64_t)std::max<long long>(0, (long long)it->position(0)),
-                               (uint64_t)it->length(0)});
-        } catch (const std::regex_error&) {
-            // a runtime regex error on one file must not abort the query
+        size_t at = 0, b = 0, e = 0;
+        while (out.size() < cap && m.re->search(text.data(), len, at, b, e)) {
+            out.push_back({b, e - b});
+            at = e > b ? e : e + 1;   // an empty match: go on behind the next byte
+            if (at > len) break;
         }
         return;
     }
@@ -1195,8 +1186,8 @@ bool ContentSearch::init(const ContentOptions& opt, std::string& err) {
         // Validate with the query engine's own guards: the pattern becomes the
         // value of a `name:regex:` term, with the grammar characters escaped so
         // the engine sees exactly the pattern the caller sent. Its messages
-        // (256-character cap, catastrophic-backtracking families, invalid
-        // syntax) are then this route's messages, and cannot drift.
+        // (256-character cap, invalid syntax) are then this route's messages,
+        // and cannot drift.
         std::string esc;
         esc.reserve(opt.query.size() + 8);
         for (char c : opt.query) {
@@ -1208,12 +1199,8 @@ bool ContentSearch::init(const ContentOptions& opt, std::string& err) {
             err = qe.message;
             return false;
         }
-        try {
-            impl_->m.re = std::make_unique<std::regex>(opt.query, std::regex::ECMAScript);
-        } catch (const std::regex_error&) {
-            err = "invalid regular expression \"" + opt.query + '"';
-            return false;
-        }
+        impl_->m.re = std::make_unique<Pattern>();
+        if (!impl_->m.re->compile(opt.query, err)) return false;
         impl_->m.use_regex = true;
         impl_->m.needle.clear();
     } else {
@@ -1755,7 +1742,7 @@ bool content_selftest(std::string& report) {
               ok ? cs.res.rows[0].reason : "matched a huge file");
     }
 
-    // ---- regex guards come from the query engine.
+    // ---- regular expressions are checked by the query engine.
     {
         ContentOptions o;
         o.root = "C:" VOLUNDEX_SEP "scanroot";
@@ -1763,9 +1750,11 @@ bool content_selftest(std::string& report) {
         o.regex = true;
         ContentSearch cs;
         std::string err;
-        const bool refused = !cs.init(o, err) &&
-                             err.find("catastrophic") != std::string::npos;
-        check("content/regex-guard-catastrophic", refused, err);
+        // Nested loops are fine: the matcher does not try them one by one.
+        const std::string as(100000, 'a');
+        const bool taken = cs.init(o, err);
+        if (taken) cs.scan_buffer("C:" VOLUNDEX_SEP "scanroot" VOLUNDEX_SEP "a.txt", as.size(), 1700000700, as, false);
+        check("content/regex-nested-loops", taken && cs.res.matches == 0, err);
         ContentOptions o2 = o;
         o2.query = "a{2000}";
         ContentSearch cs2;
@@ -1773,7 +1762,7 @@ bool content_selftest(std::string& report) {
         const bool refused2 = !cs2.init(o2, err) &&
                               err.find("repetition count") != std::string::npos;
         check("content/regex-guard-count", refused2, err);
-        // ...and a guard-passing pattern really matches.
+        // ...and a good pattern really matches.
         ContentOptions o3 = o;
         o3.query = "[Ff]alcon|budget";
         ContentSearch cs3;

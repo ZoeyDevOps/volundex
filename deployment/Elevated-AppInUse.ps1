@@ -85,6 +85,12 @@ public static class AppWindow {
     return window != IntPtr.Zero && window == Find() && Matches(window, out pid) &&
            pid == expectedPid && PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
   }
+  // True when Windows keeps a second, ordinary set of rights for this account.
+  public static bool HasOrdinaryHalf() {
+    IntPtr t; int v = 0, n;
+    if (!OpenProcessToken(System.Diagnostics.Process.GetCurrentProcess().Handle, 8, out t)) return false;
+    bool ok = GetTokenInformation(t, 18, out v, 4, out n); CloseHandle(t); return ok && v == 2;
+  }
   // 1 = administrator rights, 0 = ordinary rights, -1 = cannot tell.
   public static int Elevated(uint pid) {
     IntPtr p = OpenProcess(0x1000, false, pid), t; int v = -1, n; if (p == IntPtr.Zero) return -1;
@@ -122,7 +128,10 @@ try {
   if ($opened) {
     $browserLevel = [AppWindow]::Elevated($bp)
     $appLevel = [AppWindow]::Elevated([uint32]$a.Id)
-    Check 'its browser has ordinary rights, Volundex has administrator rights' ($browserLevel -eq 0 -and $appLevel -eq 1) "browser $browserLevel, Volundex $appLevel"
+    # With User Account Control off, an administrator has no ordinary rights to give.
+    $uac = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name EnableLUA -ErrorAction SilentlyContinue).EnableLUA
+    if ($uac -eq 0 -or -not [AppWindow]::HasOrdinaryHalf()) { Say "  not checked: User Account Control is off for this account, so its programs all have administrator rights (browser $browserLevel, Volundex $appLevel)" }
+    else { Check 'its browser has ordinary rights, Volundex has administrator rights' ($browserLevel -eq 0 -and $appLevel -eq 1) "browser $browserLevel, Volundex $appLevel" }
     $line = (Get-CimInstance Win32_Process -Filter "ProcessId=$bp" -ErrorAction Stop).CommandLine
     Check 'no access token on the command line of the browser' (-not [string]::IsNullOrWhiteSpace($line) -and $line -notmatch '[?&]token=') ''
     $closed = [AppWindow]::CloseTestWindow($w, $bp)

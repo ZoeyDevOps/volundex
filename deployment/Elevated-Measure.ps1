@@ -218,6 +218,15 @@ function DiskPart([string[]]$lines) {
   $o = & diskpart.exe /s $f 2>&1 | ForEach-Object { "$_" }
   return @{ rc = $LASTEXITCODE; out = ($o -join "`n") }
 }
+# Windows can hold on to a disk for a moment (virus scanner, shadow copies).
+function Detach([string]$file) {
+  $o = ''
+  for ($i = 0; $i -lt 20; $i++) {
+    $o = (DiskPart @("select vdisk file=`"$file`"", 'detach vdisk')).out
+    try { [IO.File]::Open($file, 'Open', 'ReadWrite', 'None').Close(); if ($i) { Say "  the disk was released after $($i * 3) seconds" }; return } catch { Start-Sleep -Seconds 3 }
+  }
+  Say "  the disk is still in use after a minute: $(Short $o 400)"
+}
 # Known content in <root>\truth. Returns what a correct scan of it must report.
 function MakeTruth($volRoot) {
   $truth = "$volRoot\truth"; $sum = [int64]0; $zero = [int64]0
@@ -323,34 +332,45 @@ if (-not $SkipVss) {
       }
 
       Say ''; Say '== change journal (volundex refresh)'
-      # A saved scan plus the journal must list the same names as a new scan.
-      $u = "${R}:\journal"; New-Item -ItemType Directory -Path "$u\old" -Force | Out-Null
-      foreach ($n in 'stays.txt', 'goes.txt', 'renamed-from.txt', 'moves.txt') { [IO.File]::WriteAllText("$u\$n", "content of $n") }
+      # A saved scan plus the journal must equal a new scan: names, kinds and sizes.
+      $u = "${R}:\journal"; New-Item -ItemType Directory -Path "$u\old", "$u\box", "$u\swap" -Force | Out-Null
+      foreach ($n in 'stays.txt', 'goes.txt', 'renamed-from.txt', 'moves.txt', 'box\in the box.txt', 'swap\before.txt') { [IO.File]::WriteAllText("$u\$n", "content of $n") }
+      foreach ($n in 'grows.bin', 'shrinks.bin', 'several names.bin') { [IO.File]::WriteAllBytes("$u\$n", (New-Object byte[] 60000)) }
+      New-Item -ItemType HardLink -Path "$u\old\second name.bin" -Target "$u\several names.bin" | Out-Null
       & fsutil.exe usn createjournal m=33554432 a=4194304 "${R}:" 2>&1 | Out-Null
       Write-VolumeCache -DriveLetter $R
       $snap = Join-Path $work 'journal.volundex'
-      function JournalNames([string]$file) {
+      function JournalRows([string]$file) {
         $csv = Join-Path $work 'journal.csv'
         $x = Volundex @('export', $file, '--format', 'csv', '--out', $csv)
         if ($x.rc -ne 0) { return @("export rc=$($x.rc)") }
-        @(Import-Csv -LiteralPath $csv | Where-Object { $_.path -like "$u*" } | ForEach-Object { "$($_.type) $($_.path)" } | Sort-Object)
+        @(Import-Csv -LiteralPath $csv | Where-Object { $_.path -like "$u*" } | ForEach-Object { "$($_.type) $($_.path) $($_.size) bytes" } | Sort-Object)
+      }
+      function JournalCheck([string]$name, $x) {
+        $got = JournalRows $snap
+        $new = Join-Path $work 'journal-new.volundex'
+        $y = Volundex (@('scan', "${R}:\", '--engine', 'mft', '--snapshot', $new) + $base)
+        $expect = JournalRows $new
+        $differ = @(Compare-Object $expect $got | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+        Check "$name ($($expect.Count) rows)" ($x.rc -eq 0 -and $y.rc -eq 0 -and $expect.Count -ge 10 -and $differ.Count -eq 0) ("rc=$($x.rc) rows=$($got.Count) of $($expect.Count) " + ($differ -join '; ') + ' ' + (Short $x.out))
       }
       $x = Volundex (@('scan', "${R}:\", '--engine', 'mft', '--usn', '--snapshot', $snap) + $base)
-      $first = JournalNames $snap
-      Check 'a scan with --usn saves a point in the journal' ($x.rc -eq 0 -and $first.Count -eq 6) ("rc=$($x.rc) names=$($first.Count) " + $(if ($x.rc) { Short $x.out }))
+      $first = JournalRows $snap
+      Check 'a scan with --usn saves its position in the journal' ($x.rc -eq 0 -and $first.Count -eq 14 -and $x.out -notmatch 'warning: --usn') ("rc=$($x.rc) rows=$($first.Count) " + (Short $x.out))
       $x = Volundex @('refresh', $snap)
-      Check 'refresh without changes leaves the list as it was' ($x.rc -eq 0 -and ((JournalNames $snap) -join '|') -eq ($first -join '|')) (Short $x.out)
+      Check 'refresh without changes leaves the list as it was' ($x.rc -eq 0 -and ((JournalRows $snap) -join '|') -eq ($first -join '|')) (Short $x.out)
       [IO.File]::WriteAllText("$u\new.txt", 'new'); New-Item -ItemType Directory -Path "$u\new-folder" | Out-Null
       [IO.File]::WriteAllText("$u\new-folder\inside.txt", 'inside'); Remove-Item -LiteralPath "$u\goes.txt"
       Rename-Item -LiteralPath "$u\renamed-from.txt" -NewName 'renamed-to.txt'; Move-Item -LiteralPath "$u\moves.txt" -Destination "$u\old\moves.txt"
       Write-VolumeCache -DriveLetter $R
-      $x = Volundex @('refresh', $snap)
-      $got = JournalNames $snap
-      $new = Join-Path $work 'journal-new.volundex'
-      $y = Volundex (@('scan', "${R}:\", '--engine', 'mft', '--snapshot', $new) + $base)
-      $expect = JournalNames $new
-      $differ = @(Compare-Object $expect $got | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
-      Check 'refresh after new, deleted, renamed and moved items equals a new scan' ($x.rc -eq 0 -and $y.rc -eq 0 -and $expect.Count -eq 8 -and $differ.Count -eq 0) ("rc=$($x.rc) names=$($got.Count) of $($expect.Count) " + ($differ -join '; ') + ' ' + (Short $x.out))
+      JournalCheck 'refresh after new, deleted, renamed and moved items equals a new scan' (Volundex @('refresh', $snap))
+      [IO.File]::WriteAllBytes("$u\grows.bin", (New-Object byte[] 250000))
+      $fs = [IO.File]::Open("$u\shrinks.bin", 'Open', 'Write'); $fs.SetLength(123); $fs.Close()
+      Move-Item -LiteralPath "$u\box" -Destination "$u\old\moved box"; [IO.File]::WriteAllText("$u\old\moved box\later.txt", 'later')
+      Remove-Item -LiteralPath "$u\swap" -Recurse; New-Item -ItemType Directory -Path "$u\swap" | Out-Null; [IO.File]::WriteAllText("$u\swap\after.txt", 'after')
+      Remove-Item -LiteralPath "$u\several names.bin"
+      Write-VolumeCache -DriveLetter $R
+      JournalCheck 'refresh after new sizes, a moved and a replaced folder and a lost second name equals a new scan' (Volundex @('refresh', $snap))
       & fsutil.exe usn deletejournal /d "${R}:" 2>&1 | Out-Null
       & fsutil.exe usn createjournal m=33554432 a=4194304 "${R}:" 2>&1 | Out-Null
       $x = Volundex @('refresh', $snap)
@@ -414,7 +434,7 @@ if (-not $SkipVss) {
     }
   } finally {
     if (Test-Path -LiteralPath $vhd) {
-      $d = DiskPart @("select vdisk file=`"$vhd`"", 'detach vdisk')
+      Detach $vhd
       if ($t) { Say ''; Say '== disk images written by Windows'; CheckImage 'VHDX (dynamic, MBR)' $vhd $t }
       Remove-Item -LiteralPath $vhd -Force -ErrorAction SilentlyContinue
       Check 'temporary disk removed again' (-not (Test-Path -LiteralPath $vhd) -and -not (Test-Path "${R}:\")) ''
@@ -428,7 +448,7 @@ if (-not $SkipVss) {
       else { Check 'second temporary disk is ready' $false (Short $d.out 400) }
     } finally {
       if (Test-Path -LiteralPath $vhd2) {
-        $d = DiskPart @("select vdisk file=`"$vhd2`"", 'detach vdisk')
+        Detach $vhd2
         if ($t) { CheckImage 'VHD (dynamic, GPT)' $vhd2 $t }
         Remove-Item -LiteralPath $vhd2 -Force -ErrorAction SilentlyContinue
         Check 'second temporary disk removed again' (-not (Test-Path -LiteralPath $vhd2) -and -not (Test-Path "${R}:\")) ''

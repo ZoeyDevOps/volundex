@@ -8,70 +8,51 @@
 // records written since the last scan instead of rescanning the volume - the
 // one case where a second look does not cost a full scan.
 //
-// The layer is split so that everything testable without a volume handle is a
-// pure function (the same split watch.cpp uses):
+//   usn_decode_buffer()       raw journal buffer -> UsnRecords
+//   usn_checkpoint_verdict()  stored position vs live journal -> decision
+//   usn_query()/usn_read()    the journal of a volume, as administrator
+//   UsnDisk                   what is on the disk now, by path or by file id
+//   usn_apply()               UsnRecords + UsnDisk -> the tree up to date
 //
-//   usn_decode_buffer()   raw FSCTL_READ_USN_JOURNAL buffer -> UsnRecords
-//   usn_checkpoint_verdict()  stored checkpoint vs live journal -> decision
-//   usn_apply()           UsnRecords -> tree surgery (add/delete/rename/dirty)
-//
-// and the volume side is small: usn_query()/usn_read() open \\.\X:, run the
-// two FSCTLs and feed the buffers to the decoder.
-//
-// USN records carry no file sizes, so a size change can never be re-derived
-// from the journal. usn_apply() therefore measures created files by path (a
-// plain metadata read, no elevation) and, for everything it cannot attribute
-// or re-measure, marks the owning subtree dirty in UsnApplyStats instead of
-// guessing. It never writes to the volume.
+// The first two are pure functions in usn_decode.cpp, shared by every platform.
+// Nothing here ever writes to the volume.
 #pragma once
 #include "common.h"
 #include "snapshot.h"   // UsnCheckpoint (persisted by snapshot v4)
 
 #include <cstdint>
-#include <functional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace volundex {
 
 // ------------------------------------------------------------ reason bits
-// WinNT.h values. Note USN_REASON_DATA_OVERWRITE == 0, so "the data changed"
-// cannot be tested as a bit; see usn_reason_transitions().
-constexpr uint32_t kUsnDataOverwrite  = 0x00000000u;
-constexpr uint32_t kUsnDataExtend     = 0x00000001u;
-constexpr uint32_t kUsnDataTruncation = 0x00000002u;
-constexpr uint32_t kUsnFileCreate     = 0x00000200u;
-constexpr uint32_t kUsnFileDelete     = 0x00000201u;
+// The USN_REASON_* values of winioctl.h, which usn.cpp checks against the
+// header. Each is one bit. They add up while a file is open; the last record of
+// that time has kUsnClose as well.
+constexpr uint32_t kUsnDataOverwrite  = 0x00000001u;
+constexpr uint32_t kUsnDataExtend     = 0x00000002u;
+constexpr uint32_t kUsnDataTruncation = 0x00000004u;
+constexpr uint32_t kUsnFileCreate     = 0x00000100u;
+constexpr uint32_t kUsnFileDelete     = 0x00000200u;
 constexpr uint32_t kUsnRenameOld      = 0x00001000u;
 constexpr uint32_t kUsnRenameNew      = 0x00002000u;
+constexpr uint32_t kUsnBasicInfo      = 0x00008000u;   // dates and attributes
+constexpr uint32_t kUsnHardLink       = 0x00010000u;   // a name was added or removed
+constexpr uint32_t kUsnCompression    = 0x00020000u;
+constexpr uint32_t kUsnEncryption     = 0x00040000u;
+constexpr uint32_t kUsnReparsePoint   = 0x00100000u;
 constexpr uint32_t kUsnClose          = 0x80000000u;
-
-// The Reason field is cumulative since the file was opened, and the CLOSE
-// record of an open instance carries every reason that open accumulated.
-// usn_apply therefore acts on CLOSE records only: a record without CLOSE
-// describes a file whose open instance is still live and whose final state
-// will arrive in a later CLOSE record.
-//
-// The reason values are enumeration members, not disjoint bits: FILE_CREATE
-// is 0x200 and FILE_DELETE is 0x201, so a plain `reason & 0x200` test matches
-// a delete too. Match on (reason & flag) == flag, which is exact for these
-// values because each flag's low byte is unique within its family.
-inline bool usn_has_reason(uint32_t reason, uint32_t flag) {
-    return (reason & flag) == flag;
-}
 
 // -------------------------------------------------------------- one record
 struct UsnRecord {
-    uint64_t file_ref = 0;    // FileReferenceNumber, masked to the 48-bit record number
-    uint64_t parent_ref = 0;  // ParentFileReferenceNumber, masked the same way
-    uint64_t file_id = 0;     // the full 64-bit FileReferenceNumber (sequence number
-                              // included), as OpenFileById wants it
-    int64_t  usn = 0;         // this record's USN (strictly increasing per journal)
+    uint64_t file_id = 0;     // with the sequence number, as OpenFileById wants it
+    uint64_t parent_id = 0;   // the folder the name is in, the same way
+    int64_t  usn = 0;         // position of this record (strictly increasing per journal)
     uint64_t timestamp = 0;   // 100 ns units, as in the raw record
-    uint32_t reason = 0;      // cumulative reason bits (the constants above)
-    uint32_t attributes = 0;  // FILE_ATTRIBUTE_* of the record's name
-    std::wstring name;        // file name of the record (no trailing NUL)
+    uint32_t reason = 0;      // the bits above
+    uint32_t attributes = 0;  // FILE_ATTRIBUTE_*
+    std::wstring name;        // without the folder
 };
 
 // ------------------------------------------------------------ journal info
@@ -91,13 +72,13 @@ struct UsnReadStatsLite {
 };
 
 // ---------------------------------------------------------- pure decoding
-// Decodes one buffer as returned by FSCTL_READ_USN_JOURNAL: 8-byte NextUsn
-// header followed by USN_RECORD_V2 (or V3) records back to back. Records whose
-// reason bits are outside the tracked set (and all V3 records, which are ReFS
-// shaped and never appear on NTFS) are counted in st.records_skipped. A partial
-// record at the tail of the buffer is counted in st.records_partial and the
-// records before it are kept; that is a normal buffer boundary, not an error.
-// A zero-length or undecodable record is an error: returns false and fills err.
+// Decodes one buffer as returned by FSCTL_READ_USN_JOURNAL: the 8-byte NextUsn
+// header followed by USN_RECORD_V2 records back to back. Records that change
+// nothing a scan shows, and records of another version, are counted in
+// st.records_skipped. A partial record at the end of the buffer is counted in
+// st.records_partial and the records before it are kept; that is a normal buffer
+// boundary, not an error. A record that cannot be true is an error: returns false
+// and fills err.
 bool usn_decode_buffer(const void* data, size_t bytes, std::vector<UsnRecord>& out,
                        UsnReadStatsLite& st, std::string& err);
 
@@ -123,100 +104,81 @@ struct UsnReadStats : UsnReadStatsLite {
 };
 
 // ------------------------------------------------------------ volume reads
-// Both need an elevated handle on \\.\X:. They never write to the volume.
-// volume_path accepts "C:", "C:\", "\\.\C:" (the same inputs the dispatcher
-// normalises for the MFT engine).
+// volume_path accepts "C:", "C:\" and "\\.\C:".
+// The state of the journal; needs no administrator rights.
 bool usn_query(const std::wstring& volume_path, UsnJournalInfo& info,
                uint32_t& volume_serial, std::string& err);
-// Reads every record from stored.next_usn to the journal's live NextUsn into
-// `out` (USN order, tracked reasons only), looping the FSCTL buffer. Refuses
-// with the matching UsnRefresh reason when the verdict is not apply.
+// Every record from stored.next_usn to the end of the journal, oldest first.
+// Needs administrator rights. Refuses, with the reason in st.verdict, when the
+// stored position does not belong to this journal.
 bool usn_read(const std::wstring& volume_path, const UsnCheckpoint& stored,
               std::vector<UsnRecord>& out, UsnReadStats& st, std::string& err);
 
-// --------------------------------------- FRN -> path resolution (OpenFileById)
-// A snapshot does not persist file reference numbers (the Node layout has no
-// FRN field and the MFT engine's frn_map is scan-local), so a refresh that
-// starts from a loaded snapshot resolves parent FRNs by opening them:
-// OpenFileById on the volume + GetFinalPathNameByHandleW. Works unelevated for
-// files the user can reach; the volume handle is opened with access 0.
-class UsnVolumeResolver {
+// --------------------------------------------------------- the disk as it is
+// What the journal cannot say is read from the disk: where a file is now, and
+// how big it is. Only names and attributes are read, never contents. Works for
+// everything the user can reach; an administrator reaches the whole volume.
+enum class UsnFound { yes, no, unreadable };
+
+struct UsnDiskItem {
+    std::wstring name;         // spelled as on the disk
+    uint64_t file_id = 0;      // 0 when only the folder entry could be read
+    uint64_t size = 0;
+    uint64_t alloc = 0;        // 0 for a small file that lives inside its MFT record
+    int64_t  mtime = 0, ctime = 0;
+    uint32_t attributes = 0;
+    uint32_t links = 1;        // names of the file on this volume
+    bool dir() const { return (attributes & 0x10u) != 0; }       // FILE_ATTRIBUTE_DIRECTORY
+};
+
+class UsnDisk {
 public:
-    explicit UsnVolumeResolver(std::wstring volume_path);
-    ~UsnVolumeResolver();
-    UsnVolumeResolver(const UsnVolumeResolver&) = delete;
-    UsnVolumeResolver& operator=(const UsnVolumeResolver&) = delete;
-    // Signature matches UsnFrnResolver below. Returns false when the FRN cannot
-    // be opened or resolved (deleted file, FAT volume, no journal).
-    bool resolve(uint64_t frn, std::wstring& out_path, std::string& err);
+    explicit UsnDisk(const std::wstring& any_path_on_the_volume);
+    ~UsnDisk();
+    UsnDisk(const UsnDisk&) = delete;
+    UsnDisk& operator=(const UsnDisk&) = delete;
+    // The path of a file id ("C:\a\b"); `no` when the file does not exist any more.
+    UsnFound path_of(uint64_t file_id, std::wstring& path) const;
+    UsnFound look(const std::wstring& path, UsnDiskItem& out) const;
+    // Every name of a file that has more than one.
+    bool names_of(const std::wstring& path, std::vector<std::wstring>& out) const;
 
 private:
-    std::wstring volume_;            // the path as given
-    std::wstring device_;            // \\.\C: form, resolved in the constructor
-    void* volume_handle_ = nullptr;  // HANDLE, opened lazily with access 0
-    uint32_t volume_serial_ = 0;     // cached for FILE_ID_INFO
+    void*    volume_ = nullptr;   // HANDLE of the volume's top folder, for lookups by id
+    std::wstring drive_;          // "C:"
+    uint64_t cluster_ = 4096;
 };
-
-using UsnFrnResolver = std::function<bool(uint64_t frn, std::wstring& out_path, std::string& err)>;
 
 // ------------------------------------------------------------------- apply
-using UsnFrnIndex = std::unordered_map<uint64_t, uint32_t>;   // FRN (48-bit) -> node id
-
 struct UsnApplyStats {
     uint64_t records_seen = 0;
-    uint64_t deferred = 0;      // tracked records without CLOSE; their CLOSE record
-                                // carries the final state in a later read
-    uint64_t creates = 0;       // nodes added (files and directories)
-    uint64_t creates_dir = 0;
-    uint64_t deletes = 0;       // top-level nodes removed (subtrees included)
-    uint64_t renames = 0;
-    uint64_t data_dirty = 0;    // size changes we could not re-derive: subtree dirty
-    uint64_t unmeasured = 0;    // created nodes whose size is still unknown
-    uint64_t no_op = 0;         // record about a path the tree deliberately lacks
-                                // (excluded subtree, filtered file): already correct
-    uint64_t ambiguous = 0;     // could not attribute without guessing
-    bool     full_rescan = false; // set with `ambiguous`: even the dirty subtree is unknown
-    int64_t  usn_applied = 0;   // highest USN of an applied record
-    // Subtree roots a bounded re-measure should refresh (the file itself, or the
-    // directory that gained/lost/changed a child). Sorted, deduplicated, and
-    // remapped after any arena compaction, so the ids are valid in the tree as
-    // usn_apply() returns it.
-    std::vector<uint32_t> dirty_nodes;
+    uint64_t created = 0;       // files and folders added (a folder counts once)
+    uint64_t deleted = 0;       // files and folders removed (a folder counts once)
+    uint64_t measured = 0;      // known files whose size and dates were read again
+    uint64_t outside = 0;       // changes in folders this tree does not have
+    uint64_t unreadable = 0;    // items Windows would not show: they keep the old numbers
 };
 
-// Applies records (USN order, as usn_read produced them) to an existing,
-// aggregated tree: adds created files/directories, removes deleted ones
-// (subtrees included), moves renames, and marks dirty everything a journal
-// record cannot re-derive (size changes, unresolvable parents, name
-// collisions). Rollups, child links and depths are rebuilt before returning.
+// Brings a tree up to date with the changes in `records`.
 //
-// Node lookup order for a record: (1) `frn_index` - the scan-local map the MFT
-// engine builds (dispatch captures it in-process; a snapshot does not have
-// one), plus entries learned during this apply; (2) the record's own
-// (parent FRN, name) pair; (3) `resolver` - OpenFileById by FRN. When nothing
-// resolves, the record is counted ambiguous and full_rescan is set: the caller
-// should fall back to a full scan rather than trust a partially updated tree.
-// A record about a path the tree deliberately lacks (excluded/filtered) counts
-// as no_op - the tree is already right.
-//
-// The tree is re-aggregated on entry and left aggregated. `frn_index` (if
-// given) is copied, never mutated. Never writes to the volume; the only I/O is
-// metadata reads for created files, so sizes land correct instead of zero.
-bool usn_apply(Tree& t, const std::vector<UsnRecord>& records, UsnApplyStats& st,
-               const UsnFrnIndex* frn_index = nullptr,
-               const UsnFrnResolver* resolver = nullptr);
+// The records only say WHERE something changed; what is there now is read from
+// the disk. That makes the order of the records irrelevant (a file can be
+// created, renamed and moved with its folder between two refreshes), makes a
+// repeated record harmless, and gives sizes, which the journal does not have.
+//   - a changed name that is on the disk is added or measured again,
+//   - a changed name that is not on the disk any more is removed,
+//   - a folder that is new, or came from another place, is read completely,
+//   - the bytes of a file with several names go to the name a scan would choose.
+// The totals are added up again before it returns. Returns false, with the tree
+// untouched, when the tree is empty. Never writes to the volume.
+bool usn_apply(Tree& t, const std::vector<UsnRecord>& records, const UsnDisk& disk,
+               UsnApplyStats& st);
 
-// Pure helper behind the resolver path: full path -> node id, matching path
-// components case-insensitively against the tree from its root. The root label
-// may itself stand for the first component(s) ("\\.\C:", "C:\\Users\\z"), so
-// the walk consumes as many leading components as the label covers. False when
-// the path is not inside the tree.
-bool usn_node_for_path(const Tree& t, const std::wstring& path, uint32_t& out);
+// Lets an administrator's process read the attributes in folders that only
+// Windows itself may open ("System Volume Information"). False without the right.
+bool usn_enable_backup_right();
 
-// Synthetic-record test suite (see the .cpp for the cases). Unelevated: the
-// journal path is exercised through usn_decode_buffer()/usn_checkpoint_verdict()
-// on hand-built buffers, and FRN resolution through OpenFileById on real temp
-// files. Appends PASS/FAIL lines to `report` and returns true when all pass.
+// PASS/FAIL lines for the decoder, the position check and usn_apply().
 bool usn_selftest(std::string& report);
 
 } // namespace volundex

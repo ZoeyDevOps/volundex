@@ -281,94 +281,6 @@ bool vss_selftest(std::string& report) {
     return ok;
 }
 
-// ===========================================================================
-// USN journal: FSCTL_QUERY_USN_JOURNAL / FSCTL_READ_USN_JOURNAL are NTFS on
-// Windows only. The buffer decoder is pure and keeps its Windows answer.
-// ===========================================================================
-bool usn_decode_buffer(const void* data, size_t bytes, std::vector<UsnRecord>& out,
-                       UsnReadStatsLite& st, std::string& err) {
-    out.clear();
-    st = UsnReadStatsLite{};
-    err.clear();
-    if (!data || bytes < 8) {
-        err = "USN buffer too small for the 8-byte NextUsn header";
-        return false;
-    }
-    const unsigned char* p = static_cast<const unsigned char*>(data);
-    std::memcpy(&st.next_usn, p, 8);
-    size_t off = 8;
-    while (off + 4 <= bytes) {
-        uint32_t len = 0;
-        std::memcpy(&len, p + off, 4);
-        if (len == 0) {
-            err = "USN record at offset " + std::to_string(off) + " declares zero length";
-            return false;
-        }
-        if (off + len > bytes) {
-            ++st.records_partial;
-            break;
-        }
-        uint16_t major = 0;
-        std::memcpy(&major, p + off + 4, 2);
-        ++st.records_decoded;
-        if (major == 2 && len >= 60) {
-            uint16_t nlen = 0, noff = 0;
-            std::memcpy(&nlen, p + off + 56, 2);
-            std::memcpy(&noff, p + off + 58, 2);
-            if (noff < 60 || (size_t)noff + nlen > len || (nlen & 1u) != 0 ||
-                off + noff + nlen > bytes) {
-                err = "USN record at offset " + std::to_string(off) + " has an out-of-range name";
-                return false;
-            }
-            uint32_t reason = 0;
-            std::memcpy(&reason, p + off + 40, 4);
-            const uint32_t tracked = kUsnDataExtend | kUsnDataTruncation | kUsnFileCreate |
-                                     kUsnFileDelete | kUsnRenameOld | kUsnRenameNew | kUsnClose;
-            if ((reason & tracked) != 0) {
-                UsnRecord r;
-                uint64_t frn = 0, parent = 0, ts = 0;
-                int64_t usn = 0;
-                std::memcpy(&frn, p + off + 8, 8);
-                std::memcpy(&parent, p + off + 16, 8);
-                std::memcpy(&usn, p + off + 24, 8);
-                std::memcpy(&ts, p + off + 32, 8);
-                std::memcpy(&r.attributes, p + off + 52, 4);
-                r.file_id = frn;
-                r.file_ref = frn & 0x0000FFFFFFFFFFFFull;
-                r.parent_ref = parent & 0x0000FFFFFFFFFFFFull;
-                r.usn = usn;
-                r.timestamp = ts;
-                r.reason = reason;
-                const unsigned char* np = p + off + noff;
-                size_t chars = (size_t)nlen / 2;
-                while (chars > 0 && np[(chars - 1) * 2] == 0 && np[(chars - 1) * 2 + 1] == 0)
-                    --chars;
-                for (size_t i = 0; i < chars; ++i)
-                    r.name.push_back((wchar_t)((uint32_t)np[i * 2] | ((uint32_t)np[i * 2 + 1] << 8)));
-                out.push_back(std::move(r));
-                ++st.records_kept;
-            } else {
-                ++st.records_skipped;
-            }
-        } else {
-            ++st.records_skipped;
-        }
-        off += ((size_t)len + 7) & ~(size_t)7;
-    }
-    return true;
-}
-
-UsnRefresh usn_checkpoint_verdict(const UsnCheckpoint& stored, uint32_t live_serial,
-                                  const UsnJournalInfo& live) {
-    if (!stored.has() || live.journal_id == 0) return UsnRefresh::full_rescan_no_checkpoint;
-    if (stored.volume_serial != 0 && live_serial != 0 && stored.volume_serial != live_serial)
-        return UsnRefresh::full_rescan_volume_changed;
-    if (stored.journal_id != live.journal_id) return UsnRefresh::full_rescan_journal_changed;
-    if (stored.next_usn < live.first_usn) return UsnRefresh::full_rescan_journal_wrapped;
-    if (stored.next_usn > live.next_usn) return UsnRefresh::full_rescan_journal_changed;
-    return UsnRefresh::apply;
-}
-
 namespace {
 const char* const kUsnWindowsOnly =
     "the USN change journal is Windows-only (NTFS FSCTL_QUERY_USN_JOURNAL / "
@@ -393,67 +305,16 @@ bool usn_read(const std::wstring&, const UsnCheckpoint&, std::vector<UsnRecord>&
     return false;
 }
 
-UsnVolumeResolver::UsnVolumeResolver(std::wstring volume_path)
-    : volume_(std::move(volume_path)) {}
-UsnVolumeResolver::~UsnVolumeResolver() = default;
-bool UsnVolumeResolver::resolve(uint64_t, std::wstring& out_path, std::string& err) {
-    out_path.clear();
-    err = "resolving a file reference number (OpenFileById) is Windows-only";
-    return false;
-}
+UsnDisk::UsnDisk(const std::wstring&) {}
+UsnDisk::~UsnDisk() = default;
+UsnFound UsnDisk::path_of(uint64_t, std::wstring&) const { return UsnFound::unreadable; }
+UsnFound UsnDisk::look(const std::wstring&, UsnDiskItem&) const { return UsnFound::unreadable; }
+bool UsnDisk::names_of(const std::wstring&, std::vector<std::wstring>&) const { return false; }
+bool usn_enable_backup_right() { return false; }
 
-bool usn_node_for_path(const Tree& t, const std::wstring& path, uint32_t& out) {
-    // Pure path -> node walk; the root label may cover leading components
-    // ("\\.\C:\" or a full directory path), components fold case.
-    auto comps = [](const std::wstring& in) {
-        std::wstring s = in;
-        if (s.compare(0, 4, L"\\\\?\\") == 0) s.erase(0, 4);
-        else if (s.compare(0, 4, L"\\\\.\\") == 0) s.erase(0, 4);
-        for (wchar_t& c : s) {
-            if (c == L'/') c = L'\\';
-            c = (wchar_t)towlower(c);
-        }
-        while (!s.empty() && s.back() == L'\\') s.pop_back();
-        std::vector<std::wstring> v;
-        size_t start = 0;
-        while (start <= s.size()) {
-            size_t sep = s.find(L'\\', start);
-            if (sep == std::wstring::npos) sep = s.size();
-            if (sep > start) v.push_back(s.substr(start, sep - start));
-            start = sep + 1;
-        }
-        return v;
-    };
-    const std::vector<std::wstring> p = comps(path);
-    if (p.empty()) return false;
-    const std::vector<std::wstring> rootc = comps(t.name_of(t.root));
-    size_t consumed = 0;
-    if (!rootc.empty()) {
-        if (rootc.size() > p.size()) return false;
-        for (size_t i = 0; i < rootc.size(); ++i)
-            if (rootc[i] != p[i]) return false;
-        consumed = rootc.size();
-    }
-    uint32_t cur = t.root;
-    for (size_t i = consumed; i < p.size(); ++i) {
-        uint32_t found = Node::kNoNode;
-        for (uint32_t c = t.nodes[cur].first_child; c != Node::kNoNode; c = t.nodes[c].next_sib) {
-            std::wstring n = t.name_of(c);
-            for (wchar_t& ch : n) ch = (wchar_t)towlower(ch);
-            if (n == p[i]) { found = c; break; }
-        }
-        if (found == Node::kNoNode) return false;
-        cur = found;
-    }
-    out = cur;
-    return true;
-}
-
-bool usn_apply(Tree&, const std::vector<UsnRecord>& records, UsnApplyStats& st,
-               const UsnFrnIndex*, const UsnFrnResolver*) {
+bool usn_apply(Tree&, const std::vector<UsnRecord>& records, const UsnDisk&, UsnApplyStats& st) {
     st = UsnApplyStats{};
-    st.ambiguous = records.size();
-    st.full_rescan = true;
+    st.records_seen = records.size();
     return false;
 }
 
@@ -496,9 +357,12 @@ bool usn_selftest(std::string& report) {
     const bool got = usn_decode_buffer(buf.data(), buf.size(), recs, st, err);
     check("usn/decode/one", got && recs.size() == 1 && st.records_kept == 1 && st.next_usn == 4242,
           err);
-    check("usn/decode/frn48", !recs.empty() && recs[0].file_ref == 1 && recs[0].parent_ref == 5 &&
-                                   recs[0].file_id == frn);
+    check("usn/decode/ids", !recs.empty() && recs[0].file_id == frn && recs[0].parent_id == parent);
     check("usn/decode/name", !recs.empty() && recs[0].name == L"hello.txt");
+    std::vector<UsnRecord> few;
+    check("usn/decode/short-record", !usn_decode_buffer((std::string(8, '\0') + std::string("\4\0\0\0", 4)).data(),
+                                                        12, few, st, err) &&
+                                         err.find("only 4 bytes") != std::string::npos, err);
     check("usn/decode/short-buffer", !usn_decode_buffer(buf.data(), 4, recs, st, err) &&
                                          err.find("too small") != std::string::npos, err);
     UsnJournalInfo live;

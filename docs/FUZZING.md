@@ -19,9 +19,10 @@ the memory it may use, even if nothing visible happens.
 | `xml` | An XML report that is loaded again | Every change |
 | `config` | Settings, policies, profiles, schedules and folder lists | Every change |
 | `query` | What a user types in the search box | Every change |
+| `pattern` | A regular expression and the text it searches | Every change |
 | `http` | A request to the local web API | Every change |
+| `usn` | The change journal of Windows | Every change |
 | `image` | A VHD or VHDX disk image, and the NTFS file table in it | Every release |
-| `usn` | The change journal of Windows | Every release |
 
 The reader for a real drive uses the same code as `image`.
 
@@ -35,17 +36,18 @@ cmake --build build-fuzz --target volundex fuzz_readers
 python tools/fuzz.py --bin build-fuzz/fuzz_readers.exe --exe build-fuzz/volundex.exe --seconds 600
 ```
 
-On Linux, use `-S linux`. It ends with `fuzz: 11 of 11 readers passed` (9 on Linux). If not, it keeps the input that did it and names the file.
+On Linux, use `-S linux`. It ends with `fuzz: 12 of 12 readers passed` (11 on Linux). If not, it keeps the input that did it and names the file.
 
 ## What it found
 
-Before the first release, this test found two serious mistakes and three small ones. All are fixed. Each has its own check in `volundex selftest`, and the
+Before the first release, this test found three serious mistakes and three small ones. All are fixed. Each has its own check in `volundex selftest`, and the
 input that found it is tried first in every new run ([`tests/fuzz/found`](../tests/fuzz/found)).
 
 | | What was wrong | When it could happen |
 |---|---|---|
 | Serious | Data behind the end of the NTFS file table was copied into a buffer that was too small. Volundex crashed; an image made for the purpose might have done more. | You scanned a disk image or drive with spare room in that table |
 | Serious | The change journal was read up to two bytes too far | A journal ended in a record of only four or five bytes |
+| Serious | Some regular expressions kept Volundex busy for hours. It now has its own matcher, whose work grows with the length of the text and not faster | Someone searched with a pattern such as `(a+)+b` |
 | Small | The age of a file came out wrong | A damaged saved scan held a date billions of years away |
 | Small | A search for an absurd age was not refused | Someone typed `age:>111111111111111d` |
 | Small | A stream name was read from an odd address, which some processors do not allow | A damaged disk image |

@@ -1,16 +1,12 @@
 // Volundex - USN change journal reader and incremental tree refresh.
 // SPDX-License-Identifier: Apache-2.0
 //
-// See usn.h for the layer split. The volume FSCTLs here are the only new
-// Windows surface; everything that does not need a volume handle is a pure
-// function so the self-test can run the whole logic unelevated on hand-built
-// buffers and synthetic records, exactly like watch.cpp does for
-// ReadDirectoryChangesW. Nothing in this file ever writes to the volume: the
-// journal is read through FSCTL_QUERY_USN_JOURNAL / FSCTL_READ_USN_JOURNAL and
-// the only other I/O is metadata reads (GetFileInformationByHandleEx) for
-// created files and OpenFileById for FRN resolution.
+// See usn.h for the parts. Everything here reads: the journal through
+// FSCTL_QUERY_USN_JOURNAL / FSCTL_READ_USN_JOURNAL, and names, sizes and dates
+// through ordinary attribute handles. The tests work on real folders, and on the
+// real journal where Windows allows it, because made-up records can only confirm
+// what their author believed.
 #include "usn.h"
-#include "ntfs.h"
 
 #include <windows.h>
 #include <winioctl.h>
@@ -21,29 +17,25 @@
 #include <cstdio>
 #include <cstring>
 #include <cwctype>
+#include <iterator>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 namespace volundex {
+// tree.cpp: which name of a file carries its bytes.
+uint32_t hardlink_owner(const Tree& t, const std::vector<uint32_t>& names);
 
 namespace {
 
-// ---------------------------------------------------------------- byte reads
-inline uint16_t rd16(const void* p) { uint16_t v; std::memcpy(&v, p, sizeof v); return v; }
-inline uint32_t rd32(const void* p) { uint32_t v; std::memcpy(&v, p, sizeof v); return v; }
-inline uint64_t rd64(const void* p) { uint64_t v; std::memcpy(&v, p, sizeof v); return v; }
-
-constexpr uint64_t kFrn48 = ntfs::kFrnMask;   // low 48 bits: the MFT record number
-constexpr size_t kUsnV2Header = 60;           // USN_RECORD_V2 fields before the name
-
-// Reasons the decoder keeps. DATA_OVERWRITE is 0, so it cannot be in a mask -
-// an overwrite-only record is kept because its CLOSE bit is set (the Reason
-// field is cumulative, so the CLOSE record of an open instance carries every
-// reason that open accumulated).
-constexpr uint32_t kTrackedMask = kUsnDataExtend | kUsnDataTruncation | kUsnFileCreate |
-                                  kUsnFileDelete | kUsnRenameOld | kUsnRenameNew | kUsnClose;
+static_assert(kUsnDataOverwrite == USN_REASON_DATA_OVERWRITE && kUsnDataExtend == USN_REASON_DATA_EXTEND &&
+              kUsnDataTruncation == USN_REASON_DATA_TRUNCATION && kUsnFileCreate == USN_REASON_FILE_CREATE &&
+              kUsnFileDelete == USN_REASON_FILE_DELETE && kUsnRenameOld == USN_REASON_RENAME_OLD_NAME &&
+              kUsnRenameNew == USN_REASON_RENAME_NEW_NAME && kUsnBasicInfo == USN_REASON_BASIC_INFO_CHANGE &&
+              kUsnHardLink == USN_REASON_HARD_LINK_CHANGE && kUsnCompression == USN_REASON_COMPRESSION_CHANGE &&
+              kUsnEncryption == USN_REASON_ENCRYPTION_CHANGE && kUsnReparsePoint == USN_REASON_REPARSE_POINT_CHANGE &&
+              kUsnClose == USN_REASON_CLOSE, "the values in usn.h must be those of winioctl.h");
 
 std::string fmt(const char* f, ...) {
     char buf[512];
@@ -158,88 +150,6 @@ const char* verdict_text(UsnRefresh v) {
 
 } // namespace
 
-// ---------------------------------------------------------- pure decoding
-bool usn_decode_buffer(const void* data, size_t bytes, std::vector<UsnRecord>& out,
-                       UsnReadStatsLite& st, std::string& err) {
-    out.clear();
-    st = UsnReadStatsLite{};
-    err.clear();
-    if (!data || bytes < 8) {
-        err = "USN buffer too small for the 8-byte NextUsn header";
-        return false;
-    }
-    const unsigned char* p = static_cast<const unsigned char*>(data);
-    st.next_usn = (int64_t)rd64(p);          // buffer header: journal USN past this batch
-    size_t off = 8;
-    while (off + 4 <= bytes) {
-        const uint32_t len = rd32(p + off);
-        if (len == 0) {
-            err = fmt("USN record at offset %zu declares zero length", off);
-            return false;
-        }
-        if (len < 8) {   // shorter than the fields every version starts with
-            err = fmt("USN record at offset %zu declares only %u bytes", off, len);
-            return false;
-        }
-        if (off + len > bytes) {
-            // A buffer boundary can split the last record; everything before
-            // it is complete and the next read restarts at the same USN.
-            ++st.records_partial;
-            break;
-        }
-        const uint16_t major = rd16(p + off + 4);
-        ++st.records_decoded;
-        if (major == 2 && len >= kUsnV2Header) {
-            const uint16_t nlen = rd16(p + off + 56);
-            const uint16_t noff = rd16(p + off + 58);
-            if (noff < kUsnV2Header || (size_t)noff + nlen > len || (nlen & 1u) != 0 ||
-                off + noff + nlen > bytes) {
-                err = fmt("USN record at offset %zu has an out-of-range name", off);
-                return false;
-            }
-            const uint32_t reason = rd32(p + off + 40);
-            if ((reason & kTrackedMask) != 0) {
-                UsnRecord r;
-                const uint64_t frn = rd64(p + off + 8);
-                r.file_ref = frn & kFrn48;
-                r.parent_ref = rd64(p + off + 16) & kFrn48;
-                r.file_id = frn;
-                r.usn = (int64_t)rd64(p + off + 24);
-                r.timestamp = rd64(p + off + 32);
-                r.reason = reason;
-                r.attributes = rd32(p + off + 52);
-                r.name.resize((size_t)nlen / 2);
-                if (nlen) std::memcpy(r.name.data(), p + off + noff, nlen);
-                while (!r.name.empty() && r.name.back() == L'\0') r.name.pop_back();   // the journal writes a NUL
-                out.push_back(std::move(r));
-                ++st.records_kept;
-            } else {
-                ++st.records_skipped;
-            }
-        } else {
-            // V3 records (ReFS-shaped) or unknown major versions never appear
-            // on NTFS; skip them rather than fail a mixed journal.
-            ++st.records_skipped;
-        }
-        // The next record starts at the next 8-byte boundary: RecordLength
-        // itself need not be a multiple of 8.
-        off += ((size_t)len + 7) & ~(size_t)7;
-    }
-    return true;
-}
-
-// ---------------------------------------------------- checkpoint decision
-UsnRefresh usn_checkpoint_verdict(const UsnCheckpoint& stored, uint32_t live_serial,
-                                  const UsnJournalInfo& live) {
-    if (!stored.has() || live.journal_id == 0) return UsnRefresh::full_rescan_no_checkpoint;
-    if (stored.volume_serial != 0 && live_serial != 0 && stored.volume_serial != live_serial)
-        return UsnRefresh::full_rescan_volume_changed;
-    if (stored.journal_id != live.journal_id) return UsnRefresh::full_rescan_journal_changed;
-    if (stored.next_usn < live.first_usn) return UsnRefresh::full_rescan_journal_wrapped;
-    if (stored.next_usn > live.next_usn) return UsnRefresh::full_rescan_journal_changed;
-    return UsnRefresh::apply;
-}
-
 // ------------------------------------------------------------ volume reads
 bool usn_query(const std::wstring& volume_path, UsnJournalInfo& info,
                uint32_t& volume_serial, std::string& err) {
@@ -248,26 +158,23 @@ bool usn_query(const std::wstring& volume_path, UsnJournalInfo& info,
         err = "not a volume path: " + wide_to_utf8(volume_path);
         return false;
     }
+    // Asked through the top folder of the drive: that works for every user. A
+    // handle on the volume itself answers only to an administrator, and one
+    // opened without any access right does not answer at all.
     HandleGuard h;
-    // FSCTL_QUERY_USN_JOURNAL is FILE_ANY_ACCESS, so a 0-access (query only)
-    // volume handle is enough to *discover* the journal - an unelevated caller
-    // learns that its checkpoint is useless without needing elevation first.
-    h.h = CreateFileW(dev.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                      nullptr, OPEN_EXISTING, 0, nullptr);
+    h.h = CreateFileW(drive_root(dev).c_str(), FILE_READ_ATTRIBUTES,
+                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                      FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if (h.h == INVALID_HANDLE_VALUE) {
-        const DWORD denied = GetLastError();
-        h.h = CreateFileW(dev.c_str(), GENERIC_READ,
-                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                          nullptr, OPEN_EXISTING, 0, nullptr);
-        if (h.h == INVALID_HANDLE_VALUE) {
-            err = "opening " + wide_to_utf8(dev) + " requires elevation: " + win32_msg(denied);
-            return false;
-        }
+        err = "cannot open " + wide_to_utf8(drive_root(dev)) + ": " + win32_msg(GetLastError());
+        return false;
     }
     USN_JOURNAL_DATA jd{};
     DWORD got = 0;
     if (!DeviceIoControl(h.h, FSCTL_QUERY_USN_JOURNAL, nullptr, 0, &jd, sizeof jd, &got, nullptr)) {
-        err = "FSCTL_QUERY_USN_JOURNAL failed: " + win32_msg(GetLastError());
+        const DWORD e = GetLastError();
+        err = e == ERROR_JOURNAL_NOT_ACTIVE ? "this drive has no change journal; create one with `fsutil usn createjournal`"
+                                            : "asking for the change journal failed: " + win32_msg(e);
         return false;
     }
     info.journal_id = jd.UsnJournalID;
@@ -276,6 +183,62 @@ bool usn_query(const std::wstring& volume_path, UsnJournalInfo& info,
     volume_serial = volume_serial_of(dev);
     return true;
 }
+
+namespace {
+
+// READ_USN_JOURNAL_DATA_V0. That name is missing in one of the Windows headers we
+// build with, and the shorter name means a larger structure in another. Windows
+// answers this one with version 2 records: 64-bit file ids, as NTFS has them.
+struct JournalRequest {
+    int64_t  start_usn = 0;
+    uint32_t reason_mask = 0;
+    uint32_t only_on_close = 0;
+    uint64_t timeout = 0;
+    uint64_t bytes_to_wait_for = 0;
+    uint64_t journal_id = 0;
+};
+static_assert(sizeof(JournalRequest) == 40, "the layout Windows expects");
+
+// Reads from `start` to the end of the journal. `code` is FSCTL_READ_USN_JOURNAL,
+// or in a test its counterpart that needs no administrator and hides the names.
+bool read_records(HANDLE h, DWORD code, const USN_JOURNAL_DATA& jd, uint64_t start,
+                  std::vector<UsnRecord>& out, UsnReadStats& st, std::string& err) {
+    std::vector<unsigned long long> buf((1u << 20) / sizeof(unsigned long long));   // 8-byte aligned
+    for (;;) {
+        JournalRequest ask;
+        ask.start_usn = (int64_t)start;
+        ask.reason_mask = 0xFFFFFFFFu;         // every reason; the decoder filters
+        ask.journal_id = jd.UsnJournalID;      // without it Windows refuses the call
+        DWORD returned = 0;
+        if (!DeviceIoControl(h, code, &ask, sizeof ask, buf.data(),
+                             (DWORD)(buf.size() * sizeof buf[0]), &returned, nullptr)) {
+            const DWORD e = GetLastError();
+            err = e == ERROR_JOURNAL_ENTRY_DELETED
+                      ? std::string("changes have been lost from the journal; run a full scan")
+                      : "reading the change journal failed: " + win32_msg(e);
+            return false;
+        }
+        ++st.buffers_read;
+        st.bytes_read += returned;
+        UsnReadStatsLite lite;
+        std::vector<UsnRecord> chunk;
+        if (!usn_decode_buffer(buf.data(), returned, chunk, lite, err)) return false;
+        st.records_decoded += lite.records_decoded;
+        st.records_kept += lite.records_kept;
+        st.records_skipped += lite.records_skipped;
+        st.records_partial += lite.records_partial;
+        st.next_usn = lite.next_usn;
+        out.insert(out.end(), std::make_move_iterator(chunk.begin()), std::make_move_iterator(chunk.end()));
+        if (returned <= 8 || st.next_usn >= (int64_t)jd.NextUsn) return true;
+        if (st.next_usn <= (int64_t)start) {
+            err = "journal read made no progress; refusing to loop";
+            return false;
+        }
+        start = (uint64_t)st.next_usn;
+    }
+}
+
+} // namespace
 
 bool usn_read(const std::wstring& volume_path, const UsnCheckpoint& stored,
               std::vector<UsnRecord>& out, UsnReadStats& st, std::string& err) {
@@ -309,765 +272,515 @@ bool usn_read(const std::wstring& volume_path, const UsnCheckpoint& stored,
         return false;
     }
 
-    uint64_t start = stored.next_usn;
-    size_t buf_bytes = 1u << 20;   // 1 MiB first, doubling to 64 MiB
-    for (;;) {
-        // The journal output must land in 8-byte aligned memory.
-        std::vector<unsigned long long> buf(buf_bytes / sizeof(unsigned long long));
-        READ_USN_JOURNAL_DATA rjd{};
-        rjd.StartUsn = (USN)start;
-        rjd.ReasonMask = 0xFFFFFFFFu;   // every reason; the decoder filters
-        rjd.BytesToWaitFor = 0;         // return now with what is available
-        rjd.Timeout = 0;
-        DWORD returned = 0;
-        if (!DeviceIoControl(h.h, FSCTL_READ_USN_JOURNAL, &rjd, sizeof rjd, buf.data(),
-                             (DWORD)buf_bytes, &returned, nullptr)) {
-            const DWORD e = GetLastError();
-            if (e == ERROR_INSUFFICIENT_BUFFER && buf_bytes < (64u << 20)) {
-                buf_bytes *= 2;
-                continue;
-            }
-            err = "FSCTL_READ_USN_JOURNAL failed: " + win32_msg(e);
-            return false;
-        }
-        if (returned < 8) {
-            err = "FSCTL_READ_USN_JOURNAL returned less than the 8-byte NextUsn header";
-            return false;
-        }
-        ++st.buffers_read;
-        st.bytes_read += returned;
-        UsnReadStatsLite lite;
-        std::vector<UsnRecord> chunk;
-        std::string derr;
-        if (!usn_decode_buffer(buf.data(), returned, chunk, lite, derr)) {
-            err = derr;
-            return false;
-        }
-        st.records_decoded += lite.records_decoded;
-        st.records_kept += lite.records_kept;
-        st.records_skipped += lite.records_skipped;
-        st.records_partial += lite.records_partial;
-        out.insert(out.end(), chunk.begin(), chunk.end());
-        st.next_usn = lite.next_usn;
-        if (returned <= 8 || st.next_usn >= (int64_t)jd.NextUsn) break;
-        if (st.next_usn <= (int64_t)start) {
-            err = "journal read made no progress; refusing to loop";
-            return false;
-        }
-        start = (uint64_t)st.next_usn;
-    }
-    return true;
+    return read_records(h.h, FSCTL_READ_USN_JOURNAL, jd, stored.next_usn, out, st, err);
 }
 
-// --------------------------------------- FRN -> path resolution (OpenFileById)
-UsnVolumeResolver::UsnVolumeResolver(std::wstring volume_path)
-    : volume_(std::move(volume_path)) {
-    volume_device_path(volume_, device_);
+// --------------------------------------------------------- the disk as it is
+UsnDisk::UsnDisk(const std::wstring& any_path) {
+    const std::wstring top = drive_root(any_path);
+    if (top.empty()) return;
+    drive_ = top.substr(0, 2);
+    HANDLE h = CreateFileW(top.c_str(), FILE_READ_ATTRIBUTES,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h != INVALID_HANDLE_VALUE) volume_ = (void*)h;
+    DWORD per = 0, bytes = 0, unused = 0, all = 0;
+    if (GetDiskFreeSpaceW(top.c_str(), &per, &bytes, &unused, &all) && per != 0 && bytes != 0)
+        cluster_ = (uint64_t)per * bytes;
 }
 
-UsnVolumeResolver::~UsnVolumeResolver() {
-    if (volume_handle_) CloseHandle((HANDLE)volume_handle_);
+UsnDisk::~UsnDisk() {
+    if (volume_) CloseHandle((HANDLE)volume_);
 }
 
-bool UsnVolumeResolver::resolve(uint64_t frn, std::wstring& out_path, std::string& err) {
-    if (device_.empty()) {
-        err = "not a volume path: " + wide_to_utf8(volume_);
-        return false;
-    }
-    if (!volume_handle_) {
-        // Access 0 keeps this usable unelevated: opening a volume for query
-        // attributes needs no privileged token.
-        HANDLE h = CreateFileW(device_.c_str(), 0,
-                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                               nullptr, OPEN_EXISTING, 0, nullptr);
-        if (h == INVALID_HANDLE_VALUE) {
-            err = "cannot open the volume for file-id lookup: " + win32_msg(GetLastError());
-            return false;
-        }
-        volume_handle_ = (void*)h;
-    }
-    if (volume_serial_ == 0) volume_serial_ = volume_serial_of(device_);
-    // FILE_ID_DESCRIPTOR carries the raw 64-bit NTFS file reference (sequence
-    // number included) directly; the volume hint handle identifies the volume.
+namespace {
+
+// Windows reports a file that is gone in more than one way; every other error
+// means "there may be something, but it cannot be read".
+UsnFound not_opened(DWORD e) {
+    return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND || e == ERROR_INVALID_PARAMETER ||
+                   e == ERROR_DELETE_PENDING
+               ? UsnFound::no
+               : UsnFound::unreadable;
+}
+
+// "C:\a" -> "\\?\C:\a": no length limit, and names are taken literally.
+std::wstring long_path(const std::wstring& p) {
+    return p.compare(0, 4, L"\\\\?\\") == 0 ? p : L"\\\\?\\" + p;
+}
+
+std::wstring joined(const std::wstring& dir, const std::wstring& name) {
+    return !dir.empty() && dir.back() == L'\\' ? dir + name : dir + L'\\' + name;
+}
+
+uint16_t node_flags(uint32_t attributes) {
+    uint16_t f = 0;
+    if (attributes & FILE_ATTRIBUTE_DIRECTORY) f |= NF_DIR;
+    if (attributes & FILE_ATTRIBUTE_HIDDEN) f |= NF_HIDDEN;
+    if (attributes & FILE_ATTRIBUTE_SYSTEM) f |= NF_SYSTEM;
+    if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) f |= NF_REPARSE;
+    if (attributes & FILE_ATTRIBUTE_COMPRESSED) f |= NF_COMPRESSED;
+    if (attributes & FILE_ATTRIBUTE_SPARSE_FILE) f |= NF_SPARSE;
+    if (attributes & (FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)) f |= NF_CLOUD;
+    return f;
+}
+constexpr uint16_t kNodeFlagsFromDisk = NF_DIR | NF_HIDDEN | NF_SYSTEM | NF_REPARSE | NF_COMPRESSED |
+                                        NF_SPARSE | NF_CLOUD;
+
+} // namespace
+
+UsnFound UsnDisk::path_of(uint64_t file_id, std::wstring& path) const {
+    path.clear();
+    if (!volume_) return UsnFound::unreadable;
     FILE_ID_DESCRIPTOR fd{};
-    fd.dwSize = sizeof(fd);
+    fd.dwSize = sizeof fd;
     fd.Type = FileIdType;
-    fd.FileId.QuadPart = (LONGLONG)frn;
-    HANDLE f = OpenFileById((HANDLE)volume_handle_, &fd, FILE_READ_ATTRIBUTES,
-                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, 0);
-    if (f == INVALID_HANDLE_VALUE) {
-        err = fmt("OpenFileById failed for file id 0x%llx: ", (unsigned long long)frn) +
-              win32_msg(GetLastError());
-        return false;
+    fd.FileId.QuadPart = (LONGLONG)file_id;   // with its sequence number: a reused record is another file
+    HandleGuard f;
+    // Without FILE_FLAG_BACKUP_SEMANTICS Windows opens no folders.
+    f.h = OpenFileById((HANDLE)volume_, &fd, FILE_READ_ATTRIBUTES,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                       FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
+    if (f.h == INVALID_HANDLE_VALUE) return not_opened(GetLastError());
+    std::wstring buf(1024, L'\0');
+    for (;;) {
+        const DWORD n = GetFinalPathNameByHandleW(f.h, buf.data(), (DWORD)buf.size(),
+                                                  FILE_NAME_NORMALIZED | VOLUME_NAME_NONE);
+        if (n == 0) return not_opened(GetLastError());
+        if (n < buf.size()) {
+            buf.resize(n);
+            break;
+        }
+        buf.resize((size_t)n + 1);
     }
-    wchar_t buf[32768];
-    const DWORD n = GetFinalPathNameByHandleW(f, buf, 32768, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-    CloseHandle(f);
-    if (n == 0 || n >= 32768) {
-        err = fmt("cannot resolve the final path of file id 0x%llx", (unsigned long long)frn);
-        return false;
-    }
-    out_path.assign(buf);
-    return true;
+    path = drive_ + buf;   // "\a\b" without the volume
+    return UsnFound::yes;
 }
 
-// ------------------------------------------------- path -> node
-bool usn_node_for_path(const Tree& t, const std::wstring& path, uint32_t& out) {
-    const std::vector<std::wstring> comps = path_components(path);
-    if (comps.empty()) return false;
-    const std::vector<std::wstring> rootc = path_components(t.name_of(t.root));
-    size_t consumed = 0;
-    if (!rootc.empty()) {
-        // The root label may stand for the first component(s) of the path
-        // ("\\.\C:" -> "C:", or a full directory path), so consume as many
-        // leading components as the label covers. Anything else is a different
-        // tree and the path is not in it.
-        if (rootc.size() > comps.size()) return false;
-        for (size_t i = 0; i < rootc.size(); ++i)
-            if (rootc[i] != comps[i]) return false;
-        consumed = rootc.size();
-    }
-    uint32_t cur = t.root;
-    for (size_t i = consumed; i < comps.size(); ++i) {
-        uint32_t child = t.nodes[cur].first_child;
-        uint32_t found = Node::kNoNode;
-        for (; child != Node::kNoNode; child = t.nodes[child].next_sib) {
-            if (lowered(t.name_of(child)) == comps[i]) {
-                found = child;
-                break;
-            }
+UsnFound UsnDisk::look(const std::wstring& path, UsnDiskItem& out) const {
+    out = UsnDiskItem{};
+    const std::wstring p = long_path(path);
+    // The folder entry gives the spelling, and it can be read even for a file
+    // that is locked. Its size can be old, so an open file's own data wins.
+    WIN32_FIND_DATAW fd{};
+    const HANDLE find = FindFirstFileExW(p.c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
+    if (find == INVALID_HANDLE_VALUE) return not_opened(GetLastError());
+    FindClose(find);
+    auto unix_time = [](const FILETIME& t) {
+        return filetime_to_unix(((int64_t)t.dwHighDateTime << 32) | t.dwLowDateTime);
+    };
+    out.name = fd.cFileName;
+    out.attributes = fd.dwFileAttributes;
+    out.size = out.dir() ? 0 : ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+    out.alloc = (out.size + cluster_ - 1) / cluster_ * cluster_;
+    out.mtime = unix_time(fd.ftLastWriteTime);
+    out.ctime = unix_time(fd.ftCreationTime);
+    HandleGuard f;
+    f.h = CreateFileW(p.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (f.h == INVALID_HANDLE_VALUE) return UsnFound::yes;
+    FILE_STANDARD_INFO si{};
+    BY_HANDLE_FILE_INFORMATION bi{};
+    if (GetFileInformationByHandleEx(f.h, FileStandardInfo, &si, sizeof si) &&
+        GetFileInformationByHandle(f.h, &bi)) {
+        out.attributes = bi.dwFileAttributes;
+        out.links = std::max<DWORD>(1, bi.nNumberOfLinks);
+        out.file_id = ((uint64_t)bi.nFileIndexHigh << 32) | bi.nFileIndexLow;
+        out.mtime = unix_time(bi.ftLastWriteTime);
+        out.ctime = unix_time(bi.ftCreationTime);
+        if (!out.dir()) {
+            out.size = (uint64_t)std::max<LONGLONG>(0, si.EndOfFile.QuadPart);
+            out.alloc = (uint64_t)std::max<LONGLONG>(0, si.AllocationSize.QuadPart);
         }
-        if (found == Node::kNoNode) return false;
-        cur = found;
     }
-    out = cur;
-    return true;
+    // Clusters are whole; anything else is a small file kept in its MFT record,
+    // which takes no space of its own.
+    if (out.dir() || out.alloc % cluster_ != 0) out.alloc = 0;
+    return UsnFound::yes;
+}
+
+bool UsnDisk::names_of(const std::wstring& path, std::vector<std::wstring>& out) const {
+    out.clear();
+    std::wstring buf(1024, L'\0');
+    HANDLE h = INVALID_HANDLE_VALUE;
+    for (;;) {
+        DWORD n = (DWORD)buf.size();
+        const bool ok = h == INVALID_HANDLE_VALUE
+                            ? (h = FindFirstFileNameW(long_path(path).c_str(), 0, &n, buf.data())) != INVALID_HANDLE_VALUE
+                            : FindNextFileNameW(h, &n, buf.data()) != 0;
+        if (ok) {
+            out.push_back(drive_ + buf.c_str());
+            continue;
+        }
+        const DWORD e = GetLastError();
+        if (e == ERROR_MORE_DATA && n > buf.size()) {
+            buf.resize(n);
+            continue;
+        }
+        if (h != INVALID_HANDLE_VALUE) FindClose(h);
+        return e == ERROR_HANDLE_EOF && !out.empty();
+    }
+}
+
+bool usn_enable_backup_right() {
+    HandleGuard token;
+    HANDLE raw = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &raw)) return false;
+    token.h = raw;
+    TOKEN_PRIVILEGES tp{};
+    tp.PrivilegeCount = 1;
+    tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    if (!LookupPrivilegeValueW(nullptr, SE_BACKUP_NAME, &tp.Privileges[0].Luid)) return false;
+    return AdjustTokenPrivileges(token.h, FALSE, &tp, 0, nullptr, nullptr) && GetLastError() == ERROR_SUCCESS;
 }
 
 // ------------------------------------------------------------------- apply
 namespace {
 
-struct NameKey {
-    uint32_t parent = 0;
-    std::wstring name;   // pre-lowered
-};
-struct NameKeyHash {
-    size_t operator()(const NameKey& k) const {
-        const size_t h = std::hash<std::wstring>()(k.name);
-        return h ^ (k.parent * 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2));
-    }
-};
-struct NameKeyEq {
-    bool operator()(const NameKey& a, const NameKey& b) const {
-        return a.parent == b.parent && a.name == b.name;
-    }
-};
-
-enum class ParentOutcome { kResolved, kAbsent, kUnknown };
-
 struct Apply {
     Tree& t;
+    const UsnDisk& disk;
     UsnApplyStats& st;
-    UsnFrnIndex frn;   // local copy: the caller's map is never mutated
-    std::unordered_map<uint32_t, uint64_t> id_frn;
-    std::unordered_map<NameKey, uint32_t, NameKeyHash, NameKeyEq> by_name;
-    std::unordered_map<uint32_t, std::vector<uint32_t>> children;
-    std::vector<uint8_t> tomb;
-    std::unordered_set<uint32_t> dirty;
-    const UsnFrnResolver* resolver = nullptr;
-    std::unordered_map<uint64_t, size_t> rename_old;   // frn -> last RENAME_OLD record index
+    std::unordered_map<uint32_t, std::vector<uint32_t>> children;   // removed ones stay in, see `gone`
+    std::vector<uint8_t> gone;                                      // per node
+    std::vector<uint32_t> look_again;    // files that have, or can have, several names
+    std::unordered_set<uint64_t> settled;   // files with several names that are done
+    std::unordered_multimap<std::wstring, uint32_t> index;   // the children of index_dir by name
+    uint32_t index_dir = Node::kNoNode;
+    size_t old_nodes = 0;
+    bool changed = false;
 
-    Apply(Tree& tree, UsnApplyStats& stats, const UsnFrnIndex* index, const UsnFrnResolver* res)
-        : t(tree), st(stats), resolver(res) {
-        if (index) frn = *index;
+    Apply(Tree& tree, const UsnDisk& d, UsnApplyStats& stats) : t(tree), disk(d), st(stats) {
+        old_nodes = t.nodes.size();
+        gone.assign(old_nodes, 0);
+        for (size_t i = 1; i < old_nodes; ++i) children[t.nodes[i].parent].push_back((uint32_t)i);
     }
 
-    void seed() {
-        const size_t n = t.nodes.size();
-        tomb.assign(n, 0);
-        for (size_t i = 1; i < n; ++i) {
-            const Node& nd = t.nodes[i];
-            by_name[NameKey{nd.parent, lowered(t.name_of((uint32_t)i))}] = (uint32_t)i;
-            children[nd.parent].push_back((uint32_t)i);
-        }
-        for (const auto& kv : frn) id_frn.emplace(kv.second, kv.first);
-    }
-
-    void mark_dirty(uint32_t id) {
-        if (id != 0 && id < t.nodes.size() && !tomb[id]) dirty.insert(id);
-    }
-
-    bool alive(UsnFrnIndex::const_iterator it) const {
-        return it->second < t.nodes.size() && !tomb[it->second];
-    }
-
-    // True when the record's file is already in the tree: by frn, else by the
-    // (parent, name) pair the record carries. Used to split the ambiguous
-    // 0x201 reason between delete (tracked name going away) and create.
-    bool located(const UsnRecord& r) {
-        auto fit = frn.find(r.file_ref);
-        if (fit != frn.end() && alive(fit)) return true;
-        uint32_t parent = 0;
-        if (parent_of(r.parent_ref, parent) != ParentOutcome::kResolved) return false;
-        return by_name.count(NameKey{parent, lowered(r.name)}) != 0;
-    }
-
-    // Resolves a record's parent FRN to a node: the frn index first, then
-    // OpenFileById (when a resolver is wired), learning the mapping as it goes.
-    ParentOutcome parent_of(uint64_t pref, uint32_t& out) {
-        if (pref == 0) return ParentOutcome::kUnknown;
-        auto it = frn.find(pref);
-        if (it != frn.end()) {
-            if (!alive(it)) return ParentOutcome::kUnknown;   // stale index entry
-            if (!t.nodes[it->second].is_dir()) return ParentOutcome::kUnknown;
-            out = it->second;
-            return ParentOutcome::kResolved;
-        }
-        if (!resolver) return ParentOutcome::kUnknown;
-        std::wstring path;
-        std::string rerr;
-        if (!(*resolver)(pref, path, rerr)) return ParentOutcome::kUnknown;  // deleted/unopenable
-        uint32_t node = 0;
-        if (!walk(path, node)) return ParentOutcome::kAbsent;  // on disk but not in the tree
-        frn[pref] = node;
-        id_frn.emplace(node, pref);
-        out = node;
-        return ParentOutcome::kResolved;
-    }
-
-    // usn_node_for_path() over the apply-local children map, which stays
-    // correct for nodes this batch renamed (the tree's link lists do not).
-    bool walk(const std::wstring& path, uint32_t& out) {
-        const std::vector<std::wstring> comps = path_components(path);
-        if (comps.empty()) return false;
-        const std::vector<std::wstring> rootc = path_components(t.name_of(t.root));
-        size_t consumed = 0;
-        if (!rootc.empty()) {
-            if (rootc.size() > comps.size()) return false;
-            for (size_t i = 0; i < rootc.size(); ++i)
-                if (rootc[i] != comps[i]) return false;
-            consumed = rootc.size();
-        }
-        uint32_t cur = t.root;
-        for (size_t i = consumed; i < comps.size(); ++i) {
-            auto cit = children.find(cur);
-            if (cit == children.end()) return false;
-            uint32_t found = Node::kNoNode;
-            for (uint32_t c : cit->second) {
-                if (tomb[c]) continue;
-                if (lowered(t.name_of(c)) == comps[i]) {
-                    found = c;
-                    break;
-                }
-            }
-            if (found == Node::kNoNode) return false;
-            cur = found;
-        }
-        out = cur;
+    bool same_name(uint32_t id, const std::wstring& low) const {
+        const Node& n = t.nodes[id];
+        if (n.name_len != low.size() || n.name_off > t.names.size() || low.size() > t.names.size() - n.name_off)
+            return false;
+        for (size_t i = 0; i < low.size(); ++i)
+            if ((wchar_t)towlower(t.names[n.name_off + i]) != low[i]) return false;
         return true;
     }
 
-    void tombstone(uint32_t id) {
+    // Children of `dir` with this name, whatever the case of the letters: a
+    // folder can be case-sensitive, so there can be more than one.
+    std::vector<uint32_t> named(uint32_t dir, const std::wstring& low) const {
+        std::vector<uint32_t> out;
+        if (dir == index_dir) {
+            const auto range = index.equal_range(low);
+            for (auto i = range.first; i != range.second; ++i)
+                if (!gone[i->second]) out.push_back(i->second);
+            return out;
+        }
+        const auto it = children.find(dir);
+        if (it == children.end()) return out;
+        for (uint32_t c : it->second)
+            if (!gone[c] && same_name(c, low)) out.push_back(c);
+        return out;
+    }
+
+    // Many changes in one big folder: look names up instead of comparing them all.
+    void index_folder(uint32_t dir) {
+        index.clear();
+        index_dir = dir;
+        const auto it = children.find(dir);
+        if (it == children.end()) return;
+        for (uint32_t c : it->second)
+            if (!gone[c]) index.emplace(lowered(t.name_of(c)), c);
+    }
+
+    uint32_t find(const std::wstring& path) const {
+        const std::vector<std::wstring> want = path_components(path);
+        const std::vector<std::wstring> top = path_components(t.name_of(t.root));
+        if (want.size() < top.size() || !std::equal(top.begin(), top.end(), want.begin())) return Node::kNoNode;
+        uint32_t cur = t.root;
+        for (size_t i = top.size(); i < want.size(); ++i) {
+            const std::vector<uint32_t> hit = named(cur, want[i]);
+            if (hit.empty()) return Node::kNoNode;
+            cur = hit.front();
+        }
+        return cur;
+    }
+
+    void remove(uint32_t id) {
         std::vector<uint32_t> stack{id};
         while (!stack.empty()) {
             const uint32_t cur = stack.back();
             stack.pop_back();
-            if (cur >= t.nodes.size() || tomb[cur]) continue;
-            tomb[cur] = 1;
-            auto k = by_name.find(NameKey{t.nodes[cur].parent, lowered(t.name_of(cur))});
-            if (k != by_name.end() && k->second == cur) by_name.erase(k);
-            auto cit = children.find(t.nodes[cur].parent);
-            if (cit != children.end()) {
-                auto& v = cit->second;
-                v.erase(std::remove(v.begin(), v.end(), cur), v.end());
-            }
-            auto fit = id_frn.find(cur);
-            if (fit != id_frn.end()) {
-                frn.erase(fit->second);
-                id_frn.erase(fit);
-            }
-            auto chit = children.find(cur);
-            if (chit != children.end())
-                for (uint32_t c : chit->second)
-                    if (!tomb[c]) stack.push_back(c);
+            gone[cur] = 1;
+            const auto it = children.find(cur);
+            if (it != children.end()) stack.insert(stack.end(), it->second.begin(), it->second.end());
         }
+        changed = true;
     }
 
-    // Size/alloc/mtime of a created file, measured by path. kExact when the
-    // file opens (FileStandardInfo gives the true allocation); the coarse
-    // fallback reports alloc == size, which the caller marks dirty so a
-    // bounded re-measure can correct the cluster rounding. kMissing means the
-    // path is valid but nothing is there - the record described a file that
-    // is already gone. kNo means the path could not even be built (empty
-    // root label), so existence is unknowable.
-    enum class Measured { kNo, kMissing, kExact, kCoarse };
-    Measured measure(uint32_t parent, const std::wstring& name,
-                     uint64_t& size, uint64_t& alloc, int64_t& mtime) {
-        std::wstring p = utf8_to_wide(t.path_of(parent));
-        if (!p.empty() && p.back() != L'\\' && p.back() != L'/') p.push_back(L'\\');
-        p += name;
-        for (wchar_t& c : p)
-            if (c == L'/') c = L'\\';
-        if (p.compare(0, 4, L"\\\\.\\") == 0 || p.compare(0, 4, L"\\\\?\\") == 0) p.erase(0, 4);
-        if (p.size() < 2 || p[1] != L':') return Measured::kNo;
-
-        HANDLE h = CreateFileW(p.c_str(), FILE_READ_ATTRIBUTES,
-                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                               nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-        if (h != INVALID_HANDLE_VALUE) {
-            FILE_STANDARD_INFO fsi{};
-            FILE_BASIC_INFO fbi{};
-            const bool ok = GetFileInformationByHandleEx(h, FileStandardInfo, &fsi, sizeof fsi) &&
-                            GetFileInformationByHandleEx(h, FileBasicInfo, &fbi, sizeof fbi);
-            CloseHandle(h);
-            if (ok) {
-                size = (uint64_t)fsi.EndOfFile.QuadPart;
-                alloc = (uint64_t)fsi.AllocationSize.QuadPart;
-                mtime = filetime_to_unix(fbi.LastWriteTime.QuadPart);
-                return Measured::kExact;
-            }
-        }
-        WIN32_FILE_ATTRIBUTE_DATA fad{};
-        if (GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &fad)) {
-            size = ((uint64_t)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
-            alloc = size;
-            mtime = filetime_to_unix(((int64_t)fad.ftLastWriteTime.dwHighDateTime << 32) |
-                                     fad.ftLastWriteTime.dwLowDateTime);
-            return Measured::kCoarse;
-        }
-        return Measured::kMissing;
-    }
-
-    void do_create(const UsnRecord& r, bool require_exists) {
-        uint32_t parent = 0;
-        const ParentOutcome po = parent_of(r.parent_ref, parent);
-        if (po != ParentOutcome::kResolved) {
-            if (po == ParentOutcome::kAbsent) { ++st.no_op; return; }
-            ++st.ambiguous;
-            st.full_rescan = true;
-            return;
-        }
-        const std::wstring key = lowered(r.name);
-        if (by_name.count(NameKey{parent, key}) != 0) {
-            // The tree already has a child with that name: adding a duplicate
-            // would corrupt the arena, so the directory is dirty instead.
-            ++st.ambiguous;
-            mark_dirty(parent);
-            return;
-        }
-        auto fit = frn.find(r.file_ref);
-        if (fit != frn.end() && alive(fit)) {
-            ++st.ambiguous;   // inode already in the tree: stale index or replay
-            mark_dirty(fit->second);
-            return;
-        }
-        uint16_t flags = 0;
-        if (r.attributes & FILE_ATTRIBUTE_DIRECTORY) flags |= NF_DIR;
-        if (r.attributes & FILE_ATTRIBUTE_HIDDEN) flags |= NF_HIDDEN;
-        if (r.attributes & FILE_ATTRIBUTE_SYSTEM) flags |= NF_SYSTEM;
-        if (r.attributes & FILE_ATTRIBUTE_REPARSE_POINT) flags |= NF_REPARSE;
-        if (r.attributes & FILE_ATTRIBUTE_COMPRESSED) flags |= NF_COMPRESSED;
-        if (r.attributes & FILE_ATTRIBUTE_SPARSE_FILE) flags |= NF_SPARSE;
-        const bool is_dir = (flags & NF_DIR) != 0;
-        const uint32_t id = t.add_node(parent, r.name.c_str(), r.name.size(), flags);
-        if (tomb.size() < t.nodes.size()) tomb.resize(t.nodes.size(), 0);
-        frn[r.file_ref] = id;
-        id_frn.emplace(id, r.file_ref);
-        by_name[NameKey{parent, key}] = id;
+    uint32_t add(uint32_t parent, const std::wstring& name, uint16_t flags) {
+        const uint32_t id = t.add_node(parent, name.c_str(), name.size(), flags);
+        gone.resize(t.nodes.size(), 0);
         children[parent].push_back(id);
-        ++st.creates;
-        uint64_t sz = 0, al = 0;
-        int64_t mt = 0;
-        const Measured m = measure(parent, r.name, sz, al, mt);
-        if (!is_dir && (m == Measured::kMissing || (require_exists && m == Measured::kNo))) {
-            // kMissing: the path is valid but the file is not there - a record
-            // that only looked like a create (the ambiguous 0x201) for a file
-            // already gone, or a create deleted before it could be applied.
-            // kNo with require_exists: existence could not be verified.
-            // Adding a ghost node would be worse than missing the size, so the
-            // just-added node is removed again and the directory is dirty.
-            tombstone(id);
-            --st.creates;
-            ++st.no_op;
-            mark_dirty(parent);
-            return;
-        }
-        if (is_dir) {
-            ++st.creates_dir;
-            if (m == Measured::kExact) t.nodes[id].mtime = mt;
-        } else if (m != Measured::kNo) {
-            Node& n = t.nodes[id];
-            n.size = sz;
-            n.alloc = al;
-            n.mtime = mt;
-            if (m == Measured::kCoarse) mark_dirty(parent);   // alloc needs the cluster rounding
-        } else {
-            // Deleted again already, or unreadable: size stays unknown and
-            // the subtree is dirty for a bounded re-measure.
-            ++st.unmeasured;
-            mark_dirty(id);
-            mark_dirty(parent);
-        }
-        st.usn_applied = std::max(st.usn_applied, r.usn);
+        if (parent == index_dir) index.emplace(lowered(name), id);
+        changed = true;
+        return id;
     }
 
-    void do_delete(const UsnRecord& r) {
-        uint32_t node = Node::kNoNode;
-        auto fit = frn.find(r.file_ref);
-        if (fit != frn.end() && alive(fit)) node = fit->second;
-        if (node == Node::kNoNode) {
-            uint32_t parent = 0;
-            const ParentOutcome po = parent_of(r.parent_ref, parent);
-            if (po == ParentOutcome::kResolved) {
-                auto it = by_name.find(NameKey{parent, lowered(r.name)});
-                if (it == by_name.end()) { ++st.no_op; return; }   // tree never knew the name
-                node = it->second;
-            } else if (po == ParentOutcome::kAbsent) {
-                ++st.no_op;
-                return;
+    void take(uint32_t id, const UsnDiskItem& d) {
+        Node& n = t.nodes[id];
+        n.flags = (uint16_t)((n.flags & ~kNodeFlagsFromDisk) | node_flags(d.attributes));
+        n.mtime = d.mtime;
+        n.ctime = d.ctime;
+        n.link_count = (uint16_t)std::min<uint32_t>(65535u, d.links);
+        if (!d.dir()) {
+            n.size = d.size;
+            n.alloc = d.alloc;
+            n.slack = d.alloc > d.size ? d.alloc - d.size : 0;
+            // Known only to a full scan of the file system.
+            n.comp_logical = n.comp_alloc = n.comp_stored = 0;
+        }
+        changed = true;
+    }
+
+    void rename(uint32_t id, const std::wstring& name) {
+        if (t.name_of(id) == name) return;
+        t.nodes[id].name_off = (uint32_t)t.names.size();
+        t.nodes[id].name_len = (uint32_t)name.size();
+        t.names.append(name);
+        changed = true;
+    }
+
+    // Adds a folder with everything in it.
+    void read_folder(uint32_t parent, const std::wstring& path, const UsnDiskItem& d) {
+        const uint32_t id = add(parent, d.name, NF_DIR);
+        take(id, d);
+        if (d.attributes & FILE_ATTRIBUTE_REPARSE_POINT) return;   // a link: a scan does not follow it either
+        ScanOptions o;
+        o.path = path;
+        o.engine = "walk";
+        Tree sub;
+        ScanStats ss;
+        std::string err;
+        if (!scan_walk(o, sub, ss, err)) {
+            ++st.unreadable;
+            ++t.nodes[id].errors;
+            return;
+        }
+        std::vector<uint32_t> to(sub.nodes.size(), id);
+        for (size_t i = 0; i < sub.nodes.size(); ++i) {
+            const Node& n = sub.nodes[i];
+            st.unreadable += n.errors;
+            if (i == sub.root) {
+                t.nodes[id].errors = n.errors;
+                continue;
+            }
+            const uint32_t c = add(to[n.parent], sub.name_of((uint32_t)i), n.flags);
+            to[i] = c;
+            Node& m = t.nodes[c];
+            m.size = n.size;
+            m.alloc = n.alloc;
+            m.mtime = n.mtime;
+            m.ctime = n.ctime;
+            m.errors = n.errors;
+            if (!n.is_dir()) look_again.push_back(c);
+        }
+    }
+
+    // The bytes of a file belong to one of its names, the rest weigh nothing.
+    // Only when every folder is done: a name can still come or go before that.
+    void settle_names(uint32_t id, const std::wstring& path) {
+        UsnDiskItem d;
+        if (gone[id] || disk.look(path, d) != UsnFound::yes || d.dir()) return;
+        take(id, d);
+        if (d.links < 2) {
+            t.nodes[id].flags = (uint16_t)(t.nodes[id].flags & ~NF_HARDLINK);
+            return;
+        }
+        if (d.file_id != 0 && !settled.insert(d.file_id).second) return;
+        std::vector<std::wstring> paths;
+        std::vector<uint32_t> ids;
+        if (!disk.names_of(path, paths)) {
+            ++st.unreadable;
+            return;
+        }
+        for (const std::wstring& p : paths) {
+            const uint32_t n = find(p);
+            if (n != Node::kNoNode && !t.nodes[n].is_dir()) ids.push_back(n);
+        }
+        const uint32_t owner = hardlink_owner(t, ids);
+        for (uint32_t n : ids) {
+            take(n, d);
+            if (n == owner) {
+                t.nodes[n].flags = (uint16_t)(t.nodes[n].flags & ~NF_HARDLINK);
             } else {
-                ++st.ambiguous;
-                st.full_rescan = true;
-                return;
+                t.nodes[n].flags |= NF_HARDLINK;
+                t.nodes[n].size = t.nodes[n].alloc = t.nodes[n].slack = 0;
             }
         }
-        tombstone(node);   // a deleted directory takes its subtree with it
-        ++st.deletes;
-        st.usn_applied = std::max(st.usn_applied, r.usn);
     }
 
-    void do_rename(const UsnRecord& r, const UsnRecord* old_rec) {
-        uint32_t node = Node::kNoNode;
-        auto fit = frn.find(r.file_ref);
-        if (fit != frn.end() && alive(fit)) node = fit->second;
-        if (node != Node::kNoNode && old_rec) {
-            // Sanity check: the tree's current position must be the position
-            // the journal says the rename started from, otherwise the index
-            // and the tree disagree and moving would be a guess.
-            uint32_t old_parent = 0;
-            const ParentOutcome op = parent_of(old_rec->parent_ref, old_parent);
-            if (op == ParentOutcome::kResolved) {
-                if (t.nodes[node].parent != old_parent ||
-                    lowered(t.name_of(node)) != lowered(old_rec->name)) {
-                    ++st.ambiguous;
-                    mark_dirty(node);
-                    return;
-                }
-            }
-        }
-        if (node == Node::kNoNode && old_rec) {
-            // No frn entry for this inode (a snapshot without a scan index):
-            // fall back to matching the old (parent, name) pair.
-            uint32_t old_parent = 0;
-            const ParentOutcome op = parent_of(old_rec->parent_ref, old_parent);
-            if (op == ParentOutcome::kResolved) {
-                auto it = by_name.find(NameKey{old_parent, lowered(old_rec->name)});
-                if (it != by_name.end()) node = it->second;
-            } else if (op == ParentOutcome::kAbsent) {
-                ++st.no_op;
-                return;
-            } else {
-                ++st.ambiguous;
-                st.full_rescan = true;
-                return;
-            }
-        }
-        if (node == Node::kNoNode) {
-            ++st.ambiguous;
-            st.full_rescan = true;
+    // One changed name in a folder.
+    void slot(uint32_t dir, const std::wstring& dir_path, const std::wstring& name, uint32_t reasons) {
+        const std::wstring low = lowered(name);
+        const std::wstring path = joined(dir_path, name);
+        const std::vector<uint32_t> had = named(dir, low);
+        UsnDiskItem d;
+        UsnFound f = disk.look(path, d);
+        if (f == UsnFound::yes && lowered(d.name) != low) f = UsnFound::no;   // the short (8.3) name of another file
+        if (f == UsnFound::unreadable) {
+            ++st.unreadable;
             return;
         }
-        uint32_t new_parent = 0;
-        const ParentOutcome np = parent_of(r.parent_ref, new_parent);
-        if (np != ParentOutcome::kResolved) {
-            if (np == ParentOutcome::kAbsent) { ++st.no_op; return; }
-            ++st.ambiguous;
-            st.full_rescan = true;
+        if (f == UsnFound::no) {
+            for (uint32_t id : had) remove(id);
+            st.deleted += had.size();
             return;
         }
-        const std::wstring new_key = lowered(r.name);
-        auto existing = by_name.find(NameKey{new_parent, new_key});
-        if (existing != by_name.end() && existing->second != node) {
-            ++st.ambiguous;   // the target name is taken by another node
-            mark_dirty(node);
-            mark_dirty(new_parent);
+        // A folder with a new identity can have the name of an old one.
+        const bool replaced = (reasons & (kUsnFileCreate | kUsnFileDelete | kUsnRenameOld | kUsnRenameNew)) != 0;
+        if (had.size() == 1 && t.nodes[had[0]].is_dir() == d.dir() && !(d.dir() && replaced)) {
+            const uint32_t id = had[0];
+            rename(id, d.name);
+            take(id, d);
+            if (d.dir()) return;
+            ++st.measured;
+            if (d.links > 1 || (t.nodes[id].flags & NF_HARDLINK)) look_again.push_back(id);
             return;
         }
-        const NameKey old_key{t.nodes[node].parent, lowered(t.name_of(node))};
-        if (old_key.parent == new_parent && old_key.name == new_key) { ++st.no_op; return; }
-        by_name.erase(old_key);
-        {
-            auto cit = children.find(old_key.parent);
-            if (cit != children.end()) {
-                auto& v = cit->second;
-                v.erase(std::remove(v.begin(), v.end(), node), v.end());
-            }
+        for (uint32_t id : had) remove(id);
+        if (had.empty()) ++st.created;
+        else ++st.measured;
+        if (d.dir()) {
+            read_folder(dir, path, d);
+            return;
         }
-        t.names.append(r.name);   // append-only blob: existing offsets stay valid
-        Node& n = t.nodes[node];
-        n.name_off = (uint32_t)(t.names.size() - r.name.size());
-        n.name_len = (uint32_t)r.name.size();
-        n.parent = new_parent;
-        by_name[NameKey{new_parent, new_key}] = node;
-        children[new_parent].push_back(node);
-        ++st.renames;
-        st.usn_applied = std::max(st.usn_applied, r.usn);
+        const uint32_t id = add(dir, d.name, 0);
+        take(id, d);
+        if (d.links > 1) look_again.push_back(id);
     }
 
-    void do_data_change(const UsnRecord& r) {
-        uint32_t node = Node::kNoNode;
-        auto fit = frn.find(r.file_ref);
-        if (fit != frn.end() && alive(fit)) node = fit->second;
-        if (node == Node::kNoNode) {
-            uint32_t parent = 0;
-            const ParentOutcome po = parent_of(r.parent_ref, parent);
-            if (po == ParentOutcome::kResolved) {
-                auto it = by_name.find(NameKey{parent, lowered(r.name)});
-                if (it == by_name.end()) { ++st.no_op; return; }
-                node = it->second;
-            } else if (po == ParentOutcome::kAbsent) {
-                ++st.no_op;
-                return;
-            } else {
-                ++st.ambiguous;
-                st.full_rescan = true;
-                return;
-            }
-        }
-        // The record says the contents changed; the journal never carries the
-        // new size, so the subtree is dirty for a bounded re-measure instead
-        // of guessing a size.
-        ++st.data_dirty;
-        mark_dirty(node);
-        st.usn_applied = std::max(st.usn_applied, r.usn);
+    // Two names that differ only in the case of the letters: read the folder again.
+    bool ambiguous(uint32_t dir, const std::vector<std::pair<std::wstring, uint32_t>>& names) const {
+        for (const auto& n : names)
+            if (named(dir, lowered(n.first)).size() > 1) return true;
+        return false;
     }
-
-    bool mutated() const { return st.creates != 0 || st.deletes != 0 || st.renames != 0; }
 
     void finish() {
-        if (mutated() ||
-            std::find(tomb.begin() + 1, tomb.end(), 1) != tomb.end()) {
-            // Deletion is deferred to one compaction pass: survivors keep
-            // their relative arena order, so the parent < child invariant
-            // survives, and the name blob is rebuilt at the same time, which
-            // also reclaims the dead name ranges of tombstoned nodes.
-            const size_t n = t.nodes.size();
-            bool removed = false;
-            for (size_t i = 1; i < n; ++i)
-                if (tomb[i]) { removed = true; break; }
-            if (removed) {
-                std::vector<uint32_t> remap(n, Node::kNoNode);
-                std::vector<Node> keep;
-                keep.reserve(n);
-                std::wstring names_new;
-                names_new.reserve(t.names.size());
-                for (size_t i = 0; i < n; ++i) {
-                    if (tomb[i]) continue;
-                    remap[i] = (uint32_t)keep.size();
-                    Node c = t.nodes[i];
-                    const uint32_t off = c.name_off, len = c.name_len;
-                    c.name_off = (uint32_t)names_new.size();
-                    if (off <= t.names.size() && len <= t.names.size() - off)
-                        names_new.append(t.names, off, len);
-                    else
-                        c.name_len = 0;
-                    keep.push_back(c);
-                }
-                for (Node& c : keep) {
-                    if (c.parent < n && remap[c.parent] != Node::kNoNode)
-                        c.parent = remap[c.parent];
-                    else if (remap[t.root] != Node::kNoNode)
-                        c.parent = remap[t.root];
-                }
-                t.nodes = std::move(keep);
-                t.names = std::move(names_new);
-                t.root = remap[t.root] != Node::kNoNode ? remap[t.root] : 0;
-                UsnFrnIndex f2;
-                f2.reserve(frn.size());
-                for (const auto& kv : frn)
-                    if (kv.second < n && remap[kv.second] != Node::kNoNode)
-                        f2[kv.first] = remap[kv.second];
-                frn.swap(f2);
-                std::unordered_set<uint32_t> d2;
-                for (uint32_t d : dirty)
-                    if (d < n && remap[d] != Node::kNoNode) d2.insert(remap[d]);
-                dirty.swap(d2);
-            }
-            // Rebuild the lookup maps from the survivors first, then restore
-            // the arena order: a rename can point a node at a parent with a
-            // higher index, and aggregate() relies on every parent preceding
-            // its subtree (tree.cpp). A pre-order walk from the root gives an
-            // arena where that invariant holds again.
-            by_name.clear();
-            children.clear();
-            id_frn.clear();
-            size_t m = t.nodes.size();
-            for (size_t i = 1; i < m; ++i) {
-                const Node& nd = t.nodes[i];
-                by_name[NameKey{nd.parent, lowered(t.name_of((uint32_t)i))}] = (uint32_t)i;
-                children[nd.parent].push_back((uint32_t)i);
-            }
-            for (const auto& kv : frn) id_frn.emplace(kv.second, kv.first);
-            bool order_broken = false;
-            for (size_t i = 1; i < m; ++i)
-                if (t.nodes[i].parent >= i) { order_broken = true; break; }
-            if (order_broken) {
-                std::vector<uint32_t> order;
-                order.reserve(m);
-                std::vector<uint32_t> stack{t.root};
-                while (!stack.empty()) {
-                    const uint32_t cur = stack.back();
-                    stack.pop_back();
-                    order.push_back(cur);
-                    auto it = children.find(cur);
-                    if (it != children.end())
-                        for (size_t k = it->second.size(); k-- > 0;)
-                            stack.push_back(it->second[k]);
-                }
-                std::vector<uint32_t> newid(m, Node::kNoNode);
-                for (size_t k = 0; k < order.size(); ++k) newid[order[k]] = (uint32_t)k;
-                for (size_t i = 0; i < m; ++i)   // orphans (invalid trees) keep their order
-                    if (newid[i] == Node::kNoNode) {
-                        newid[i] = (uint32_t)order.size();
-                        order.push_back((uint32_t)i);
-                    }
-                std::vector<Node> keep2;
-                keep2.reserve(order.size());
-                std::wstring names2;
-                names2.reserve(t.names.size());
-                for (uint32_t old : order) {
-                    Node c = t.nodes[old];
-                    const uint32_t off = c.name_off, len = c.name_len;
-                    c.name_off = (uint32_t)names2.size();
-                    if (off <= t.names.size() && len <= t.names.size() - off)
-                        names2.append(t.names, off, len);
-                    else
-                        c.name_len = 0;
-                    keep2.push_back(c);
-                }
-                for (Node& c : keep2)
-                    if (c.parent < m && newid[c.parent] != Node::kNoNode)
-                        c.parent = newid[c.parent];
-                t.nodes = std::move(keep2);
-                t.names = std::move(names2);
-                t.root = newid[t.root];
-                UsnFrnIndex f3;
-                f3.reserve(frn.size());
-                for (const auto& kv : frn)
-                    if (kv.second < m && newid[kv.second] != Node::kNoNode)
-                        f3[kv.first] = newid[kv.second];
-                frn.swap(f3);
-                std::unordered_set<uint32_t> d3;
-                for (uint32_t d : dirty)
-                    if (d < m && newid[d] != Node::kNoNode) d3.insert(newid[d]);
-                dirty.swap(d3);
-                // The arena changed again: rebuild the maps for the walk below.
-                by_name.clear();
-                children.clear();
-                id_frn.clear();
-                m = t.nodes.size();
-                for (size_t i = 1; i < m; ++i) {
-                    const Node& nd = t.nodes[i];
-                    by_name[NameKey{nd.parent, lowered(t.name_of((uint32_t)i))}] = (uint32_t)i;
-                    children[nd.parent].push_back((uint32_t)i);
-                }
-                for (const auto& kv : frn) id_frn.emplace(kv.second, kv.first);
-            }
-            std::vector<uint32_t> stack{t.root};
-            t.nodes[t.root].depth = 0;
-            while (!stack.empty()) {
-                const uint32_t cur = stack.back();
-                stack.pop_back();
-                auto it = children.find(cur);
-                if (it == children.end()) continue;
-                for (uint32_t c : it->second) {
-                    t.nodes[c].depth =
-                        (uint16_t)std::min<unsigned>(65535u, (unsigned)t.nodes[cur].depth + 1);
-                    stack.push_back(c);
-                }
-            }
-            {
-                Node& r0 = t.nodes[t.root];
-                r0.size = 0;
-                r0.alloc = 0;
-                r0.files = 0;
-                r0.dirs = 0;
-            }
-            t.aggregate();
+        if (!changed) return;
+        // Parents before their children, which is what aggregate() needs; the
+        // removed nodes and their names stay behind.
+        std::vector<Node> keep;
+        std::wstring names;
+        std::vector<std::pair<uint32_t, uint32_t>> stack{{t.root, 0}};   // old id, new parent
+        keep.reserve(t.nodes.size());
+        names.reserve(t.names.size());
+        while (!stack.empty()) {
+            const auto [old, parent] = stack.back();
+            stack.pop_back();
+            const uint32_t now = (uint32_t)keep.size();
+            Node n = t.nodes[old];
+            n.parent = parent;
+            n.depth = now == 0 ? (uint16_t)0 : (uint16_t)std::min<unsigned>(65535u, keep[parent].depth + 1u);
+            const uint32_t off = n.name_off;
+            n.name_off = (uint32_t)names.size();
+            if (off <= t.names.size() && n.name_len <= t.names.size() - off) names.append(t.names, off, n.name_len);
+            else n.name_len = 0;
+            keep.push_back(n);
+            const auto it = children.find(old);
+            if (it == children.end()) continue;
+            for (size_t k = it->second.size(); k-- > 0;)
+                if (!gone[it->second[k]]) stack.push_back({it->second[k], now});
         }
-        std::vector<uint32_t> outv(dirty.begin(), dirty.end());
-        std::sort(outv.begin(), outv.end());
-        st.dirty_nodes = std::move(outv);
+        t.nodes = std::move(keep);
+        t.names = std::move(names);
+        t.root = 0;
+        t.links.clear();   // node numbers of the scan; a saved scan has none
+        Node& top = t.nodes[0];
+        top.size = top.alloc = top.files = top.dirs = 0;
+        t.aggregate();
     }
 };
 
 } // namespace
 
-bool usn_apply(Tree& t, const std::vector<UsnRecord>& records, UsnApplyStats& st,
-               const UsnFrnIndex* frn_index, const UsnFrnResolver* resolver) {
+bool usn_apply(Tree& t, const std::vector<UsnRecord>& records, const UsnDisk& disk, UsnApplyStats& st) {
     st = UsnApplyStats{};
-    if (t.nodes.empty()) {
-        st.full_rescan = true;
-        return false;
-    }
+    if (t.nodes.empty()) return false;
+    st.records_seen = records.size();
     if (records.empty()) return true;
 
-    Apply ap(t, st, frn_index, resolver);
-    ap.seed();
-    st.records_seen = records.size();
+    // Which names changed, per folder, with everything that happened to them.
+    std::unordered_map<uint64_t, std::unordered_map<std::wstring, uint32_t>> by_folder;
+    std::vector<uint64_t> linked;
+    for (const UsnRecord& r : records) {
+        if (!r.name.empty()) by_folder[r.parent_id][r.name] |= r.reason;
+        if (r.reason & kUsnHardLink) linked.push_back(r.file_id);
+    }
+    std::sort(linked.begin(), linked.end());
+    linked.erase(std::unique(linked.begin(), linked.end()), linked.end());
 
-    // Pass 1: remember where each RENAME_OLD record sits so a RENAME_NEW can
-    // fall back to the old (parent, name) when the inode has no frn entry.
-    // The CLOSE record of the renaming open instance carries RENAME_OLD too
-    // (cumulative reasons) - it is the record we pair FROM, never the source,
-    // so only non-CLOSE records are remembered.
-    for (size_t i = 0; i < records.size(); ++i)
-        if ((records[i].reason & kUsnClose) == 0 &&
-            usn_has_reason(records[i].reason, kUsnRenameOld))
-            ap.rename_old[records[i].file_ref] = i;
-
-    // Pass 2: apply in USN order. The Reason field is cumulative since the
-    // file was opened, and the CLOSE record of an open instance carries every
-    // reason that open accumulated - so only CLOSE records are applied and
-    // intermediate records are deferred (their final state arrives in the
-    // CLOSE record; if the file is still open when the read ends, the next
-    // refresh starting from the stored USN sees it).
-    for (size_t i = 0; i < records.size(); ++i) {
-        const UsnRecord& r = records[i];
-        if (r.name.empty() || r.file_ref == 0) continue;
-        if ((r.reason & kUsnClose) == 0) {
-            ++st.deferred;
+    struct Folder {
+        size_t depth;
+        std::wstring path;
+        std::vector<std::pair<std::wstring, uint32_t>> names;
+    };
+    std::vector<Folder> folders;
+    folders.reserve(by_folder.size());
+    for (auto& kv : by_folder) {
+        Folder f;
+        const UsnFound found = disk.path_of(kv.first, f.path);
+        if (found == UsnFound::no) continue;   // deleted: the folder above has the record of that
+        if (found == UsnFound::unreadable) {
+            st.unreadable += kv.second.size();
             continue;
         }
-        // Reason values are enumeration members, not disjoint bits: 0x201 is
-        // FILE_DELETE and also FILE_CREATE|DATA_EXTEND (every new file that
-        // was written before its handle closed closes with exactly that
-        // value). The distinguishing evidence is the tree: a tracked name
-        // going away is a delete, a name the tree lacks is a create - which
-        // is then verified against the disk, so a deleted untracked file
-        // counts as no_op instead of becoming a ghost node.
-        const uint32_t low2 = r.reason & 0xEFFu;   // create/delete family + data bits, renames stripped
-        const bool is_delete = low2 == 0x201u || low2 == 0x203u;
-        const bool is_create = low2 == 0x200u || low2 == 0x202u;
-        const bool is_rename = !is_delete && !is_create && usn_has_reason(r.reason, kUsnRenameNew);
-        if (is_delete) {
-            if (ap.located(r))
-                ap.do_delete(r);   // a rename followed by a delete is just a delete
-            else
-                ap.do_create(r, true);   // must exist on disk: the create+extend case
-        } else if (is_create) {
-            ap.do_create(r, false);   // create + rename: the record name is already final
-        } else if (is_rename) {
-            const UsnRecord* old_rec = nullptr;
-            auto it = ap.rename_old.find(r.file_ref);
-            if (it != ap.rename_old.end() && it->second < i) old_rec = &records[it->second];
-            ap.do_rename(r, old_rec);
-        } else {
-            ap.do_data_change(r);
-        }
+        f.depth = path_components(f.path).size();
+        f.names.assign(kv.second.begin(), kv.second.end());
+        std::sort(f.names.begin(), f.names.end());
+        folders.push_back(std::move(f));
     }
+    // From the top down: a new folder is read with everything in it, so what
+    // changed below it needs no second look.
+    std::sort(folders.begin(), folders.end(), [](const Folder& a, const Folder& b) {
+        return a.depth != b.depth ? a.depth < b.depth : a.path < b.path;
+    });
+
+    Apply ap(t, disk, st);
+    for (const Folder& f : folders) {
+        const uint32_t dir = ap.find(f.path);
+        if (dir == Node::kNoNode || !t.nodes[dir].is_dir()) {
+            st.outside += f.names.size();
+            continue;
+        }
+        if (dir >= ap.old_nodes) continue;
+        if (f.names.size() > 8) ap.index_folder(dir);
+        UsnDiskItem own;
+        const bool seen = disk.look(f.path, own) == UsnFound::yes;
+        if (seen && dir != t.root && ap.ambiguous(dir, f.names)) {
+            const uint32_t above = t.nodes[dir].parent;
+            ap.remove(dir);
+            ap.read_folder(above, f.path, own);
+            ++st.measured;
+            continue;
+        }
+        for (const auto& n : f.names) ap.slot(dir, f.path, n.first, n.second);
+        // The folder's own date changes with its contents; the journal does not say so.
+        if (seen && dir != t.root) ap.take(dir, own);
+    }
+    // A name that disappeared can have carried the bytes of a file that has others.
+    for (uint64_t id : linked) {
+        std::wstring path;
+        const UsnFound found = disk.path_of(id, path);
+        if (found == UsnFound::unreadable) ++st.unreadable;
+        if (found != UsnFound::yes) continue;
+        const uint32_t n = ap.find(path);
+        if (n != Node::kNoNode && !t.nodes[n].is_dir()) ap.settle_names(n, path);
+    }
+    for (size_t i = 0; i < ap.look_again.size(); ++i)
+        ap.settle_names(ap.look_again[i], utf8_to_wide(t.path_of(ap.look_again[i])));
     ap.finish();
-    return !st.full_rescan;
+    return true;
 }
 
 // ----------------------------------------------------------------- selftest
@@ -1080,7 +793,7 @@ void append_record(std::string& buf, uint64_t frn, uint64_t parent, int64_t usn,
                    uint32_t reason, uint32_t attrs, const std::wstring& name) {
     const size_t at = buf.size();
     const size_t name_bytes = (name.size() + 1) * 2;
-    const size_t len = kUsnV2Header + name_bytes;
+    const size_t len = 60 + name_bytes;
     const size_t stride = (len + 7) & ~(size_t)7;
     buf.resize(at + stride, 0);
     unsigned char* p = reinterpret_cast<unsigned char*>(&buf[at]);
@@ -1095,10 +808,10 @@ void append_record(std::string& buf, uint64_t frn, uint64_t parent, int64_t usn,
     std::memcpy(p + 32, &ts, 8);
     std::memcpy(p + 40, &reason, 4);
     std::memcpy(p + 52, &attrs, 4);
-    const uint16_t nlen = (uint16_t)name_bytes, noff = (uint16_t)kUsnV2Header;
+    const uint16_t nlen = (uint16_t)name_bytes, noff = (uint16_t)60;
     std::memcpy(p + 56, &nlen, 2);
     std::memcpy(p + 58, &noff, 2);
-    std::memcpy(p + kUsnV2Header, name.c_str(), name.size() * 2);   // NUL already zeroed
+    std::memcpy(p + 60, name.c_str(), name.size() * 2);   // NUL already zeroed
 }
 
 std::string usn_buffer(int64_t next_usn, const std::string& records) {
@@ -1107,51 +820,6 @@ std::string usn_buffer(int64_t next_usn, const std::string& records) {
     out += records;
     return out;
 }
-
-struct Rec {
-    uint64_t frn, pfrn;
-    const wchar_t* name;
-    uint32_t reason;
-    uint32_t attrs = 0;
-    int64_t usn = 0;
-};
-
-UsnRecord mk(const Rec& r) {
-    UsnRecord u;
-    u.file_ref = r.frn & kFrn48;
-    u.parent_ref = r.pfrn & kFrn48;
-    u.file_id = r.frn;
-    u.usn = r.usn;
-    u.reason = r.reason;
-    u.attributes = r.attrs;
-    u.name = r.name;
-    return u;
-}
-
-// The synthetic tree every apply case starts from, plus its frn index (the
-// shape an in-process MFT scan would hand over: $Root is 5 -> node 0).
-struct Fixture {
-    Tree t;
-    UsnFrnIndex idx;
-    uint32_t docs = 0, pics = 0;
-    Fixture() {
-        t.nodes[0].flags |= NF_DIR;   // every real tree's root is a directory (dispatch set_root)
-        docs = t.add_node(0, L"docs", 4, NF_DIR);
-        const uint32_t a = t.add_node(docs, L"alpha.txt", 9, 0);
-        t.nodes[a].size = 4096;
-        t.nodes[a].alloc = 4096;
-        const uint32_t b = t.add_node(docs, L"beta.txt", 8, 0);
-        t.nodes[b].size = 8192;
-        t.nodes[b].alloc = 8192;
-        pics = t.add_node(0, L"pics", 4, NF_DIR);
-        t.aggregate();
-        idx.emplace(5, 0);
-        idx.emplace(100, docs);
-        idx.emplace(101, a);
-        idx.emplace(102, b);
-        idx.emplace(200, pics);
-    }
-};
 
 // Writable temp directory, one per test, removed on scope exit.
 void remove_tree(const std::wstring& path) {
@@ -1209,11 +877,6 @@ bool write_bytes(const std::wstring& path, size_t bytes) {
     return ok;
 }
 
-std::wstring lower_copy(std::wstring s) {
-    for (wchar_t& c : s) c = (wchar_t)towlower(c);
-    return s;
-}
-
 } // namespace
 
 bool usn_selftest(std::string& report) {
@@ -1233,7 +896,7 @@ bool usn_selftest(std::string& report) {
     // ------------------------------------------------------------ decoding
     {
         std::string recs;
-        append_record(recs, 0x10, 5, 0x501, 0x00000400 /* EA change only */, 0x20, L"ea.txt");
+        append_record(recs, 0x10, 5, 0x501, 0x00000400 /* extended attributes only */, 0x20, L"ea.txt");
         append_record(recs, 0x11, 0x100, 0x502, kUsnFileCreate | kUsnClose, 0x20, L"c.bin");
         append_record(recs, 0x101, 0x100, 0x503, kUsnRenameOld, 0x20, L"alpha.txt");
         // A tail whose first longword claims a record running past the buffer
@@ -1254,16 +917,16 @@ bool usn_selftest(std::string& report) {
                                 (unsigned long long)st.records_partial)
                           : err);
         check("usn/decode-fields",
-              out.size() == 2 && out[0].file_ref == 0x11 && out[0].parent_ref == 0x100 &&
+              out.size() == 2 && out[0].file_id == 0x11 && out[0].parent_id == 0x100 &&
                   out[0].name == L"c.bin" && (out[0].reason & kUsnFileCreate) != 0 &&
                   (out[0].reason & kUsnClose) != 0 && out[1].name == L"alpha.txt" &&
-                  out[1].file_ref == 0x101 && (out[1].reason & kUsnClose) == 0);
+                  out[1].file_id == 0x101 && (out[1].reason & kUsnClose) == 0);
     }
     {
         // RecordLength 68 (name "abc"): the second record must still decode,
         // which is what proves the 8-byte round-up of a non-aligned length.
         std::string recs;
-        append_record(recs, 0x1, 5, 1, kUsnClose, 0, L"abc");
+        append_record(recs, 0x1, 5, 1, kUsnFileCreate | kUsnClose, 0, L"abc");
         append_record(recs, 0x2, 5, 2, kUsnFileDelete | kUsnClose, 0, L"gone.txt");
         std::vector<UsnRecord> out;
         UsnReadStatsLite st;
@@ -1345,376 +1008,245 @@ bool usn_selftest(std::string& report) {
                   UsnRefresh::full_rescan_journal_changed);
     }
 
-    // ------------------------------------------------------------- creates
+    // ------------------------------------------------------- applying changes
+    // Every case works on a real folder: scan it, change it, apply the records,
+    // and compare the result with a new scan of the same folder.
     {
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({103, 100, L"gamma.txt", kUsnFileCreate | kUsnClose, 0x20, 10})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        uint32_t gid = 0;
-        for (uint32_t i = 1; i < f.t.nodes.size(); ++i)
-            if (f.t.name_of(i) == L"gamma.txt") gid = i;
-        check("usn/apply-create", st.creates == 1 && gid != 0 && f.t.nodes[gid].parent == f.docs &&
-                                     f.t.nodes[gid].size == 0,   // the journal carries no size
-              fmt("creates=%llu", (unsigned long long)st.creates));
-        check("usn/apply-create-dirty",
-              st.unmeasured == 1 && st.dirty_nodes.size() == 2 &&
-                  st.dirty_nodes[0] == f.docs && st.dirty_nodes[1] == gid,
-              fmt("dirty0=%u dirty1=%u", (unsigned)(st.dirty_nodes.size() ? st.dirty_nodes[0] : 0),
-                  (unsigned)(st.dirty_nodes.size() > 1 ? st.dirty_nodes[1] : 0)));
-        check("usn/apply-create-rollup",
-              f.t.nodes[0].size == 12288 && f.t.nodes[f.docs].size == 12288,
-              fmt("root=%llu", (unsigned long long)f.t.nodes[0].size));
-        check("usn/apply-create-no-rescan", !st.full_rescan);
-    }
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({104, 100, L"alpha.txt", kUsnFileCreate | kUsnClose, 0x20, 11})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-create-collision",
-              st.ambiguous == 1 && st.creates == 0 && st.dirty_nodes.size() == 1 &&
-                  st.dirty_nodes[0] == f.docs && !st.full_rescan && f.t.nodes.size() == 5,
-              fmt("ambiguous=%llu", (unsigned long long)st.ambiguous));
-    }
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({105, 999, L"lost.txt", kUsnFileCreate | kUsnClose, 0x20, 12})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-create-unknown-parent",
-              st.ambiguous == 1 && st.creates == 0 && st.full_rescan);
-    }
-    {
-        // A record without CLOSE is deferred: its final state arrives in the
-        // CLOSE record of the same open instance.
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({106, 100, L"open.txt", kUsnFileCreate, 0x20, 13})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-deferred",
-              st.deferred == 1 && st.creates == 0 && st.dirty_nodes.empty());
-    }
-    {
-        // Created and deleted inside one window: net zero.
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({107, 100, L"temp.bin",
-                                        kUsnFileCreate | kUsnFileDelete | kUsnClose, 0x20, 14})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-born-and-gone",
-              st.no_op == 1 && st.creates == 0 && st.deletes == 0 && f.t.nodes.size() == 5);
-    }
-
-    // ------------------------------------------------------------- deletes
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({102, 100, L"beta.txt", kUsnFileDelete | kUsnClose, 0x20, 20})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-delete",
-              st.deletes == 1 && f.t.nodes.size() == 4 && f.t.nodes[0].size == 4096 &&
-                  f.t.nodes[f.docs].size == 4096,
-              fmt("root=%llu docs=%llu", (unsigned long long)f.t.nodes[0].size,
-                  (unsigned long long)f.t.nodes[f.docs].size));
-    }
-    {
-        // Deleting a directory takes the subtree with it.
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({100, 5, L"docs", kUsnFileDelete | kUsnClose, 0x10, 21})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-delete-dir",
-              st.deletes == 1 && f.t.nodes.size() == 2 && f.t.nodes[0].size == 0 &&
-                  f.t.nodes[0].dirs == 1,
-              fmt("nodes=%zu dirs=%llu", f.t.nodes.size(),
-                  (unsigned long long)f.t.nodes[0].dirs));
-    }
-    {
-        // A delete of a name the tree deliberately lacks is already correct.
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({150, 100, L"excluded.bin", kUsnFileDelete | kUsnClose, 0x20, 22})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-delete-noop", st.no_op == 1 && st.deletes == 0 && !st.full_rescan);
-    }
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({151, 999, L"x", kUsnFileDelete | kUsnClose, 0x20, 23})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-delete-unknown-parent", st.ambiguous == 1 && st.full_rescan);
-    }
-
-    // ------------------------------------------------------------- renames
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{
-            mk({101, 100, L"alpha.txt", kUsnRenameOld, 0x20, 30}),
-            mk({101, 200, L"moved.txt", kUsnRenameOld | kUsnRenameNew | kUsnClose, 0x20, 31})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        uint32_t docs2 = 0, pics2 = 0, mid = 0;
-        for (uint32_t i = 1; i < f.t.nodes.size(); ++i) {
-            if (f.t.name_of(i) == L"docs") docs2 = i;
-            if (f.t.name_of(i) == L"pics") pics2 = i;
-            if (f.t.name_of(i) == L"moved.txt") mid = i;
-        }
-        check("usn/apply-rename",
-              st.renames == 1 && mid != 0 && f.t.nodes[mid].parent == pics2 &&
-                  f.t.nodes[pics2].size == 4096 && f.t.nodes[docs2].size == 8192 &&
-                  f.t.nodes[0].size == 12288,
-              fmt("renames=%llu mid=%u pics=%u pics_sz=%llu docs=%u docs_sz=%llu root=%llu",
-                  (unsigned long long)st.renames, (unsigned)mid, (unsigned)pics2,
-                  (unsigned long long)f.t.nodes[pics2].size, (unsigned)docs2,
-                  (unsigned long long)f.t.nodes[docs2].size,
-                  (unsigned long long)f.t.nodes[0].size));
-    }
-    {
-        // No frn for the inode: the RENAME_OLD record locates it by name.
-        Fixture f;
-        std::vector<UsnRecord> recs{
-            mk({900, 100, L"beta.txt", kUsnRenameOld, 0x20, 32}),
-            mk({900, 200, L"beta-moved.txt", kUsnRenameOld | kUsnRenameNew | kUsnClose, 0x20, 33})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        uint32_t pics2 = 0, mid = 0;
-        for (uint32_t i = 1; i < f.t.nodes.size(); ++i) {
-            if (f.t.name_of(i) == L"pics") pics2 = i;
-            if (f.t.name_of(i) == L"beta-moved.txt") mid = i;
-        }
-        check("usn/apply-rename-by-old-name",
-              st.renames == 1 && mid != 0 && f.t.nodes[mid].parent == pics2 &&
-                  f.t.nodes[mid].size == 8192,
-              fmt("renames=%llu mid=%u parent=%u name=%s noop=%llu amb=%llu",
-                  (unsigned long long)st.renames, (unsigned)mid,
-                  (unsigned)(mid ? f.t.nodes[mid].parent : 0),
-                  mid ? wide_to_utf8(f.t.name_of(mid)).c_str() : "(none)",
-                  (unsigned long long)st.no_op, (unsigned long long)st.ambiguous));
-    }
-    {
-        // Target name already taken: refuse to guess, dirty both subtrees.
-        Fixture f;
-        std::vector<UsnRecord> recs{
-            mk({101, 100, L"alpha.txt", kUsnRenameOld, 0x20, 34}),
-            mk({101, 100, L"beta.txt", kUsnRenameOld | kUsnRenameNew | kUsnClose, 0x20, 35})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-rename-collision",
-              st.ambiguous == 1 && st.renames == 0 && !st.full_rescan && f.t.nodes.size() == 5,
-              fmt("ambiguous=%llu", (unsigned long long)st.ambiguous));
-    }
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{
-            mk({101, 100, L"alpha.txt", kUsnRenameOld, 0x20, 36}),
-            mk({101, 999, L"nowhere.txt", kUsnRenameOld | kUsnRenameNew | kUsnClose, 0x20, 37})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-rename-unknown-target", st.ambiguous == 1 && st.full_rescan);
-    }
-
-    // --------------------------------------------------------- data changes
-    {
-        // Reason == CLOSE only (DATA_OVERWRITE is bit 0): contents changed,
-        // size unknowable from the record, so the node's subtree is dirty.
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({102, 100, L"beta.txt", kUsnClose, 0x20, 40})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-data-dirty",
-              st.data_dirty == 1 && st.dirty_nodes.size() == 1 && st.dirty_nodes[0] == 3 &&
-                  f.t.nodes[3].size == 8192,   // node 3 = beta.txt (frn 102 -> id 3)
-              fmt("dirty=%u size=%llu", (unsigned)st.dirty_nodes[0],
-                  (unsigned long long)f.t.nodes[3].size));
-    }
-    {
-        // Found by (parent, name) when the frn is unknown to the index.
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({950, 100, L"beta.txt", kUsnDataExtend | kUsnClose, 0x20, 41})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-data-by-name", st.data_dirty == 1 && st.dirty_nodes.size() == 1);
-    }
-    {
-        // An excluded file changed: the tree is already right about it.
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({951, 100, L"excluded.bin", kUsnClose, 0x20, 42})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-data-noop", st.no_op == 1 && st.data_dirty == 0 && !st.full_rescan);
-    }
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({952, 999, L"x", kUsnClose, 0x20, 43})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        check("usn/apply-data-unknown-parent", st.ambiguous == 1 && st.full_rescan);
-    }
-
-    // -------------------------------------------------- no index, no resolver
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{
-            mk({102, 100, L"beta.txt", kUsnFileDelete | kUsnClose, 0x20, 50}),
-            mk({103, 100, L"new.txt", kUsnFileCreate | kUsnClose, 0x20, 51})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st);   // neither frn index nor resolver
-        check("usn/apply-noindex-full-rescan",
-              st.full_rescan && st.ambiguous == 2 && st.creates == 0 && st.deletes == 0 &&
-                  f.t.nodes.size() == 5,
-              fmt("ambiguous=%llu", (unsigned long long)st.ambiguous));
-    }
-
-    // ------------------------------------- created files measured from disk
-    {
-        // A real temp file: the apply measures it by path (a metadata read,
-        // no elevation), so the new node carries its true size immediately.
         TempDir td;
-        const bool prepared = td.ok && write_bytes(td.child(L"real.bin"), 3000);
-        Fixture f;
-        f.t.nodes[0].name_off = 0;
-        f.t.nodes[0].name_len = (uint32_t)td.path.size();
-        f.t.names.assign(td.path);
-        {   // aggregate() never resets the root's rollups (tree.cpp): zero them
-            Node& r0 = f.t.nodes[0];
-            r0.size = 0; r0.alloc = 0; r0.files = 0; r0.dirs = 0; r0.mtime = 0;
-        }
-        f.t.aggregate();
-        std::vector<UsnRecord> recs{mk({103, 5, L"real.bin", kUsnFileCreate | kUsnClose, 0x20, 60})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx);
-        uint32_t rid = 0;
-        for (uint32_t i = 1; i < f.t.nodes.size(); ++i)
-            if (f.t.name_of(i) == L"real.bin") rid = i;
-        check("usn/apply-create-measured",
-              prepared && st.creates == 1 && st.unmeasured == 0 && rid != 0 &&
-                  f.t.nodes[rid].size == 3000 && f.t.nodes[rid].alloc >= 3000 &&
-                  f.t.nodes[rid].mtime > 0,
-              prepared ? fmt("rid=%u creates=%llu unmeas=%llu nodes=%zu size=%llu alloc=%llu",
-                             (unsigned)rid, (unsigned long long)st.creates,
-                             (unsigned long long)st.unmeasured, f.t.nodes.size(),
-                             (unsigned long long)(rid ? f.t.nodes[rid].size : 0),
-                             (unsigned long long)(rid ? f.t.nodes[rid].alloc : 0))
-                       : std::string("temp setup failed"));
-        check("usn/apply-create-measured-clean",
-              prepared && st.dirty_nodes.empty() && !st.full_rescan);
-    }
-    {
-        // FRN resolution through a resolver (the stand-in for OpenFileById):
-        // a parent not in the index is located by path and the created file
-        // is measured.
-        TempDir td;
-        const std::wstring sub = td.child(L"sub");
-        const bool prepared = td.ok && CreateDirectoryW(sub.c_str(), nullptr) &&
-                              write_bytes(sub + L"\\y.bin", 777);
-        Fixture f;
-        f.t.nodes[0].name_off = 0;
-        f.t.nodes[0].name_len = (uint32_t)td.path.size();
-        f.t.names.assign(td.path);
-        const uint32_t subid = f.t.add_node(0, L"sub", 3, NF_DIR);
-        {   // aggregate() never resets the root's rollups (tree.cpp): zero them
-            Node& r0 = f.t.nodes[0];
-            r0.size = 0; r0.alloc = 0; r0.files = 0; r0.dirs = 0; r0.mtime = 0;
-        }
-        f.t.aggregate();
-        UsnFrnIndex idx = f.idx;
-        idx.erase(300);   // sub is in the tree but its frn is unknown to the index
-        std::wstring sub_path = sub;
-        UsnFrnResolver resolver = [sub_path](uint64_t frn, std::wstring& out, std::string&) {
-            if (frn == 300) {
-                out = sub_path;
-                return true;
-            }
+        if (!td.ok) {
+            check("usn/temp-folder", false, "cannot create a folder in the temp folder");
             return false;
+        }
+        std::wstring root = td.path;
+        {
+            wchar_t full[MAX_PATH + 1] = {0};   // %TEMP% can hold a short (8.3) name
+            const DWORD n = GetLongPathNameW(root.c_str(), full, MAX_PATH);
+            if (n != 0 && n <= MAX_PATH) root.assign(full, n);
+        }
+        const UsnDisk disk(root);
+        const auto in = [&](const wchar_t* leaf) { return *leaf ? root + L"\\" + leaf : root; };
+        const auto id_of = [&](const wchar_t* leaf) {
+            UsnDiskItem d;
+            return disk.look(in(leaf), d) == UsnFound::yes ? d.file_id : 0;
         };
-        std::vector<UsnRecord> recs{mk({910, 300, L"y.bin", kUsnFileCreate | kUsnClose, 0x20, 70})};
+        const auto folder = [&](const wchar_t* leaf) { return CreateDirectoryW(in(leaf).c_str(), nullptr) != 0; };
+        const auto file = [&](const wchar_t* leaf, size_t bytes) { return write_bytes(in(leaf), bytes); };
+        const auto move = [&](const wchar_t* a, const wchar_t* b) { return MoveFileW(in(a).c_str(), in(b).c_str()) != 0; };
+        const auto link = [&](const wchar_t* name, const wchar_t* of) {
+            return CreateHardLinkW(in(name).c_str(), in(of).c_str(), nullptr) != 0;
+        };
+        const auto scan = [&](Tree& t) {
+            ScanOptions o;
+            o.path = root;
+            o.engine = "walk";
+            o.threads = 2;
+            ScanStats ss;
+            std::string err;
+            t.clear();
+            if (!scan_walk(o, t, ss, err)) return false;
+            t.names.append(root);   // the engine leaves the name of the top folder to its caller
+            t.nodes[0].name_off = (uint32_t)(t.names.size() - root.size());
+            t.nodes[0].name_len = (uint32_t)root.size();
+            t.nodes[0].flags |= NF_DIR;
+            Node& r = t.nodes[0];
+            r.size = r.alloc = r.files = r.dirs = 0;
+            t.aggregate();
+            return true;
+        };
+        const auto rows = [](const Tree& t) {
+            std::vector<std::string> v;
+            for (uint32_t i = 0; i < t.nodes.size(); ++i) {
+                const Node& n = t.nodes[i];
+                std::string at = t.path_of(i);
+                v.push_back(at + (n.is_dir() ? " folder " : " file ") + std::to_string(n.size) + "/" +
+                            std::to_string(n.files) + "/" + std::to_string(n.dirs) + "/" + std::to_string(n.depth) +
+                            ((n.flags & NF_HARDLINK) ? " extra name" : "") + (i ? " " + std::to_string(n.mtime) : ""));
+            }
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        const auto same_as_new_scan = [&](const char* name, const Tree& t, const UsnApplyStats& st) {
+            Tree now;
+            const bool scanned = scan(now);
+            const auto want = rows(now), got = rows(t);
+            std::string first;
+            for (const std::string& r : want)
+                if (first.empty() && !std::binary_search(got.begin(), got.end(), r)) first = "missing: " + r;
+            for (const std::string& r : got)
+                if (first.empty() && !std::binary_search(want.begin(), want.end(), r)) first = "too much: " + r;
+            check(name, scanned && want == got,
+                  first.empty() ? fmt("%llu added, %llu removed, %llu measured", (unsigned long long)st.created,
+                                      (unsigned long long)st.deleted, (unsigned long long)st.measured)
+                                : first);
+        };
+        const auto rec = [](uint64_t parent, const wchar_t* name, uint32_t reason, uint64_t id = 0) {
+            UsnRecord r;
+            r.parent_id = parent;
+            r.file_id = id;
+            r.reason = reason | kUsnClose;
+            r.name = name;
+            return r;
+        };
+        std::vector<UsnRecord> recs;
         UsnApplyStats st;
-        usn_apply(f.t, recs, st, &idx, &resolver);
-        uint32_t yid = 0;
-        for (uint32_t i = 1; i < f.t.nodes.size(); ++i)
-            if (f.t.name_of(i) == L"y.bin") yid = i;
-        check("usn/apply-resolver-create",
-              prepared && st.creates == 1 && st.ambiguous == 0 && yid != 0 &&
-                  f.t.nodes[yid].parent == subid && f.t.nodes[yid].size == 777 && !st.full_rescan,
-              prepared ? fmt("size=%llu parent=%u want=%u",
-                             (unsigned long long)f.t.nodes[yid].size,
-                             (unsigned)f.t.nodes[yid].parent, (unsigned)subid)
-                       : std::string("temp setup failed"));
-    }
-    {
-        Fixture f;
-        std::vector<UsnRecord> recs{mk({911, 912, L"x", kUsnFileCreate | kUsnClose, 0x20, 71})};
-        UsnApplyStats st;
-        usn_apply(f.t, recs, st, &f.idx, nullptr);   // no resolver: cannot resolve
-        check("usn/apply-resolver-fail", st.ambiguous == 1 && st.full_rescan);
-    }
-
-    // ------------------------------------------------------- path -> node
-    {
         Tree t;
-        t.names.assign(L"C:\\Users\\Anna");
-        t.nodes[0].name_off = 0;
-        t.nodes[0].name_len = 13;
-        t.nodes[0].flags = NF_DIR;
-        const uint32_t docs = t.add_node(0, L"docs", 4, NF_DIR);
-        const uint32_t x = t.add_node(docs, L"x.txt", 5, 0);
-        t.aggregate();
-        uint32_t got = 0;
-        check("usn/node-for-path",
-              usn_node_for_path(t, L"C:\\Users\\Anna\\docs\\x.txt", got) && got == x);
-        check("usn/node-for-path-miss",
-              !usn_node_for_path(t, L"C:\\Users\\Anna\\other\\x.txt", got) &&
-                  !usn_node_for_path(t, L"D:\\Users\\Anna\\docs", got));
-    }
+        bool made = true;
 
-    // ------------------------------------------- OpenFileById on a real file
-    {
-        TempDir td;
-        const std::wstring file = td.child(L"byid.txt");
-        const bool prepared = td.ok && write_bytes(file, 100);
-        uint64_t frn = 0, serial = 0;
-        std::wstring final_path;
-        if (prepared) {
-            HANDLE h = CreateFileW(file.c_str(), FILE_READ_ATTRIBUTES,
-                                   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-            if (h != INVALID_HANDLE_VALUE) {
-                BY_HANDLE_FILE_INFORMATION bi{};
-                if (GetFileInformationByHandle(h, &bi)) {
-                    frn = ((uint64_t)bi.nFileIndexHigh << 32) | bi.nFileIndexLow;
-                    serial = bi.dwVolumeSerialNumber;
-                }
-                wchar_t buf[32768];
-                const DWORD n = GetFinalPathNameByHandleW(h, buf, 32768,
-                                                          FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-                if (n && n < 32768) final_path.assign(buf);
-                CloseHandle(h);
-            }
+        // ---- files
+        made = folder(L"a") && folder(L"b") && file(L"a\\stays.bin", 9000) && file(L"a\\grows.bin", 5000) &&
+               file(L"a\\shrinks.bin", 50000) && file(L"a\\goes.bin", 7000) && file(L"a\\Old Name.bin", 6000) &&
+               file(L"a\\moves.bin", 8000) && scan(t);
+        const uint64_t a = id_of(L"a"), b = id_of(L"b"), top = id_of(L"");
+        made = made && a && b && top && file(L"a\\new.bin", 12345) && file(L"a\\grows.bin", 70000) &&
+               file(L"a\\shrinks.bin", 10) && DeleteFileW(in(L"a\\goes.bin").c_str()) &&
+               move(L"a\\Old Name.bin", L"a\\old name.bin") && move(L"a\\moves.bin", L"b\\moved.bin");
+        recs = {rec(a, L"new.bin", kUsnFileCreate | kUsnDataExtend), rec(a, L"grows.bin", kUsnDataExtend),
+                rec(a, L"shrinks.bin", kUsnDataTruncation), rec(a, L"goes.bin", kUsnFileDelete),
+                rec(a, L"Old Name.bin", kUsnRenameOld), rec(a, L"old name.bin", kUsnRenameNew),
+                rec(a, L"moves.bin", kUsnRenameOld), rec(b, L"moved.bin", kUsnRenameNew)};
+        made = made && usn_apply(t, recs, disk, st);
+        check("usn/files-prepared", made);
+        same_as_new_scan("usn/files", t, st);
+        check("usn/files-counted", st.created == 2 && st.deleted == 2 && st.unreadable == 0 && st.outside == 0,
+              fmt("added=%llu removed=%llu", (unsigned long long)st.created, (unsigned long long)st.deleted));
+        std::reverse(recs.begin(), recs.end());
+        made = usn_apply(t, recs, disk, st);
+        same_as_new_scan("usn/again-in-another-order", t, st);
+        check("usn/again-adds-nothing", made && st.created == 0 && st.deleted == 0);
+        {
+            const uint64_t before = t.nodes[0].size;
+            made = usn_apply(t, {rec(a ^ (1ull << 60), L"goes.bin", kUsnFileDelete)}, disk, st);   // a folder that is gone
+            check("usn/unknown-folder", made && st.outside == 0 && st.deleted == 0 && t.nodes[0].size == before);
+            Tree part;
+            part.names = root + L"\\b";
+            part.nodes[0].name_len = (uint32_t)part.names.size();
+            part.nodes[0].flags |= NF_DIR;
+            made = usn_apply(part, recs, disk, st);
+            check("usn/outside", made && st.outside == 7 && st.created == 1 && part.nodes.size() == 2,
+                  fmt("outside=%llu added=%llu", (unsigned long long)st.outside, (unsigned long long)st.created));
+            made = usn_apply(t, recs, UsnDisk(L"no drive"), st);
+            check("usn/unreadable", made && st.unreadable == recs.size() && t.nodes[0].size == before);
         }
-        if (!prepared || frn == 0 || serial == 0 || final_path.empty()) {
-            check("usn/resolver-openfilebyid", true, "skipped: temp file id unavailable");
+
+        // ---- folders: new, moved, replaced by another one of the same name, gone
+        made = folder(L"tree") && folder(L"tree\\deep") && folder(L"tree\\deep\\er") && file(L"tree\\deep\\one.bin", 4100) &&
+               file(L"tree\\deep\\er\\two.bin", 4200) && folder(L"swap") && file(L"swap\\before.bin", 4300) &&
+               folder(L"gone") && file(L"gone\\three.bin", 4400) && scan(t);
+        const uint64_t er = id_of(L"tree\\deep\\er"), tree = id_of(L"tree"), swap = id_of(L"swap"), gone = id_of(L"gone");
+        made = made && move(L"tree\\deep", L"b\\Moved") && file(L"b\\Moved\\er\\late.bin", 4500) &&
+               DeleteFileW(in(L"swap\\before.bin").c_str()) && RemoveDirectoryW(in(L"swap").c_str()) && folder(L"swap") &&
+               file(L"swap\\after.bin", 4600) && DeleteFileW(in(L"gone\\three.bin").c_str()) &&
+               RemoveDirectoryW(in(L"gone").c_str()) && folder(L"fresh") && folder(L"fresh\\sub") && file(L"fresh\\sub\\x.bin", 4700);
+        const uint64_t fresh = id_of(L"fresh"), sub = id_of(L"fresh\\sub"), swap2 = id_of(L"swap");
+        recs = {rec(tree, L"deep", kUsnRenameOld), rec(b, L"Moved", kUsnRenameNew), rec(er, L"late.bin", kUsnFileCreate),
+                rec(swap, L"before.bin", kUsnFileDelete), rec(top, L"swap", kUsnFileDelete), rec(top, L"swap", kUsnFileCreate),
+                rec(swap2, L"after.bin", kUsnFileCreate), rec(gone, L"three.bin", kUsnFileDelete),
+                rec(top, L"gone", kUsnFileDelete), rec(top, L"fresh", kUsnFileCreate), rec(fresh, L"sub", kUsnFileCreate),
+                rec(sub, L"x.bin", kUsnFileCreate)};
+        made = made && usn_apply(t, recs, disk, st);
+        check("usn/folders-prepared", made);
+        same_as_new_scan("usn/folders", t, st);
+
+        // ---- one file with several names
+        made = file(L"b\\names.bin", 40000) && link(L"a\\names 1.bin", L"b\\names.bin") && folder(L"box") &&
+               link(L"box\\names 2.bin", L"b\\names.bin") && scan(t);
+        const uint64_t names = id_of(L"b\\names.bin"), box = id_of(L"box");
+        const uint64_t whole = t.nodes[0].size;
+        made = made && names && DeleteFileW(in(L"a\\names 1.bin").c_str()) && move(L"box", L"a\\box") &&
+               link(L"a\\names 3.bin", L"b\\names.bin");
+        recs = {rec(a, L"names 1.bin", kUsnHardLink, names), rec(top, L"box", kUsnRenameOld, box),
+                rec(a, L"box", kUsnRenameNew, box), rec(a, L"names 3.bin", kUsnHardLink, names)};
+        made = made && usn_apply(t, recs, disk, st);
+        check("usn/names-prepared", made);
+        same_as_new_scan("usn/names", t, st);
+        check("usn/names-count-once", t.nodes[0].size == whole, fmt("%llu and %llu", (unsigned long long)t.nodes[0].size,
+                                                                     (unsigned long long)whole));
+        made = DeleteFileW(in(L"a\\names 3.bin").c_str()) && DeleteFileW(in(L"a\\box\\names 2.bin").c_str());
+        recs = {rec(a, L"names 3.bin", kUsnHardLink, names), rec(box, L"names 2.bin", kUsnHardLink, names)};
+        made = made && usn_apply(t, recs, disk, st);
+        check("usn/names-last-prepared", made);
+        same_as_new_scan("usn/names-last", t, st);
+
+        // ---- many changes in one folder, which takes the way through the index
+        made = scan(t);
+        recs.clear();
+        for (int i = 0; i < 40; ++i) {
+            const std::wstring n = L"many " + std::to_wstring(i) + L".bin";
+            made = made && file((L"b\\" + n).c_str(), 4096 + (size_t)i);
+            recs.push_back(rec(b, n.c_str(), kUsnFileCreate));
+        }
+        made = made && usn_apply(t, recs, disk, st);
+        same_as_new_scan("usn/many", t, st);
+        check("usn/many-counted", made && st.created == 40);
+
+        // ---- small files take no clusters, big ones do
+        {
+            UsnDiskItem d;
+            made = file(L"b\\tiny.bin", 100) && disk.look(in(L"b\\TINY.bin"), d) == UsnFound::yes;
+            check("usn/look", made && d.name == L"tiny.bin" && d.size == 100 && d.links == 1 && !d.dir(),
+                  fmt("size=%llu alloc=%llu", (unsigned long long)d.size, (unsigned long long)d.alloc));
+            check("usn/look-missing", disk.look(in(L"b\\nothing.bin"), d) == UsnFound::no &&
+                                          disk.look(in(L"nowhere\\x.bin"), d) == UsnFound::no);
+            std::wstring p;
+            check("usn/path-of-folder", disk.path_of(b, p) == UsnFound::yes && lowered(p) == lowered(in(L"b")), wide_to_utf8(p));
+            check("usn/path-of-gone", disk.path_of(gone, p) == UsnFound::no);
+        }
+
+        // ---- the same with what Windows itself writes in the journal
+        UsnJournalInfo info;
+        uint32_t serial = 0;
+        std::string err;
+        if (!usn_query(root, info, serial, err)) {
+            check("usn/real-journal", true, "skipped: " + err);
         } else {
-            UsnVolumeResolver res(L"C:");
-            std::wstring resolved;
-            std::string rerr;
-            const bool got = res.resolve(frn, resolved, rerr);
-            if (!got) {
-                // The volume handle itself is the gate: report the graceful
-                // skip rather than a failure when elevation blocks it.
-                check("usn/resolver-openfilebyid", true, "skipped unelevated: " + rerr);
+            struct Name { uint64_t id; std::wstring name; };
+            std::vector<Name> known;   // this way to read the journal hides the names, so they are noted here
+            const auto note = [&](const wchar_t* leaf) {
+                const wchar_t* s = std::wcsrchr(leaf, L'\\');
+                known.push_back({id_of(leaf), s ? s + 1 : leaf});
+                return known.back().id != 0;
+            };
+            made = folder(L"j") && folder(L"j\\old") && folder(L"j\\to") && file(L"j\\old\\in.bin", 5100) &&
+                   file(L"j\\grow.bin", 5200) && file(L"j\\cut.bin", 53000) && file(L"j\\del.bin", 5400) &&
+                   file(L"j\\ren.bin", 5500) && file(L"j\\own.bin", 45000) && link(L"j\\to\\second.bin", L"j\\own.bin") && scan(t) &&
+                   usn_query(root, info, serial, err);
+            const uint64_t from = info.next_usn;
+            made = made && note(L"j\\old") && note(L"j\\grow.bin") && note(L"j\\cut.bin") && note(L"j\\del.bin") &&
+                   note(L"j\\ren.bin") && note(L"j\\own.bin") && note(L"j\\to\\second.bin") && file(L"j\\grow.bin", 95200) &&
+                   file(L"j\\cut.bin", 30) && DeleteFileW(in(L"j\\del.bin").c_str()) && move(L"j\\ren.bin", L"j\\to\\renamed.bin") &&
+                   note(L"j\\to\\renamed.bin") && move(L"j\\old", L"j\\to\\new place") && note(L"j\\to\\new place") &&
+                   file(L"j\\to\\new place\\added.bin", 5600) && note(L"j\\to\\new place\\added.bin") && folder(L"j\\made") &&
+                   note(L"j\\made") && file(L"j\\made\\x.bin", 5700) && note(L"j\\made\\x.bin") &&
+                   DeleteFileW(in(L"j\\own.bin").c_str()) && link(L"j\\third.bin", L"j\\to\\second.bin") && note(L"j\\third.bin");
+            check("usn/real-journal-prepared", made && usn_query(root, info, serial, err), err);
+            HandleGuard h;
+            h.h = CreateFileW(root.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+            USN_JOURNAL_DATA jd{};
+            jd.UsnJournalID = info.journal_id;
+            jd.NextUsn = (USN)info.next_usn;
+            std::vector<UsnRecord> raw;
+            UsnReadStats rs;
+            if (!read_records(h.h, FSCTL_READ_UNPRIVILEGED_USN_JOURNAL, jd, from, raw, rs, err)) {
+                check("usn/real-journal", true, "skipped: " + err);
             } else {
-                const std::wstring got_l = lower_copy(resolved);
-                const std::wstring want_l = lower_copy(final_path);
-                const bool same = got_l.size() >= want_l.size() &&
-                                  got_l.compare(got_l.size() - want_l.size(), std::wstring::npos,
-                                                want_l) == 0;
-                check("usn/resolver-openfilebyid", same,
-                      wide_to_utf8(resolved) + " vs " + wide_to_utf8(final_path));
+                recs.clear();
+                uint32_t seen = 0;
+                for (const UsnRecord& r : raw)
+                    for (const Name& k : known)
+                        if (k.id == r.file_id) {
+                            recs.push_back(r);
+                            recs.back().name = k.name;
+                            seen |= r.reason;
+                        }
+                const uint32_t want = kUsnFileCreate | kUsnFileDelete | kUsnRenameOld | kUsnRenameNew | kUsnDataExtend |
+                                      kUsnDataTruncation | kUsnHardLink | kUsnClose;
+                check("usn/real-journal-reasons", (seen & want) == want, fmt("0x%08x in %zu records", seen, recs.size()));
+                made = usn_apply(t, recs, disk, st);
+                same_as_new_scan("usn/real-journal", t, st);
             }
         }
     }
-
     return ok;
 }
 

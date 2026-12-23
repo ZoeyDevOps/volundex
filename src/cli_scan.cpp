@@ -346,6 +346,37 @@ bool vss_options_refused(const Args& a, const std::string& cmd, std::string& why
     return false;
 }
 
+// The position in the change journal, taken BEFORE the scan starts: a file that
+// changes while the scan runs is then read again by `volundex refresh`, instead of
+// staying wrong until the next full scan.
+static UsnCheckpoint g_journal_start;
+static std::string   g_journal_why;
+static void journal_start(const std::vector<std::wstring>& paths, const ScanOptions& o) {
+    g_journal_start = UsnCheckpoint{};
+    std::wstring p = paths.size() == 1 ? paths[0] : std::wstring();
+    if (p.compare(0, 4, L"\\\\.\\") == 0 || p.compare(0, 4, L"\\\\?\\") == 0) p.erase(0, 4);
+    while (p.size() > 2 && (p.back() == L'\\' || p.back() == L'/')) p.pop_back();
+    if (p.size() != 2 || p[1] != L':') {
+        g_journal_why = "the journal belongs to a whole drive, such as C:\\, and this scan is not of one";
+        return;
+    }
+    if (!o.excludes.empty() || !o.exclude_query.empty() || o.include_only.any() || o.max_depth != 0 ||
+        o.follow_reparse || !o.dedupe_hardlinks) {
+        g_journal_why = "the journal reports every change on the drive, and this scan leaves something out";
+        return;
+    }
+    if (!policy_process_elevated()) {
+        g_journal_why = "reading the change journal needs an administrator";
+        return;
+    }
+    UsnJournalInfo info;
+    uint32_t serial = 0;
+    if (!usn_query(L"\\\\.\\" + p, info, serial, g_journal_why)) return;
+    g_journal_start.journal_id = info.journal_id;
+    g_journal_start.next_usn = info.next_usn;
+    g_journal_start.volume_serial = serial;
+}
+
 bool do_scan(const Args& a, Tree& tree, ScanResult& out, ScanStats& st, std::string& err,
              std::vector<RootTotal>* per_root,
              const ScanProfile* prof) {
@@ -568,6 +599,7 @@ bool do_scan(const Args& a, Tree& tree, ScanResult& out, ScanStats& st, std::str
     }
     ScanPriority sp(prio);
 
+    if (a.has("usn")) journal_start(paths, o);
     auto t0 = GetTickCount64();
     bool ok = scan_targets(paths, o, tree, st, out, per_root, nullptr);
     double el = (GetTickCount64() - t0) / 1000.0;
@@ -1004,33 +1036,16 @@ int cmd_scan(const Args& a) {
     if (a.has("snapshot")) {
         std::string p = a.get("snapshot");
         std::string serr;
-        // --usn records a journal checkpoint so `volundex refresh` can apply the
-        // journal instead of rescanning. It needs an elevated volume handle;
-        // without one the scan still succeeds and simply writes no checkpoint.
+        // --usn also saves the position in the change journal, for `volundex refresh`.
         UsnCheckpoint cp;
         if (a.has("usn")) {
-            const std::wstring root = utf8_to_wide(tree.path_of(0));
-            // A checkpoint only makes sense for a whole volume: the journal
-            // reports changes anywhere on the disk, so a subtree snapshot would
-            // receive records it cannot place.
-            if (root.size() == 3 && root[1] == L':' && (root[2] == L'\\' || root[2] == L'/')) {
-                UsnJournalInfo info;
-                uint32_t serial = 0;
-                std::string uerr;
-                if (usn_query(L"\\\\.\\" + root.substr(0, 2), info, serial, uerr)) {
-                    cp.journal_id = info.journal_id;
-                    cp.next_usn = info.next_usn;
-                    cp.volume_serial = serial;
-                    if (!a.has("quiet"))
-                        printf("USN   checkpoint recorded (journal %llu, usn %llu)\n",
-                               (unsigned long long)cp.journal_id,
-                               (unsigned long long)cp.next_usn);
-                } else {
-                    fprintf(stderr, "warning: --usn asked for a checkpoint but the journal "
-                                    "could not be read (%s); the snapshot has none, so "
-                                    "`volundex refresh` will need a fresh scan\n", uerr.c_str());
-                }
-            }
+            cp = g_journal_start;
+            if (!cp.has())
+                fprintf(stderr, "warning: --usn: %s. The saved scan is complete, but "
+                                "`volundex refresh` cannot update it.\n", g_journal_why.c_str());
+            else if (!a.has("quiet"))
+                printf("USN   position in the change journal saved (journal %llu, usn %llu)\n",
+                       (unsigned long long)cp.journal_id, (unsigned long long)cp.next_usn);
         }
         SnapshotProvenance prov;
         prov.refused_entries = m.refused_entries;

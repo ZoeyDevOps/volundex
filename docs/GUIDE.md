@@ -306,7 +306,7 @@ Option values are validated before dispatch: an unparsable size or integer, a mi
 | `service` | In-binary Windows service host: `install [--token FILE] [--port N]` registers `Volundex` running `<exe> service run` (loopback HTTP with a token; elevation required), `uninstall`, `status`, `run`. `status` is readable by all. |
 | `watch` | Watch a folder with `ReadDirectoryChangesW`, printing batched changes; `--rescan` re-measures changed folders and prints the byte delta; `--count N` stops after N batches. |
 | `dupes` | Find duplicate files by content hash or another key (`--by content\|name\|size\|size+name\|size+date\|name-noext`); `--keep newest\|oldest\|none` marks which copy to retain; reports wasted bytes per group. |
-| `snapshot` | Scan a path and write a `.volundex` snapshot. `--usn` additionally records an NTFS change-journal checkpoint when the process is elevated and the target is a volume root. |
+| `snapshot` | Scan a path and write a `.volundex` snapshot. `--usn` also saves the position in the NTFS change journal, so that `refresh` can bring the snapshot up to date. |
 | `diff` | Compare two snapshots and report changes to files and folders at all depths. |
 | `refresh` | Apply the NTFS change journal to a volume snapshot that carries a checkpoint, updating it in place instead of rescanning. |
 | `profile` | `init` writes a commented scan configuration, `check` validates one without scanning; `scan --profile file` applies it, with explicit flags winning. |
@@ -329,8 +329,8 @@ Option values are validated before dispatch: an unparsable size or integer, a mi
 | `--csv OUT` | Write a flat CSV, one row per node (folders and files). |
 | `--html OUT` | Write a self-contained HTML report: totals, top-level share bars, largest files, extension breakdown. No external assets. |
 | `--pdf OUT` / `--xlsx OUT` / `--xml OUT` | Write the report in PDF, XLSX or XML in the same pass. |
-| `--snapshot OUT` | Write a `.volundex` snapshot. With `--usn`, an elevated whole-volume scan records an NTFS change-journal checkpoint in the snapshot (since format v4). |
-| `--usn` | Ask for the checkpoint described above; unelevated or subtree scans still succeed and simply write no checkpoint. |
+| `--snapshot OUT` | Write a `.volundex` snapshot. With `--usn`, a scan of a whole drive as administrator also saves its position in the NTFS change journal (since format v4). |
+| `--usn` | Save the position in the change journal, for [`refresh`](#usn-incremental-refresh). It needs administrator rights and a whole NTFS drive, without filters, `--depth`, `--no-dedupe` or followed links. Otherwise the scan still succeeds and a warning says why no position was saved. |
 | `--exclude PATTERN` | Skip entries matching the pattern; repeatable. The subtree is pruned before it is walked. |
 | `--only-ext LIST` | Keep only files with these extensions (e.g. `jpg,png`). |
 | `--only-newer AGE` | Keep only files modified within `AGE` (`30d`, `6w`, `1y`). |
@@ -427,7 +427,7 @@ volundex scan C:\Users --quiet --fail-over 200G
 
 ### The query language
 
-`find --query 'EXPR'` (and `GET /api/v1/scans/{id}/find?q=EXPR`) evaluate a boolean expression against each node. Clauses are `property:operator:value`, joined by AND (a space) or OR (`,`), with parentheses for grouping and `\` for escapes. 
+`find --query 'EXPR'` (and `GET /api/v1/scans/{id}/find?q=EXPR`) evaluate a boolean expression against each node. Clauses are `property:operator:value`, joined by AND (a space) or OR (`,`), with parentheses for grouping and `\` for escapes.
 
 | Property | Type | Accepted operators and values |
 |---|---|---|
@@ -441,6 +441,8 @@ volundex scan C:\Users --quiet --fail-over 200G
 | `content` | text | `contains`/`~` over the first 64 KiB with per-sweep budgets |
 
 Example: `volundex find D:\ --query '(size:>1G, path:contains:backup) kind:=file' --limit 50`.
+
+**Regular expressions** (`regex`, and `find --content TEXT --regex`) use the common syntax: `. [a-z] [^a-z] \d \w \s \b ^ $ | ( ) (?: ) * + ? {2,5}`, with `*?`, `+?` and `??` for the shortest match. They look at upper and lower case. In a clause, write `\` before a space, a comma, a parenthesis or another `\`. A pattern has at most 256 characters. Back references (`\1`) and look-ahead (`(?=`) are refused with a message. The time for a search grows with the length of the text and not faster, so no pattern can block a scan or the server.
 
 ---
 
@@ -509,13 +511,14 @@ The current format is **version 5**. Version 4 added a 20-byte USN refresh check
 
 ### USN incremental refresh
 
-`volundex refresh <snapshot.volundex>` is Volundex's answer to "rescan the whole volume, again". It reads the NTFS change journal (`$UsnJrnl:$J`), applies the records the stored checkpoint has not yet seen — creates, deletes, renames, data changes — to the stored tree in place, and advances the checkpoint, so a refresh reads only the journal tail instead of every directory on the disk. Where a checkpoint applies, a refresh can be faster than any full rescan; where it does not, the command says so and exits with instructions.
+`volundex refresh <snapshot.volundex>` brings a saved scan up to date without reading the whole drive again. Windows keeps a list of every file that was made, changed, renamed or deleted: the NTFS change journal. Volundex reads what was added to it since the scan, looks at those files on the disk, and updates the snapshot. That is usually a small part of the drive.
 
 Good to know:
 
-- **Sizes of new files.** The journal gives names, not sizes. A file that is new since the scan is listed without a size until the next scan.
-- **Checkpoint requires elevation plus a volume root.** The journal is per-volume and reports changes anywhere on the disk, so a subtree snapshot would receive records it cannot place; `refresh` refuses snapshots whose root is not a whole volume.
-- **Falls back loudly, not silently.** If the checkpoint's journal id or volume serial no longer matches the live journal, or the journal could not be read, `refresh` says what happened instead of quietly returning a stale tree.
+- **The result equals a new scan.** Names, sizes, dates and files with several names are read from the disk, not guessed from the journal. The [administrator test](../deployment/Elevated-Measure.ps1) compares a refreshed snapshot with a new scan, row by row.
+- **What Windows does not show keeps its old numbers.** Some files of Windows itself cannot be opened, even by an administrator. `refresh` counts them and says so. A new scan gives the exact total.
+- **It needs a snapshot made with `--usn`,** as administrator, of a whole drive.
+- **It says when it cannot do it.** When the journal was removed, replaced or has dropped the records since the scan, or when the snapshot is of another drive, `refresh` changes nothing, says that a full scan is needed, and ends with code 2.
 
 The diff matches siblings by name at every depth, preferring exact spellings and then ignoring case on Windows. The largest changes come first. The list includes both files and their containing folders, so adding the rows would count some bytes twice. Use the total above the list for the overall change. A weekly comparison can use the following commands.
 
