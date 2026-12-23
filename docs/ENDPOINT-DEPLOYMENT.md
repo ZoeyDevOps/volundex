@@ -136,7 +136,7 @@ powershell -NoProfile -File Detect-Volundex.ps1
 
 ## 6. EDR / AV notes
 
-- **One static x64 program** of about 6 MB. No DLLs of its own, no VC++ runtime, no .NET, no WebView2, no
+- **One static x64 program** of about 7 MB. No DLLs of its own, no VC++ runtime, no .NET, no WebView2, no
   installer-time service/driver/shell extension.
 - **Process chain of the app:** `explorer.exe` → `VolundexApp.exe` (ends within seconds) → `volundex.exe serve --app`
   (no window, 127.0.0.1 only) → `msedge.exe` or `chrome.exe` with `--app=http://127.0.0.1:<port>/`. `volundex.exe` ends

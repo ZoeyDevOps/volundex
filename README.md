@@ -11,7 +11,7 @@
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-BA1F5A)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10_%7C_11-0179A3)
 ![Ubuntu and Debian](https://img.shields.io/badge/Linux-Ubuntu_%7C_Debian-EE5D2B)
-![One file of 6 MB](https://img.shields.io/badge/size-one_6_MB_file-009085)
+![One file of 7 MB](https://img.shields.io/badge/size-one_7_MB_file-009085)
 ![No tracking](https://img.shields.io/badge/tracking-none-7F57DE)
 
 **[Speed](#fast-really-fast)** · **[Safety](#safe-by-design)** · **[Get started](#get-started)** · **[For companies](#made-for-companies-too)** · **[Compare](#how-it-compares)** · **[Questions](#questions)** · **[Guide](docs/GUIDE.md)**

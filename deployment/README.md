@@ -9,7 +9,7 @@ elevation and install to `%ProgramFiles%\Volundex`; there is no per-user install
 | **Per-machine — script** (`deployment\Install-Volundex.ps1`) | `%ProgramFiles%\Volundex`, `HKLM\...\Uninstall\Volundex`, machine `PATH`, All Users Start Menu | Yes | Intune Win32 app, SCCM application, golden image |
 | **Per-machine — NSIS setup** (`dist\volundex-setup-1.1.0.exe`) | same identity as the MSI: `%ProgramFiles%\Volundex`, same ProductCode/ARP row, `/S` silent | Yes (`requireAdministrator`) | vendors that prefer a classic setup.exe |
 
-All routes copy the same two programs. `VolundexApp.exe` (about 0.4 MB) only opens the app window; `volundex.exe` (about 6 MB)
+All routes copy the same two programs. `VolundexApp.exe` (about 0.4 MB) only opens the app window; `volundex.exe` (about 7 MB)
 does the work. The installers add no service, scheduled task, driver or shell extension; `volundex service install` and
 `volundex schedule` are separate choices per computer. What was tested on the current packages, with their hashes, is in the
 [test report](../docs/RELEASE-RUN.md).

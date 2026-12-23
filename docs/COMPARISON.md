@@ -110,7 +110,7 @@ number for 1 thread on all of `C:` is one run.
   and compare from scripts, and collect metrics with Prometheus.
 - **Scans that last.** A saved scan is a documented format. `volundex diff` shows what grew, whichever method made the
   two scans, and an old scan can be opened or exported again without the drive.
-- **Small and open.** One program file of about 6 MB, no runtime, and source code that you can read before you give it
+- **Small and open.** One program file of about 7 MB, no runtime, and source code that you can read before you give it
   administrator rights.
 
 ## Where the others are ahead

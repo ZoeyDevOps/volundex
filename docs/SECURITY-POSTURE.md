@@ -184,7 +184,7 @@ or cloud-sync policy.
 
 | Property | Value |
 |---|---|
-| Installer payload | `volundex.exe` (6 MB) and the small launcher `VolundexApp.exe`, plus licence and readme. The packages are 2 to 3 MB |
+| Installer payload | `volundex.exe` (7 MB) and the small launcher `VolundexApp.exe`, plus licence and readme. The packages are 2 to 3 MB |
 | Runtime dependencies | **None.** Static C++ runtime; no VC++ redistributable, no .NET, no Electron, no Node, no WebView2 |
 | Processes | One, on demand: `volundex.exe`. `VolundexApp.exe` only starts it and ends. The app has no console window; it ends by itself when its last window is closed. Nothing resident, no tray icon, no service |
 | Memory | Proportional to node count: measured 131.8 B per entry resident plus peak overhead on a 3.38 M-node scan (a 2.4 M-file volume measured ~250 MB) |

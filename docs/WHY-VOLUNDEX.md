@@ -14,7 +14,7 @@ anywhere. And it is free, for one computer and for all of them.
 |---|---|---|
 | Full `C:` scan in [our test](COMPARISON.md#speed-measured) | 2.8 s | 44.4 s |
 | Price | Free | From €41 per user a year |
-| Size | One file of 6 MB | An installed application of 77 MB |
+| Size | One file of 7 MB | An installed application of 77 MB |
 | Can delete files | Only an administrator, in a mode that is off by default and that you can forbid | Yes |
 | Web API and Prometheus metrics | Yes | No |
 | Open source | Yes, Apache 2.0 | No |
