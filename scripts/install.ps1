@@ -38,7 +38,7 @@
     .\scripts\install.ps1 -ContextMenu
 
 .EXAMPLE
-    .\scripts\install.ps1 -Source C:\build\volundex.exe -Version 1.0.0
+    .\scripts\install.ps1 -Source C:\build\volundex.exe -Version 1.1.0
 
 .EXAMPLE
     .\scripts\install.ps1 -Uninstall

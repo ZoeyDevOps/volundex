@@ -294,7 +294,7 @@ jobs:
           $names = @($doc.components | ForEach-Object { $_.name })
           Write-Host "SBOM components: $($names -join ', ')"
 
-          # tools/sbom.py pins its artefact paths to the 1.0.0 filenames. If a
+          # tools/sbom.py pins its artefact paths to the 1.1.0 filenames. If a
           # future version does not update them, the BOM still parses but ships
           # without hashes for the installers - worth a warning, not a blocked
           # release, because the fix is a one-line edit in tools/.

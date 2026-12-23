@@ -13,10 +13,10 @@
 #pragma once
 
 #define VOLUNDEX_VERSION_MAJOR 1
-#define VOLUNDEX_VERSION_MINOR 0
+#define VOLUNDEX_VERSION_MINOR 1
 #define VOLUNDEX_VERSION_PATCH 0
 
-// "1.0.0", built from the numbers above so the string cannot drift from them.
+// "1.1.0", built from the numbers above so the string cannot drift from them.
 // A string literal, not a std::string, so this header stays dependency-free and
 // may be included from any translation unit.
 #define VOLUNDEX_STRINGIFY_(x) #x

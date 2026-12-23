@@ -46,9 +46,9 @@ LIVE_PATHS = [
     "build-cli/volundex.exe",
     "build2/volundex.exe",
     "build2/VolundexApp.exe",
-    "dist/volundex-1.0.0.msi",
-    "dist/volundex-setup-1.0.0.exe",
-    "dist/volundex-1.0.0.sbom.json",
+    "dist/volundex-1.1.0.msi",
+    "dist/volundex-setup-1.1.0.exe",
+    "dist/volundex-1.1.0.sbom.json",
     "sbom/volundex.cdx.json",
     "installer/bin/volundex-path.exe",
     "web/index.html",
@@ -62,8 +62,8 @@ LIVE_PATHS = [
 # and SHA-256). They are optional: a Windows-only checkout without linux/dist
 # must not fail the truth gate for their absence.
 OPTIONAL_LIVE_PATHS = [
-    "linux/dist/volundex_1.0.0_amd64.deb",
-    "linux/dist/volundex-1.0.0-linux-x86_64.tar.gz",
+    "linux/dist/volundex_1.1.0_amd64.deb",
+    "linux/dist/volundex-1.1.0-linux-x86_64.tar.gz",
 ]
 
 # Known previous-build values retained as history in active docs. A match is accepted
@@ -98,7 +98,7 @@ DATE_WINDOW_RE = re.compile(
     r"(\d{4}-\d{2}-\d{2})?\s*\(?\s*(\d{2}:\d{2})[\u2013-](\d{2}:\d{2}) CET", re.I)
 WINDOW_PATH_NAMES = (
     "build-cli/volundex.exe", "build2/volundex.exe",
-    "dist/volundex-1.0.0.msi", "dist/volundex-setup-1.0.0.exe", "dist/volundex-1.0.0.sbom.json",
+    "dist/volundex-1.1.0.msi", "dist/volundex-setup-1.1.0.exe", "dist/volundex-1.1.0.sbom.json",
 )
 COUNT_RE = re.compile(
     r"\b(?:(?P<n1>(?:\d{1,3}(?:,\d{3})+|\d{3,4}))[\s-]+"

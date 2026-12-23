@@ -165,7 +165,7 @@ service restart is needed; new launches pick it up.
 3. Check one computer with `gpupdate` and `volundex settings show`: each setting reports `source: policy`.
 
 Intune imports the same two files through **Devices → Configuration profiles → Create profile → Templates →
-Administrative Templates → Import ADMX** (platform Windows 10 and later). Not exercised in the 1.0.0 evidence: the
+Administrative Templates → Import ADMX** (platform Windows 10 and later). Not exercised in the 1.1.0 evidence: the
 template has been checked by `tools/check_admx.py`, not in a tenant. The texts are in English; the editor
 falls back to them in every language. Setting a policy back to *Not configured* removes the value again.
 

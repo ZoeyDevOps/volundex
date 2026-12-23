@@ -1,5 +1,6 @@
 // Volundex - `selftest`: the checks of the program as a whole
 // SPDX-License-Identifier: Apache-2.0
+#include "delete.h"
 #include "cli.h"
 #include "pattern.h"
 #include "benchmark.h"
@@ -2429,7 +2430,7 @@ bool cleanup_selftest(std::string& report) {
     return ok;
 }
 
-int cmd_selftest() {
+int cmd_selftest(const Args& a) {
     // stdout is block-buffered when redirected, so a crash would take the
     // whole report with it; the suite must survive redirection.
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -2469,6 +2470,7 @@ int cmd_selftest() {
         {"eventlog",  eventlog_selftest},
         {"runsettings", runsettings_selftest},
         {"audit",     audit_selftest},
+        {"delete",    del::delete_selftest},
         {"loglevel",  loglevel_selftest},
         {"zipwrite",  zipwrite_selftest},
         {"print",     print_selftest},
@@ -2488,16 +2490,27 @@ int cmd_selftest() {
         {"cli",       cli_selftest},
         {"source",    scan_source_selftest},
     };
+    std::vector<std::string> wanted;
+    if (!a.path.empty()) wanted.push_back(wide_to_utf8(a.path));
+    for (const std::string& s : a.all("_extra")) wanted.push_back(s);
+    for (const std::string& w : wanted) {
+        if (std::any_of(std::begin(suites), std::end(suites), [&](const Suite& s) { return w == s.name; })) continue;
+        std::string names;
+        for (const Suite& s : suites) names += std::string(names.empty() ? "" : " ") + s.name;
+        fprintf(stderr, "error: no selftest group \"%s\"; the groups are: %s\n", w.c_str(), names.c_str());
+        return 2;
+    }
     std::string all;
     bool ok = true;
     for (const Suite& s : suites) {
+        if (!wanted.empty() && std::find(wanted.begin(), wanted.end(), s.name) == wanted.end()) continue;
         std::string out;
         bool r = s.fn(out);
         if (!r) fprintf(stderr, "selftest group failed: %s\n", s.name);
         ok = ok && r;
         all += out;
     }
-    ok = cleanup_selftest(all) && ok;
+    if (wanted.empty()) ok = cleanup_selftest(all) && ok;
     printf("\n%s%s\n", all.c_str(), ok ? "ALL TESTS PASSED" : "FAILURES PRESENT");
     return ok ? 0 : 1;
 }

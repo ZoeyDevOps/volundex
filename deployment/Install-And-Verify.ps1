@@ -1,7 +1,7 @@
 # One-shot: remove any installed Volundex, install the stripped MSI, read ARP back.
 $ErrorActionPreference = 'Continue'
-$msi  = Join-Path (Split-Path -Parent $PSScriptRoot) 'dist\volundex-1.0.0.msi'
-$code = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}'
+$msi  = Join-Path (Split-Path -Parent $PSScriptRoot) 'dist\volundex-1.1.0.msi'
+$code = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}'
 $log  = Join-Path $env:TEMP 'volundex-install-verify.log'
 $pass = 0; $fail = 0
 function Say($s) { Add-Content -Path $log -Value $s -Encoding UTF8 }

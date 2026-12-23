@@ -14,7 +14,7 @@ body:
     attributes:
       label: Volundex version
       description: Run `volundex --version`, or look at the bottom right of the app.
-      placeholder: Volundex 1.0.0
+      placeholder: Volundex 1.1.0
     validations:
       required: true
   - type: dropdown

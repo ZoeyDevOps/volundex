@@ -286,7 +286,7 @@ jobs:
           cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-linux --parallel
           ./build-linux/volundex --version | tee version.txt
-          grep -qx 'Volundex 1.0.0' version.txt
+          grep -qx 'Volundex 1.1.0' version.txt
 
       - name: Run the self-test suite
         run: |
@@ -346,7 +346,7 @@ jobs:
       - name: Build the .deb and the .tar.gz
         run: |
           bash linux/build-in-docker.sh --in-container --package-only
-          sha256sum linux/dist/volundex_1.0.0_amd64.deb linux/dist/volundex-1.0.0-linux-x86_64.tar.gz \
+          sha256sum linux/dist/volundex_1.1.0_amd64.deb linux/dist/volundex-1.1.0-linux-x86_64.tar.gz \
               > volundex-linux.sha256
           cat volundex-linux.sha256
 
@@ -355,11 +355,11 @@ jobs:
       # exercised on the distribution it targets.
       - name: Install the .deb and run the installed binary
         run: |
-          sudo apt-get install -y ./linux/dist/volundex_1.0.0_amd64.deb
+          sudo apt-get install -y ./linux/dist/volundex_1.1.0_amd64.deb
           test -x /usr/bin/volundex
           test -f /usr/lib/systemd/system/volundex.service
           test -f /usr/share/man/man1/volundex.1
-          /usr/bin/volundex --version | grep -qx 'Volundex 1.0.0'
+          /usr/bin/volundex --version | grep -qx 'Volundex 1.1.0'
           /usr/bin/volundex selftest > installed-selftest.log 2>&1
           tail -n 3 installed-selftest.log
 
@@ -369,8 +369,8 @@ jobs:
         with:
           name: volundex-linux-x86_64
           path: |
-            linux/dist/volundex_1.0.0_amd64.deb
-            linux/dist/volundex-1.0.0-linux-x86_64.tar.gz
+            linux/dist/volundex_1.1.0_amd64.deb
+            linux/dist/volundex-1.1.0-linux-x86_64.tar.gz
             volundex-linux.sha256
             selftest.log
             installed-selftest.log

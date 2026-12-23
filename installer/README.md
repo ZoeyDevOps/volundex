@@ -21,7 +21,7 @@ rollback) is `docs\ENTERPRISE-INSTALL.md`; this file is the build-side summary.
 * a Start Menu folder `Volundex`; the `Volundex` shortcut runs
   `VolundexApp.exe`, which opens the app without a console window
 * an uninstall entry under
-  `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}`,
+  `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}`,
   with `DisplayName`, `DisplayVersion`, `Publisher`, `DisplayIcon`,
   `InstallLocation` and the standard `ModifyPath` / `UninstallString`
 * **optionally** the install folder appended to the **system** PATH
@@ -40,8 +40,8 @@ touched by either installer or by uninstall.
 
 * **UpgradeCode** (fixed, never change): `F707E891-D18F-4C33-803E-E0BF16A31C2E`.
   It is how a newer package finds and removes the older one.
-* **ProductCode** (fixed per version): `{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}`
-  for 1.0.0, derived (UUIDv5) so a rebuild of the same version produces the same
+* **ProductCode** (fixed per version): `{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}`
+  for 1.1.0, derived (UUIDv5) so a rebuild of the same version produces the same
   code. The NSIS setup uses the same GUID as its uninstall key, so the two
   packages are one product to Add/Remove Programs and to a detection rule.
 * `MajorUpgrade Schedule="afterInstallValidate" AllowSameVersionUpgrades="yes"`
@@ -67,7 +67,7 @@ overridden in source (duplicate symbol), so:
 
 Result on an installed machine: Settings → Apps → Volundex shows **Modify** and
 **Uninstall**; Modify opens MaintenanceWelcomeDlg → MaintenanceTypeDlg
-(Change / Repair / Remove); `msiexec /fomus volundex-1.0.0.msi /qn` repairs.
+(Change / Repair / Remove); `msiexec /fomus volundex-1.1.0.msi /qn` repairs.
 
 ## PATH handling
 
@@ -128,7 +128,7 @@ python installer\tools\make_license_rtf.py   # Apache-2.0 text -> RTF for WixUI
 
 ## Signing
 
-The current 1.0.0 artefacts are unsigned. A signed release is built by the
+The current 1.1.0 artefacts are unsigned. A signed release is built by the
 pipeline itself, never by signing `dist\` afterwards. Signing only the two
 packages would leave the program that actually runs (`volundex.exe`), the PATH
 helper and the NSIS uninstaller unsigned inside signed wrappers, and

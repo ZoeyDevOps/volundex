@@ -7,8 +7,8 @@
 #      MSI and the NSIS setup honour:
 #
 #   HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\
-#     {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}
-#       DisplayVersion = 1.0.0
+#     {A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}
+#       DisplayVersion = 1.1.0
 #       InstallLocation\..\volundex.exe must exist
 #
 #      The MSI (x64 package, ALLUSERS=1) writes that key under its ProductCode,
@@ -19,7 +19,7 @@
 #      writes instead - that installer never writes the ProductCode key:
 #
 #   HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex
-#     DisplayVersion = 1.0.0
+#     DisplayVersion = 1.1.0
 #     InstallLocation = C:\Program Files\Volundex
 #
 #      It is read only when the ProductCode key is absent (a fallback), and the
@@ -36,9 +36,9 @@
 #
 # A manual registry-based Intune rule is equivalent:
 #   Path:   HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\
-#           {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}
+#           {A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}
 #   Value:  DisplayVersion
-#   Equals: 1.0.0
+#   Equals: 1.1.0
 #
 # The ProductCode is version-derived (uuid5(dns, "dendro.permachine.x64:<v>"),
 # see installer\Product.wxs); ship 1.0.1 and BOTH this script's defaults and the
@@ -48,8 +48,8 @@
 # Usage:  Detect-Volundex.ps1                              (defaults below)
 #         Detect-Volundex.ps1 -ProductCode {33EAA486-...} -Version 1.0.1
 param(
-    [string]$ProductCode = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}',
-    [string]$Version = '1.0.0'
+    [string]$ProductCode = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}',
+    [string]$Version = '1.1.0'
 )
 $ErrorActionPreference = 'SilentlyContinue'
 

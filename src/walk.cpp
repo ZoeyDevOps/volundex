@@ -444,6 +444,12 @@ void enumerate(Ctx& c, Job& job, PFN_NtQueryDirectoryFile query, std::vector<cha
             // workers cannot both start the same subtree.
             std::lock_guard<std::mutex> g(c.heavy);
             uint32_t seen = 0;
+            // The parent's list has an older date for a folder until someone
+            // opens it. The handle has the true one, and it is already here.
+            if (!job.follow && job.node < c.tree->nodes.size())
+                c.tree->nodes[job.node].mtime =
+                    filetime_to_unix((LONGLONG)(((uint64_t)info.ftLastWriteTime.dwHighDateTime << 32) |
+                                                info.ftLastWriteTime.dwLowDateTime));
             try {
                 already = c.visited.claim(dir_id, vol, 0, seen);
             } catch (const std::bad_alloc&) {

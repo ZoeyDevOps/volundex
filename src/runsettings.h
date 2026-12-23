@@ -144,12 +144,15 @@ struct PolicySettings {
     bool has_schedule_minutes = false;  long long schedule_minutes = 0;
     // Whether `serve` may bind a non-loopback address. Default deny.
     bool has_allow_bind = false;        bool allow_bind = false;
+    bool has_allow_delete = false;      bool allow_delete = true;
+    bool has_allow_permanent_delete = false; bool allow_permanent_delete = true;
 
     bool any() const {
         return has_engine || has_threads || has_priority || has_excludes ||
                has_only_ext || has_only_newer || has_only_owner ||
                has_only_archive_bit || has_max_depth || has_eventlog ||
-               has_schedule_minutes || has_allow_bind;
+               has_schedule_minutes || has_allow_bind || has_allow_delete ||
+               has_allow_permanent_delete;
     }
 };
 
@@ -199,6 +202,8 @@ struct PolicyEffective {
     RunSettings values;
     int max_depth = 0;
     bool allow_bind = false;             // default deny
+    bool allow_delete = true;            // policy can only take it away
+    bool allow_permanent_delete = true;  // false too when allow_delete is false
     std::map<std::string, std::string> source;   // canonical key -> policy|user|default
 };
 

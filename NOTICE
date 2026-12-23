@@ -30,12 +30,12 @@ In volundex (Linux packages)
   Texts: /usr/share/common-licenses on Debian and Ubuntu, and
   https://www.gnu.org/licenses/
 
-In volundex-setup-1.0.0.exe
+In volundex-setup-1.1.0.exe
   * the installer engine of NSIS 3.10, Copyright (C) 1999-2023 Contributors,
     zlib/libpng licence (text below), with its LZMA module under the Common
     Public License 1.0, https://opensource.org/license/cpl1-0-txt
 
-In volundex-1.0.0.msi
+In volundex-1.1.0.msi
   * the dialogs of the WiX Toolset 3.14.1, Copyright (c) .NET Foundation and
     contributors, Microsoft Reciprocal License,
     https://opensource.org/license/ms-rl-html

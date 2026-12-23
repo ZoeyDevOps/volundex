@@ -6,12 +6,12 @@
 # Log: %TEMP%\volundex-elevated-appinuse.log, with PACKAGE-HEADER hashes and a RESULT line.
 $ErrorActionPreference = 'Continue'
 $root  = Split-Path -Parent $PSScriptRoot
-$msi   = Join-Path $root 'dist\volundex-1.0.0.msi'
-$setup = Join-Path $root 'dist\volundex-setup-1.0.0.exe'
+$msi   = Join-Path $root 'dist\volundex-1.1.0.msi'
+$setup = Join-Path $root 'dist\volundex-setup-1.1.0.exe'
 $want  = @{ 'volundex.exe' = (Join-Path $root 'build2\volundex.exe'); 'VolundexApp.exe' = (Join-Path $root 'build2\VolundexApp.exe') }
 $pf    = Join-Path $env:ProgramFiles 'Volundex'
 $exe   = Join-Path $pf 'volundex.exe'
-$code  = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}'
+$code  = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}'
 $arp   = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$code"
 $menu  = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Volundex\Volundex.lnk'
 $log   = Join-Path $env:TEMP 'volundex-elevated-appinuse.log'

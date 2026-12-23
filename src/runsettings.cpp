@@ -516,7 +516,8 @@ bool runsettings_write_text(const std::string& path, const std::string& text,
 // ------------------------------------------------------------ machine policy
 // The policy schema is a deliberately small, safe subset of the settings
 // schema: fields that can only restrict a run (filters, resource limits,
-// logging) plus allow-bind, whose default is deny. Keys that could redirect
+// logging), allow-bind, whose default is deny, and the two switches that take
+// deleting away (allow-delete, allow-permanent-delete). Keys that could redirect
 // output, read arbitrary targets or expand the surface (targets, export,
 // include-meta, follow-reparse, no-dedupe, log-level) are rejected as unknown.
 namespace {
@@ -524,7 +525,8 @@ namespace {
 const char* const kPolicyKeys[] = {
     "version", "engine", "threads", "priority", "exclude", "only-ext",
     "only-newer", "only-owner", "only-archive-bit", "max-depth", "eventlog",
-    "schedule-minutes", "allow-bind", "allow-remote",
+    "schedule-minutes", "allow-bind", "allow-remote", "allow-delete",
+    "allow-permanent-delete",
 };
 
 bool is_policy_key(const std::string& k) {
@@ -622,6 +624,14 @@ bool build_policy(const JsonValue& root, PolicySettings& out, std::string& err) 
     if (const JsonValue* v = root.find("allow-bind")) {
         if (!j_bool(*v, "allow-bind", s.allow_bind, err)) return false;
         s.has_allow_bind = true;
+    }
+    if (const JsonValue* v = root.find("allow-delete")) {
+        if (!j_bool(*v, "allow-delete", s.allow_delete, err)) return false;
+        s.has_allow_delete = true;
+    }
+    if (const JsonValue* v = root.find("allow-permanent-delete")) {
+        if (!j_bool(*v, "allow-permanent-delete", s.allow_permanent_delete, err)) return false;
+        s.has_allow_permanent_delete = true;
     }
     if (const JsonValue* v = root.find("allow-remote")) {
         bool ar = false;
@@ -918,6 +928,12 @@ bool policy_read_registry(PolicySettings& out, std::string& err) {
                 err = where + ": conflicts with another allow-bind/allow-remote value";
                 ok = false;
             } else { s.allow_bind = b; s.has_allow_bind = true; }
+        } else if (key == "allow-delete" || key == "allow-permanent-delete") {
+            bool b = false;
+            std::string why;
+            if (!reg_as_bool(type, data, b, why)) { err = where + ": " + why; ok = false; }
+            else if (key == "allow-delete") { s.allow_delete = b; s.has_allow_delete = true; }
+            else { s.allow_permanent_delete = b; s.has_allow_permanent_delete = true; }
         }
     }
     RegCloseKey(k);
@@ -951,6 +967,14 @@ void policy_merge(PolicySettings& dst, const PolicySettings& src) {
         dst.has_schedule_minutes = true;
     }
     if (src.has_allow_bind) { dst.allow_bind = src.allow_bind; dst.has_allow_bind = true; }
+    if (src.has_allow_delete) {
+        dst.allow_delete = src.allow_delete;
+        dst.has_allow_delete = true;
+    }
+    if (src.has_allow_permanent_delete) {
+        dst.allow_permanent_delete = src.allow_permanent_delete;
+        dst.has_allow_permanent_delete = true;
+    }
 }
 
 } // namespace
@@ -1164,6 +1188,8 @@ void policy_resolve(const RunSettings& user, const PolicySettings& pol,
         out.source[k] = runsettings_key_set(user, k) ? "user" : "default";
     out.source["max-depth"] = "default";
     out.source["allow-bind"] = "default";
+    out.source["allow-delete"] = "default";
+    out.source["allow-permanent-delete"] = "default";
 
     ScanProfile& p = out.values.profile;
     if (pol.has_engine) { p.engine = pol.engine; out.source["engine"] = "policy"; }
@@ -1195,6 +1221,13 @@ void policy_resolve(const RunSettings& user, const PolicySettings& pol,
     } else {
         out.allow_bind = false;   // default deny
     }
+    // Deleting is off until someone turns on Admin mode, whatever these say. They
+    // can only take it away: the default is "allowed", never "on".
+    out.allow_delete = !pol.has_allow_delete || pol.allow_delete;
+    if (pol.has_allow_delete) out.source["allow-delete"] = "policy";
+    out.allow_permanent_delete =
+        out.allow_delete && (!pol.has_allow_permanent_delete || pol.allow_permanent_delete);
+    if (pol.has_allow_permanent_delete) out.source["allow-permanent-delete"] = "policy";
 }
 
 // ------------------------------------------------------------------- selftest

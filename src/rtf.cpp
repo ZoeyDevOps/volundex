@@ -13,6 +13,7 @@
 #include "rtf.h"
 #include "report.h"
 #include "common.h"
+#include "volundex_version.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -96,7 +97,7 @@ std::string report_rtf(const Tree& t, const ReportMeta& m, const ReportOptions& 
     out += "\\pard\\ql\\sa180{\\b\\fs32\\f1 " + rtf_escape(title) + "}\\par";
     out += "\\pard\\ql\\sa60\\fs16\\f1\\cf1 " + rtf_escape(m.root) +
            " \\bullet scanned " + rtf_escape(iso8601(m.scanned_unix)) +
-           " by Volundex 1.0.0 (" + rtf_escape(m.engine) + ", " +
+           " by Volundex " VOLUNDEX_VERSION " (" + rtf_escape(m.engine) + ", " +
            rtf_escape(m.host) + ")\\par";
     if (!o.is_default())
         out += "\\pard\\ql\\sa60\\fs16\\f1\\cf1 Selection: " +

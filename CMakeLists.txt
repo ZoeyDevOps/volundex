@@ -128,6 +128,9 @@ add_executable(volundex
     src/vhd.cpp
     src/shares.cpp
     src/watch.cpp
+    src/delete_rules.cpp
+    src/delete.cpp
+    src/delete_selftest.cpp
     src/vss.cpp
     "${ASSET_CPP}"
     "${VOLUNDEX_RES_RC}")

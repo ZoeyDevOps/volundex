@@ -6,8 +6,8 @@ their SHA-256 digests and byte sizes; the docs pin those values in many
 places.  This tool closes that loop:
 
 1. hashes ``build2/volundex.exe`` (and checks it against ``build-cli``),
-   ``dist/volundex-1.0.0.msi``, ``dist/volundex-setup-1.0.0.exe`` and
-   ``dist/volundex-1.0.0.sbom.json``, plus the launcher, helper and embedded web files;
+   ``dist/volundex-1.1.0.msi``, ``dist/volundex-setup-1.1.0.exe`` and
+   ``dist/volundex-1.1.0.sbom.json``, plus the launcher, helper and embedded web files;
 2. reads the previous pinned set from ``tools/pins.json``;
 3. rewrites every stale full hash, 8-char prefix (``xxxxxxxx...``, including
    the ``xxxxxxxx...xxxxxx`` form), comma-formatted size and bare size in the
@@ -46,9 +46,9 @@ MAX_HISTORY = 32
 
 ARTIFACTS = [
     ("exe", "build2/volundex.exe"),
-    ("msi", "dist/volundex-1.0.0.msi"),
-    ("setup", "dist/volundex-setup-1.0.0.exe"),
-    ("sbom", "dist/volundex-1.0.0.sbom.json"),
+    ("msi", "dist/volundex-1.1.0.msi"),
+    ("setup", "dist/volundex-setup-1.1.0.exe"),
+    ("sbom", "dist/volundex-1.1.0.sbom.json"),
     ("launcher", "build2/VolundexApp.exe"),
     ("helper", "installer/bin/volundex-path.exe"),
     ("page", "web/index.html"),

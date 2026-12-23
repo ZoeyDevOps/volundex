@@ -212,7 +212,7 @@ Live entries are measured elevated ([test report](RELEASE-RUN.md)). Register the
 | Path | Created by | Removed by uninstall? |
 |---|---|---|
 | `%ProgramFiles%\Volundex\` (`volundex.exe`, `LICENSE`, `NOTICE`, `README.md`; NSIS also `uninstall.exe`) | Installer | Yes |
-| `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` | MSI and NSIS (same key) | Yes |
+| `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}` | MSI and NSIS (same key) | Yes |
 | `HKLM\SOFTWARE\TheVolundexAuthors\Volundex` (NSIS `InstallDir`/`Version`; MSI `PathEntry`/`StartMenu` markers) | Installer | NSIS yes; MSI markers removed with components |
 | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex` | **Script route only** (`Install-Volundex.ps1`), not the MSI/NSIS | Script uninstaller |
 | All-users Start Menu `Volundex` folder | Installer | Yes |
@@ -278,7 +278,7 @@ Ordered, least destructive first:
 3. **Remove the Event Log source key** if registered (above). It is not removed by uninstall.
 4. **Remove the context menu** if registered: `volundex --unregister-context-menu` (add `--machine`
    for the HKLM form).
-5. **Uninstall** the package: `msiexec /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /qn /norestart`
+5. **Uninstall** the package: `msiexec /x "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /qn /norestart`
    (or `"C:\Program Files\Volundex\uninstall.exe" /S` for NSIS).
 6. **Purge user data** if the incident requires it: delete `%LOCALAPPDATA%\Volundex` for each
    user **and** `C:\Windows\System32\config\systemprofile\AppData\Local\Volundex` (System-context
@@ -307,7 +307,7 @@ Ordered, least destructive first:
 | `history.tsv` growth / new root paths | Shows what a user scanned and when (now CLI **and** API scans) | File integrity monitoring + content review (it is plaintext TSV) |
 | New files in `%LOCALAPPDATA%\Volundex\snapshots` or export destinations | Snapshots/exports are plaintext inventories | FIM; DLP/egress rules on `.volundex` and report files |
 | New scheduled tasks matching `*Volundex*` | Persistence via `volundex schedule` | Task Scheduler inventory |
-| Changes to `%ProgramFiles%\Volundex` or `HKLM\...\Uninstall\{7F37B45B-…}` outside a deployment window | Tampering or unexpected install | FIM / Intune app inventory diff |
+| Changes to `%ProgramFiles%\Volundex` or `HKLM\...\Uninstall\{A1D5ADE1-…}` outside a deployment window | Tampering or unexpected install | FIM / Intune app inventory diff |
 | Unsigned `volundex.exe` on an endpoint | Integrity not established by signature | Hash allowlist with the hashes from `SHA256SUMS`; renew it for every version |
 | WDAC/AppLocker/Defender events | Blocked or quarantined Volundex | Windows event forwarding; unsigned binary may be blocked by publisher rules |
 

@@ -3,9 +3,9 @@
 
 Usage
 -----
-    python3 tools/sbom.py --out dist/volundex-1.0.0.sbom.json
+    python3 tools/sbom.py --out dist/volundex-1.1.0.sbom.json
     python3 tools/sbom.py > sbom/volundex.cdx.json
-    python3 tools/sbom.py --verify dist/volundex-1.0.0.sbom.json
+    python3 tools/sbom.py --verify dist/volundex-1.1.0.sbom.json
 
 Standard library only (argparse, datetime, hashlib, json, pathlib, sys,
 uuid), no network access, no third-party packages. Runs on Python 3.8+.
@@ -34,16 +34,16 @@ Two installers ship. They are not interchangeable, and the BOM says so on
 every component, because "which package do I deploy?" is the first question a
 fleet engineer asks and the two answers differ:
 
-``dist/volundex-1.0.0.msi``
+``dist/volundex-1.1.0.msi``
     WiX 3.14 per-machine package. ``ALLUSERS=1``, ``ProgramFiles64Folder``,
     product registered for the whole machine under
     ``HKLM\\...\\Uninstall\\{ProductCode}``; installing prompts for
     elevation. ProductCode and UpgradeCode are pinned constants (see
-    ``MSI_PRODUCT_CODE`` / ``MSI_UPGRADE_CODE`` below), so a rebuilt 1.0.0 is
+    ``MSI_PRODUCT_CODE`` / ``MSI_UPGRADE_CODE`` below), so a rebuilt 1.1.0 is
     the same product to Intune, SCCM and Windows Installer. This is the
     estate-deployment artefact.
 
-``dist/volundex-setup-1.0.0.exe``
+``dist/volundex-setup-1.1.0.exe``
     NSIS 3.10 per-machine setup. ``RequestExecutionLevel admin`` (embedded
     manifest ``requestedExecutionLevel level="requireAdministrator"``): UAC prompt,
     installs to ``%ProgramFiles%\\Volundex`` and writes the HKLM uninstall key
@@ -91,7 +91,7 @@ accident:
 
 ``--out`` runs the same check against the file it just wrote, so a generation
 step cannot leave a mismatched BOM behind. ``--verify`` without a path checks
-``dist/volundex-1.0.0.sbom.json``.
+``dist/volundex-1.1.0.sbom.json``.
 
 No developer-local paths
 ------------------------
@@ -128,11 +128,11 @@ from pathlib import Path
 
 SPEC_VERSION = "1.5"
 PRODUCT = "Volundex"
-VERSION = "1.0.0"
-PURL = "pkg:generic/volundex@1.0.0"
+VERSION = "1.1.0"
+PURL = "pkg:generic/volundex@1.1.0"
 ROOT = Path(__file__).resolve().parent.parent
 CHUNK = 1024 * 1024
-DEFAULT_SBOM = "dist/volundex-1.0.0.sbom.json"
+DEFAULT_SBOM = "dist/volundex-1.1.0.sbom.json"
 
 # Pinned identities of the per-machine MSI. These are read back from the built
 # package's Property table (dark.exe unpack or a Windows Installer COM
@@ -140,7 +140,7 @@ DEFAULT_SBOM = "dist/volundex-1.0.0.sbom.json"
 # ProductCode is derived from uuid5(DNS, "dendro.permachine.x64:<version>") and
 # must stay stable for a given version; UpgradeCode is the product lineage and
 # must never change.
-MSI_PRODUCT_CODE = "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}"
+MSI_PRODUCT_CODE = "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}"
 MSI_UPGRADE_CODE = "{F707E891-D18F-4C33-803E-E0BF16A31C2E}"
 
 # ---------------------------------------------------------------------------
@@ -152,7 +152,7 @@ MSI_UPGRADE_CODE = "{F707E891-D18F-4C33-803E-E0BF16A31C2E}"
 # ---------------------------------------------------------------------------
 ARTEFACTS = [
     (
-        "dist/volundex-1.0.0.msi",
+        "dist/volundex-1.1.0.msi",
         "Windows Installer package (WiX 3.14, per-machine, elevated)",
         "Per-machine MSI produced by installer/build-installers.ps1 with "
         "candle/light 3.14.1.8722. ALLUSERS=1, Directory INSTALLDIR under "
@@ -180,11 +180,11 @@ ARTEFACTS = [
                 "volundex:optional-features",
                 "PathFeature (Level 1000, off by default; msiexec ... ADDLOCAL=PathFeature)",
             ),
-            ("volundex:signed", "false - unsigned at 1.0.0"),
+            ("volundex:signed", "false - unsigned at 1.1.0"),
         ],
     ),
     (
-        "dist/volundex-setup-1.0.0.exe",
+        "dist/volundex-setup-1.1.0.exe",
         "NSIS 3.10 setup executable (per-machine, elevated)",
         "Self-extracting per-machine installer produced by makensis 3.10 "
         "(Unicode) from installer/volundex.nsi. RequestExecutionLevel admin, and "
@@ -200,13 +200,13 @@ ARTEFACTS = [
             ("volundex:install-location", "%ProgramFiles%\\Volundex"),
             (
                 "volundex:uninstall-key",
-                "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}",
+                "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}",
             ),
             (
                 "volundex:optional-components",
                 "PATH section (optional, off by default — Section /o; enable in the wizard checkbox or /ADD_PATH) and Desktop shortcut (off by default)",
             ),
-            ("volundex:signed", "false - unsigned at 1.0.0"),
+            ("volundex:signed", "false - unsigned at 1.1.0"),
         ],
     ),
     (
@@ -214,10 +214,10 @@ ARTEFACTS = [
         "Portable single-file executable",
         "The product itself: Release build, statically linked C/C++ runtime, "
         "symbols stripped, no external data files. Carries a VERSIONINFO "
-        "resource (FileVersion and ProductVersion 1.0.0), which both "
+        "resource (FileVersion and ProductVersion 1.1.0), which both "
         "installers read their version from. Runs from any directory and "
         "writes nothing unless asked to.",
-        [("volundex:versioninfo", "FileVersion 1.0.0, ProductVersion 1.0.0")],
+        [("volundex:versioninfo", "FileVersion 1.1.0, ProductVersion 1.1.0")],
     ),
     (
         "build2/VolundexApp.exe",
@@ -226,7 +226,7 @@ ARTEFACTS = [
         "desktop shortcut and Explorer run. It starts volundex.exe from its own "
         "folder without a console window, waits until that is ready and ends. "
         "It opens no network connection and reads no user files.",
-        [("volundex:versioninfo", "FileVersion 1.0.0, ProductVersion 1.0.0")],
+        [("volundex:versioninfo", "FileVersion 1.1.0, ProductVersion 1.1.0")],
     ),
     (
         "installer/bin/volundex-path.exe",
@@ -249,7 +249,7 @@ WEB_ASSETS = [
 ]
 
 # Build-time only. Versions are those observed on the machine that produced
-# the 1.0.0 artefacts; bump them when the release toolchain moves. None of
+# the 1.1.0 artefacts; bump them when the release toolchain moves. None of
 # these is redistributed, and no local path is recorded: re-derive a version
 # by running the tool (``dark.exe``, ``makensis /VERSION``, ``clang++
 # --version``, ``cmake --version``, ``ninja --version``).
@@ -275,13 +275,13 @@ TOOLCHAIN = [
     (
         "WiX Toolset",
         "3.14.1.8722",
-        "candle.exe and light.exe, used only to link dist/volundex-1.0.0.msi. "
+        "candle.exe and light.exe, used only to link dist/volundex-1.1.0.msi. "
         "Also recorded in the MSI's summary information as the creating tool.",
     ),
     (
         "NSIS",
         "3.10 (Unicode)",
-        "makensis.exe, used only to build dist/volundex-setup-1.0.0.exe.",
+        "makensis.exe, used only to build dist/volundex-setup-1.1.0.exe.",
     ),
 ]
 
@@ -295,9 +295,9 @@ LINKED = [
     ("mingw-w64 runtime", "llvm-mingw 20261104", "ZPL-2.1", "https://www.mingw-w64.org/",
      ["volundex.exe", "VolundexApp.exe", "volundex-path.exe"]),
     ("NSIS installer engine", "3.10", "Zlib AND CPL-1.0", "https://nsis.sourceforge.io/",
-     ["volundex-setup-1.0.0.exe"]),
+     ["volundex-setup-1.1.0.exe"]),
     ("WiX Toolset dialogs", "3.14.1.8722", "MS-RL", "https://wixtoolset.org/",
-     ["volundex-1.0.0.msi"]),
+     ["volundex-1.1.0.msi"]),
 ]
 
 
@@ -329,7 +329,7 @@ def dependency_graph(components: list) -> list:
         for f in files:
             if f in present:
                 graph.setdefault(present[f], []).append(linked_ref(name))
-    for f in ("volundex-1.0.0.msi", "volundex-setup-1.0.0.exe"):     # both carry the programs
+    for f in ("volundex-1.1.0.msi", "volundex-setup-1.1.0.exe"):     # both carry the programs
         if f in present:
             graph.setdefault(present[f], []).extend(
                 present[x] for x in ("volundex.exe", "VolundexApp.exe", "volundex-path.exe")
@@ -491,7 +491,7 @@ def build_bom() -> dict:
         {
             "name": "volundex:install-scopes",
             "value": (
-                "both volundex-1.0.0.msi and volundex-setup-1.0.0.exe are per-machine "
+                "both volundex-1.1.0.msi and volundex-setup-1.1.0.exe are per-machine "
                 "and require elevation; they share one ProductCode so a single "
                 "detection rule covers either"
             ),
@@ -510,11 +510,11 @@ def build_bom() -> dict:
         },
         {
             "name": "volundex:sbom:regenerate",
-            "value": "python3 tools/sbom.py --out dist/volundex-1.0.0.sbom.json",
+            "value": "python3 tools/sbom.py --out dist/volundex-1.1.0.sbom.json",
         },
         {
             "name": "volundex:sbom:verify",
-            "value": "python3 tools/sbom.py --verify dist/volundex-1.0.0.sbom.json",
+            "value": "python3 tools/sbom.py --verify dist/volundex-1.1.0.sbom.json",
         },
     ]
     for rel in missing:
@@ -685,10 +685,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Generate and verify Volundex's CycloneDX " + SPEC_VERSION + " SBOM.",
         epilog=(
-            "python3 tools/sbom.py --out dist/volundex-1.0.0.sbom.json   "
+            "python3 tools/sbom.py --out dist/volundex-1.1.0.sbom.json   "
             "(writes, then verifies)\n"
             "python3 tools/sbom.py --verify                            "
-            "(checks dist/volundex-1.0.0.sbom.json)"
+            "(checks dist/volundex-1.1.0.sbom.json)"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

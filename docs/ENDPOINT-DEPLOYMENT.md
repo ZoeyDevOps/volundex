@@ -14,14 +14,14 @@ machine: they share the ARP key.
 
 | File | Made with | Scope |
 |---|---|---|
-| `volundex-1.0.0.msi` | WiX 3.14.1.8722 (Windows Installer) | per-machine, elevated |
-| `volundex-setup-1.0.0.exe` | NSIS 3.10 | per-machine, `requireAdministrator` |
+| `volundex-1.1.0.msi` | WiX 3.14.1.8722 (Windows Installer) | per-machine, elevated |
+| `volundex-setup-1.1.0.exe` | NSIS 3.10 | per-machine, `requireAdministrator` |
 
 Sizes and hashes are in the [test report](RELEASE-RUN.md) and in the `SHA256SUMS` of every release.
 
 - **Identity (MSI `Property` table, read via `dark.exe` unpack):** ProductCode
-  `{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}`, UpgradeCode
-  `{F707E891-D18F-4C33-803E-E0BF16A31C2E}`, Version `1.0.0`, `ALLUSERS=1`,
+  `{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}`, UpgradeCode
+  `{F707E891-D18F-4C33-803E-E0BF16A31C2E}`, Version `1.1.0`, `ALLUSERS=1`,
   `REBOOT=ReallySuppress`. ProductCode is version-derived (UUIDv5): 1.0.1 is
   `{33EAA486-33B4-51E5-B4BB-61EECBF7D665}`; UpgradeCode never changes.
 - **Identity (NSIS):** `InstallDir "$PROGRAMFILES64\Volundex"`, `RequestExecutionLevel admin`,
@@ -32,13 +32,13 @@ Sizes and hashes are in the [test report](RELEASE-RUN.md) and in the `SHA256SUMS
 
 ## 2. Intune — Win32 app (NSIS setup)
 
-Package `dist\volundex-setup-1.0.0.exe` with the Microsoft Win32 Content Prep Tool
-(`IntuneWinAppUtil.exe -c <folder> -s volundex-setup-1.0.0.exe -o <out>`), then add a
+Package `dist\volundex-setup-1.1.0.exe` with the Microsoft Win32 Content Prep Tool
+(`IntuneWinAppUtil.exe -c <folder> -s volundex-setup-1.1.0.exe -o <out>`), then add a
 **Windows app (Win32)**:
 
 | Field | Value |
 |---|---|
-| Install command | `volundex-setup-1.0.0.exe /S /LOG="%TEMP%\volundex-setup.log"` |
+| Install command | `volundex-setup-1.1.0.exe /S /LOG="%TEMP%\volundex-setup.log"` |
 | Uninstall command | `"C:\Program Files\Volundex\uninstall.exe" /S` |
 | Install behavior | **System** |
 | Device restart behavior | No specific action (nothing requests a reboot) |
@@ -54,38 +54,38 @@ defaults.
 
 ## 3. Intune — LOB MSI (preferred)
 
-Add **Line-of-business app**, select `dist\volundex-1.0.0.msi`, then:
+Add **Line-of-business app**, select `dist\volundex-1.1.0.msi`, then:
 
 | Field | Value |
 |---|---|
-| Install command | `msiexec /i "volundex-1.0.0.msi" /qn /norestart REBOOT=ReallySuppress /l*v "%TEMP%\volundex-install.log"` |
-| Uninstall command | `msiexec /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /qn /norestart` |
+| Install command | `msiexec /i "volundex-1.1.0.msi" /qn /norestart REBOOT=ReallySuppress /l*v "%TEMP%\volundex-install.log"` |
+| Uninstall command | `msiexec /x "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /qn /norestart` |
 | Install behavior | **System** |
 | Detection | MSI product code (Intune reads it from the package) and/or the registry rule below |
 
 Optional: `INSTALLDIR=C:\Tools\Volundex` (public property) or `ADDLOCAL=PathFeature` (machine
 PATH, off by default; the MSI Environment row writes `REG_SZ` and does not de-duplicate — see
-`installer\README.md`). Repair/Change: `msiexec /fau {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3} /qn`.
+`installer\README.md`). Repair/Change: `msiexec /fau {A1D5ADE1-74E5-554F-86BB-EAC2276A4B11} /qn`.
 
 ## 4. Detection rules
 
 **Preferred — ProductCode + DisplayVersion (works for MSI and NSIS):**
 
 ```
-Path:  HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}
+Path:  HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}
 Value: DisplayVersion
-Equals: 1.0.0
+Equals: 1.1.0
 ```
 
 PowerShell equivalent (`deployment\Detect-Volundex.ps1` also checks `InstallLocation\volundex.exe`;
 pass `-ProductCode`/`-Version` when the ProductCode changes on a version bump):
 
 ```powershell
-$code = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}'
+$code = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}'
 $msi  = New-Object -ComObject WindowsInstaller.Installer
 if ($msi.ProductState($code) -ne 5) { exit 1 }
 $v = (Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$code" -ErrorAction Stop).DisplayVersion
-if ($v -ne '1.0.0') { exit 1 }
+if ($v -ne '1.1.0') { exit 1 }
 exit 0
 ```
 
@@ -94,7 +94,7 @@ exit 0
 ```powershell
 $exe = Join-Path ${env:ProgramW6432} 'Volundex\volundex.exe'
 if (-not (Test-Path -LiteralPath $exe)) { exit 1 }
-if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne '1.0.0') { exit 1 }
+if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne '1.1.0') { exit 1 }
 # optional integrity: compare Get-FileHash -Algorithm SHA256 to the approved payload hash
 exit 0
 ```
@@ -110,7 +110,7 @@ exit 0
 | Item | Location | Notes |
 |---|---|---|
 | Program files | `%ProgramFiles%\Volundex\` (`volundex.exe`, `VolundexApp.exe`, `LICENSE`, `NOTICE`, `README.md`; NSIS also `uninstall.exe`) | ACLs: Administrators/SYSTEM write, users read/execute |
-| ARP / Settings > Apps | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` | DisplayName, DisplayVersion, Publisher, DisplayIcon, InstallLocation, UninstallString, QuietUninstallString, ModifyPath (MSI generated at install); NSIS sets NoModify=1/NoRepair=1 truthfully |
+| ARP / Settings > Apps | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}` | DisplayName, DisplayVersion, Publisher, DisplayIcon, InstallLocation, UninstallString, QuietUninstallString, ModifyPath (MSI generated at install); NSIS sets NoModify=1/NoRepair=1 truthfully |
 | Product key | `HKLM\SOFTWARE\TheVolundexAuthors\Volundex` | NSIS: `InstallDir`, `Version`; MSI: `PathEntry`/`StartMenu` markers |
 | Start Menu (all users) | `%ProgramData%\Microsoft\Windows\Start Menu\Programs\Volundex\` — `Volundex` (`VolundexApp.exe`), `Volundex CLI` | MSI's shortcut component uses an HKCU keypath (`HKCU\Software\TheVolundexAuthors\Volundex\StartMenu=1`) for the installing user (Windows Installer ICE requirement) |
 | Machine PATH | `HKLM\...\Session Manager\Environment\Path` | **Opt-in only**: MSI `ADDLOCAL=PathFeature`; NSIS checkbox/`/ADD_PATH`. Removed on uninstall. |
@@ -127,9 +127,9 @@ required. `deployment\Installer-Battery3.ps1` checks the uninstall entry and tha
 **Ring-0 verification (elevated):**
 
 ```
-reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /v DisplayVersion
-reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /v InstallLocation
-reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /v ModifyPath
+reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /v DisplayVersion
+reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /v InstallLocation
+reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /v ModifyPath
 "C:\Program Files\Volundex\volundex.exe" --version
 powershell -NoProfile -File Detect-Volundex.ps1
 ```
@@ -168,8 +168,8 @@ powershell -NoProfile -File Detect-Volundex.ps1
 
 ## 7. SCCM / GPO equivalents
 
-- **SCCM Application:** MSI deployment type; install `msiexec /i volundex-1.0.0.msi /qn /norestart REBOOT=ReallySuppress`;
-  uninstall `msiexec /x "{7F37B45B-…}" /qn /norestart`; detection = Windows Installer product
+- **SCCM Application:** MSI deployment type; install `msiexec /i volundex-1.1.0.msi /qn /norestart REBOOT=ReallySuppress`;
+  uninstall `msiexec /x "{A1D5ADE1-…}" /qn /norestart`; detection = Windows Installer product
   code or the registry DisplayVersion rule above. For the NSIS exe, use an Application with a
   script deployment type (`/S`); detection = ProductCode/DisplayVersion. Run as **System**.
 - **Group Policy settings:** import `deployment\policy\Volundex.admx`; see `docs\POLICY.md`.
@@ -192,7 +192,7 @@ install dir and untouched by install/upgrade/uninstall (MSI; NSIS keeps them unl
 delete is ticked). Snapshots carry a format version; 1.0 reads versions 3 to 6.
 
 **Rollback:**
-1. `msiexec /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /qn /norestart` (or NSIS
+1. `msiexec /x "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /qn /norestart` (or NSIS
    `"C:\Program Files\Volundex\uninstall.exe" /S`).
 2. Install the previous approved package. MSI downgrades are blocked, so remove first.
 3. If PATH was enabled, confirm the install dir is gone from

@@ -3,7 +3,7 @@
 For the engineer who has to answer *"why is this safe on 20,000 computers?"*. It covers packages, Intune, rings, updates, going back,
 costs and open risks. Short recipes per tool are in [endpoint tools](ENDPOINT-DEPLOYMENT.md); the installers have [their own page](ENTERPRISE-INSTALL.md).
 
-Volundex 1.0.0 has not been rolled out to a large company yet. What was tested, on which files, is in the [test report](RELEASE-RUN.md). Where this page
+Volundex 1.1.0 has not been rolled out to a large company yet. What was tested, on which files, is in the [test report](RELEASE-RUN.md). Where this page
 says **not tested**, nobody has tried it.
 
 ## 1. Deployment model
@@ -12,17 +12,17 @@ Three routes install the same program; the MSI and the NSIS setup are **both per
 
 | Artefact | Scope | Installs to | Registry | Elevation | At 20k |
 |---|---|---|---|---|---|
-| `volundex-1.0.0.msi` (WiX 3.14.1.8722) | **per-machine** (`ALLUSERS=1`, `ProgramFiles64Folder`, `InstallPrivileges="elevated"`) | `%ProgramFiles%\Volundex` | `HKLM\...\Uninstall\{7F37B45B-…}` | **required** (UAC) | **Yes — the estate-deployment artefact** |
-| `volundex-setup-1.0.0.exe` (NSIS 3.10) | **per-machine** (`RequestExecutionLevel admin`, manifest `requireAdministrator`) | `%ProgramFiles%\Volundex` | `HKLM\...\Uninstall\{7F37B45B-…}` (same ProductCode) | **required** (UAC) | Yes — packaged alternative to the MSI; one detection rule covers both |
+| `volundex-1.1.0.msi` (WiX 3.14.1.8722) | **per-machine** (`ALLUSERS=1`, `ProgramFiles64Folder`, `InstallPrivileges="elevated"`) | `%ProgramFiles%\Volundex` | `HKLM\...\Uninstall\{A1D5ADE1-…}` | **required** (UAC) | **Yes — the estate-deployment artefact** |
+| `volundex-setup-1.1.0.exe` (NSIS 3.10) | **per-machine** (`RequestExecutionLevel admin`, manifest `requireAdministrator`) | `%ProgramFiles%\Volundex` | `HKLM\...\Uninstall\{A1D5ADE1-…}` (same ProductCode) | **required** (UAC) | Yes — packaged alternative to the MSI; one detection rule covers both |
 | `deployment\Install-Volundex.ps1` and its complete payload (section 3) | **per-machine** | `%ProgramFiles%\Volundex` | `HKLM\...\Uninstall\Volundex` | SYSTEM / admin | Yes — the script alternative |
 
 ### Identity, read out of the built MSI
 
 | Property | Value | Where it was read |
 |---|---|---|
-| ProductCode | `{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` | `Property` table |
+| ProductCode | `{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}` | `Property` table |
 | UpgradeCode | `{F707E891-D18F-4C33-803E-E0BF16A31C2E}` | `Property` table |
-| ProductVersion | `1.0.0` | `Property` table |
+| ProductVersion | `1.1.0` | `Property` table |
 | ProductLanguage | `1033` | `Property` table |
 | `ALLUSERS` | `1` | `Property` table |
 | Platform | `x64;1033` | Summary information, pid 7 |
@@ -31,19 +31,19 @@ Three routes install the same program; the MSI and the NSIS setup are **both per
 
 Both GUIDs are **pinned in `installer\Product.wxs`**, not generated per build:
 
-- The ProductCode is `uuid5(DNS, "dendro.permachine.x64:1.0.0")`. Rebuilding 1.0.0 produces the same code, so Intune/SCCM detection keeps working, and so does a repair (`msiexec /fa`, which uses the cached original package). Shipping 1.0.1 **must** produce a different one, or `MajorUpgrade` treats the new package as the old one.
-- **A rebuilt package of the same version is not an upgrade.** Each build gets a new PackageCode. On a machine that already holds an earlier build of 1.0.0, `msiexec /i` of a rebuilt 1.0.0 fails with **1638**, and `MajorUpgrade` cannot help because the ProductCode is the same. Before a re-spun 1.0.0, such as the first signed or rebranded package, reaches a ring, uninstall earlier 1.0.0 builds from lab and pilot machines, or ship it as 1.0.1 ([installer/README.md](../installer/README.md#rebuilding-the-same-version-error-1638)).
+- The ProductCode is `uuid5(DNS, "dendro.permachine.x64:1.1.0")`. Rebuilding 1.1.0 produces the same code, so Intune/SCCM detection keeps working, and so does a repair (`msiexec /fa`, which uses the cached original package). Shipping 1.0.1 **must** produce a different one, or `MajorUpgrade` treats the new package as the old one.
+- **A rebuilt package of the same version is not an upgrade.** Each build gets a new PackageCode. On a machine that already holds an earlier build of 1.1.0, `msiexec /i` of a rebuilt 1.1.0 fails with **1638**, and `MajorUpgrade` cannot help because the ProductCode is the same. Before a re-spun 1.1.0, such as the first signed or rebranded package, reaches a ring, uninstall earlier 1.1.0 builds from lab and pilot machines, or ship it as 1.0.1 ([installer/README.md](../installer/README.md#rebuilding-the-same-version-error-1638)).
 - The UpgradeCode is the product lineage and must never change. `MajorUpgrade` (`AllowSameVersionUpgrades="yes"`) uses it to find and remove an older install.
 
 ### Command lines
 
 ```powershell
 # per-machine MSI, silent, no restart (Intune/SCCM System context)
-msiexec.exe /i "volundex-1.0.0.msi" /qn /norestart
+msiexec.exe /i "volundex-1.1.0.msi" /qn /norestart
 # per-machine MSI plus the optional user-PATH entry
-msiexec.exe /i "volundex-1.0.0.msi" /qn /norestart ADDLOCAL=PathFeature
-# uninstall by ProductCode (the only correct GUID for 1.0.0)
-msiexec.exe /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /qn /norestart
+msiexec.exe /i "volundex-1.1.0.msi" /qn /norestart ADDLOCAL=PathFeature
+# uninstall by ProductCode (the only correct GUID for 1.1.0)
+msiexec.exe /x "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /qn /norestart
 
 # the script route (also per-machine, if you prefer it to the MSI)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "Install-Volundex.ps1" -NoPath
@@ -80,15 +80,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "Uninstall-Volundex.ps1"
 
 ### (a) Line-of-business MSI upload — the preferred fleet route
 
-1. **Apps → All apps → Add → App type: Line-of-business app** → select `volundex-1.0.0.msi`.
-2. **App information**: name `Volundex`, publisher `The Volundex Authors`, version `1.0.0`.
-3. **Program**: install `msiexec /i "volundex-1.0.0.msi" /qn /norestart`; uninstall `msiexec /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /qn /norestart`; **Install behavior: System** (the package is per-machine; `ProgramFiles64Folder` and `ALLUSERS=1` resolve to the machine locations and Windows Installer prompts for elevation itself).
+1. **Apps → All apps → Add → App type: Line-of-business app** → select `volundex-1.1.0.msi`.
+2. **App information**: name `Volundex`, publisher `The Volundex Authors`, version `1.1.0`.
+3. **Program**: install `msiexec /i "volundex-1.1.0.msi" /qn /norestart`; uninstall `msiexec /x "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /qn /norestart`; **Install behavior: System** (the package is per-machine; `ProgramFiles64Folder` and `ALLUSERS=1` resolve to the machine locations and Windows Installer prompts for elevation itself).
 4. **Requirements**: OS architecture **x64**, minimum OS **Windows 10 21H2 (10.0.19044)**. (The binary's own floor is lower — it imports only UCRT API sets, which exist from Windows 10 1809 — but 21H2 is the supported fleet baseline; Windows 11 is included.)
 5. **Detection**: MSI product code — Intune reads it from the package, and the ProductCode is pinned, so it does not change until you ship a new version. **Assignments**: §3.
 
 Two things to know before you press upload:
 
-- **The local elevated install is verified; the Intune tenant flow is not.** The package declares everything Device context needs (`ALLUSERS=1`, `ProgramFiles64Folder\Volundex`, `InstallPrivileges="elevated"`, a real `Feature` table and the WixUI maintenance dialogs), and the elevated `Installer-Battery3.ps1` covers silent MSI install/repair/reinstall/uninstall, PATH invariance, INSTALLDIR override and an NSIS silent round trip. **Not tested:** no Intune tenant has installed 1.0.0 yet; try it on one device in ring 0.
+- **The local elevated install is verified; the Intune tenant flow is not.** The package declares everything Device context needs (`ALLUSERS=1`, `ProgramFiles64Folder\Volundex`, `InstallPrivileges="elevated"`, a real `Feature` table and the WixUI maintenance dialogs), and the elevated `Installer-Battery3.ps1` covers silent MSI install/repair/reinstall/uninstall, PATH invariance, INSTALLDIR override and an NSIS silent round trip. **Not tested:** no Intune tenant has installed 1.1.0 yet; try it on one device in ring 0.
 - **Do not use "Install behavior: User".** It would run the per-machine package in the user's context, where Windows Installer has to elevate per user and every new user replays the install. The package is not authored for that.
 
 ### (b) Win32 app via the Microsoft Win32 Content Prep Tool — the script route
@@ -121,7 +121,7 @@ Then **Apps → Add → Windows app (Win32)** → upload `Volundex.intunewin`:
 
 | Field | Value |
 |---|---|
-| Name / version / publisher | `Volundex` / `1.0.0` / `The Volundex Authors` |
+| Name / version / publisher | `Volundex` / `1.1.0` / `The Volundex Authors` |
 | Install command | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "Invoke-VolundexIntune.ps1" -Action Install -NoPath` |
 | Uninstall command | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "Invoke-VolundexIntune.ps1" -Action Uninstall` |
 | Install behavior | **System** |
@@ -132,12 +132,12 @@ Then **Apps → Add → Windows app (Win32)** → upload `Volundex.intunewin`:
 
 ### Detection rules: the two routes write different registry keys
 
-This is the trap that fails 100% of a fleet: `Install-Volundex.ps1` writes `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex`, while the MSI registers under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-…}`. A detection rule for one does not see the other.
+This is the trap that fails 100% of a fleet: `Install-Volundex.ps1` writes `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex`, while the MSI registers under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-…}`. A detection rule for one does not see the other.
 
 **MSI route — product code (works because it is pinned):**
 
 ```powershell
-$code = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}'
+$code = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}'
 $msi  = New-Object -ComObject WindowsInstaller.Installer
 if ($msi.ProductState($code) -ne 5) { exit 1 }
 exit 0
@@ -154,11 +154,11 @@ exit 0
 
 Do **not** join the two rules with AND across a mixed fleet: each device will satisfy exactly one. Pick the rule that matches the route you shipped, or use `Detect-Volundex.ps1`, which covers both keys.
 
-**Version detection works on 1.0.0.** The binary carries a `VERSIONINFO` resource — `FileVersion 1.0.0`, `ProductVersion 1.0.0`, `FileDescription`, `CompanyName`, `ProductName`, `LegalCopyright`, `OriginalFilename`, language `1033` — and `installer\build-installers.ps1` takes the MSI/setup version from it, so a stale version cannot be baked into the installers:
+**Version detection works on 1.1.0.** The binary carries a `VERSIONINFO` resource — `FileVersion 1.1.0`, `ProductVersion 1.1.0`, `FileDescription`, `CompanyName`, `ProductName`, `LegalCopyright`, `OriginalFilename`, language `1033` — and `installer\build-installers.ps1` takes the MSI/setup version from it, so a stale version cannot be baked into the installers:
 
 ```powershell
 (Get-Item 'C:\Program Files\Volundex\volundex.exe').VersionInfo.ProductVersion
-# 1.0.0
+# 1.1.0
 ```
 
 A Version rule still only tells you what file is present, not whether the install is intact. For a belt-and-braces rule, add the hash:
@@ -166,10 +166,10 @@ A Version rule still only tells you what file is present, not whether the instal
 ```powershell
 $ErrorActionPreference = 'Stop'
 try { $v = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex').DisplayVersion } catch { exit 1 }
-if ($v -ne '1.0.0') { exit 1 }
+if ($v -ne '1.1.0') { exit 1 }
 $exe = Join-Path ${env:ProgramW6432} 'Volundex\volundex.exe'
 if (-not (Test-Path -LiteralPath $exe)) { exit 1 }
-$want = '<SHA256 of the approved build>'          # sha256sum dist/volundex-1.0.0.msi's payload, or Get-FileHash
+$want = '<SHA256 of the approved build>'          # sha256sum dist/volundex-1.1.0.msi's payload, or Get-FileHash
 $got  = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 if ($got -ne $want) { Write-Output "hash mismatch: $got"; exit 1 }
 Write-Output "Volundex $v at $exe"; exit 0
@@ -179,7 +179,7 @@ Take the hash of the approved build from `SHA256SUMS` of the release, or from th
 
 ## 3. Assignment and rollout
 
-Three rings, each a static Entra group, each with its own gate. Thresholds are **targets you set**, not measurements — 1.0.0 has not been deployed to a fleet.
+Three rings, each a static Entra group, each with its own gate. Thresholds are **targets you set**, not measurements — 1.1.0 has not been deployed to a fleet.
 
 | Ring | Devices | Dwell | Watch | Gate to next ring |
 |---|---|---|---|---|
@@ -323,14 +323,14 @@ VolundexPath  | =-PATH    | [~];[INSTALLDIR]  | PathEnvironment
 - `System="no"` → the row targets the **user** `HKCU\Environment\Path` (keypath = HKCU `Software\TheVolundexAuthors\Volundex\PathEntry`), even though the package is per-machine.
 - **Known limitation:** the Windows Installer Environment table always writes `REG_SZ`, so on a machine whose PATH is `REG_EXPAND_SZ` it freezes other products' `%VAR%` entries; and it does not de-duplicate. The MSI's UI offers no feature-selection page (`WixUI_InstallDir` is licence → install dir → progress; the `Dialog` table has `InstallDirDlg` and no `CustomizeDlg`), so `PathFeature` is reachable only through `ADDLOCAL` on the command line. That is why it is off by default and why `deployment\Install-Volundex.ps1` is the better PATH mechanism.
 
-**NSIS `volundex-path.exe`:** adds/removes the single entry under `HKLM\...\Session Manager\Environment\Path` (the installer passes `--machine`), keeps the original value type (`REG_SZ`/`REG_EXPAND_SZ`), round-trips a trailing `;`, de-duplicates and broadcasts `WM_SETTINGCHANGE`. The helper inside `volundex-setup-1.0.0.exe` is `installer\bin\volundex-path.exe` (`b24982dcb2750804a918e75ff68705c37e88c2ea2892ac922288fbc2a9e3bc3f`, 333,312 B): `installer\build-installers.ps1` copies that file into the payload and `installer\volundex.nsi:416,461` embeds it as `$PLUGINSDIR\volundex-path.exe`; the appendix command extracts it for a byte comparison.
+**NSIS `volundex-path.exe`:** adds/removes the single entry under `HKLM\...\Session Manager\Environment\Path` (the installer passes `--machine`), keeps the original value type (`REG_SZ`/`REG_EXPAND_SZ`), round-trips a trailing `;`, de-duplicates and broadcasts `WM_SETTINGCHANGE`. The helper inside `volundex-setup-1.1.0.exe` is `installer\bin\volundex-path.exe` (`b24982dcb2750804a918e75ff68705c37e88c2ea2892ac922288fbc2a9e3bc3f`, 333,312 B): `installer\build-installers.ps1` copies that file into the payload and `installer\volundex.nsi:416,461` embeds it as `$PLUGINSDIR\volundex-path.exe`; the appendix command extracts it for a byte comparison.
 
 ### ARP contract in the built package
 
 Read from the MSI database, not from the source:
 
 ```
-Property:  ALLUSERS=1            ProductCode={7F37B45B-…}   UpgradeCode={F707E891-…}
+Property:  ALLUSERS=1            ProductCode={A1D5ADE1-…}   UpgradeCode={F707E891-…}
            no ARPNOMODIFY, no ARPSYSTEMCOMPONENT, no ARPNOREPAIR, no ARPNOREMOVE
 Directory: INSTALLDIR | ProgramFiles64Folder | Volundex
 Feature:   ProductFeature (Level 1, Display=expand) / PathFeature (Level 1000, off by default)
@@ -338,13 +338,13 @@ Registry:  two HKCU integer markers only (PathEntry, StartMenu) — no ARP twin,
            no NoModify/NoRepair/ModifyPath rows
 ```
 
-`WixUI_InstallDir` authors `ARPNOMODIFY=1` into the Property table, which makes Windows register the product with `NoModify=1` and `ModifyPath=MsiExec /X` — the Change button disappears. The 1.0.0 build strips that row: `installer\build-installers.ps1` calls `deployment\strip-arnomodify.ps1` after `light.exe` and fails the build if the strip does not confirm. The Property dump above is the evidence that it worked on the shipped package.
+`WixUI_InstallDir` authors `ARPNOMODIFY=1` into the Property table, which makes Windows register the product with `NoModify=1` and `ModifyPath=MsiExec /X` — the Change button disappears. The 1.1.0 build strips that row: `installer\build-installers.ps1` calls `deployment\strip-arnomodify.ps1` after `light.exe` and fails the build if the strip does not confirm. The Property dump above is the evidence that it worked on the shipped package.
 
 Windows Installer computes the live uninstall values. Read the actual machine entry after installation.
 
 ### Unsigned
 
-`Get-AuthenticodeSignature` returns `NotSigned` for the MSI, the NSIS setup and `volundex.exe`. Until signing exists (R-1), distribute by hash pinning: the three artefact hashes are in §Appendix and in `dist\volundex-1.0.0.sbom.json`.
+`Get-AuthenticodeSignature` returns `NotSigned` for the MSI, the NSIS setup and `volundex.exe`. Until signing exists (R-1), distribute by hash pinning: the three artefact hashes are in §Appendix and in `dist\volundex-1.1.0.sbom.json`.
 
 ### What a scan actually reads
 
@@ -360,7 +360,7 @@ Windows Installer computes the live uninstall values. Read the actual machine en
 There is no delete, move or rename function in the product; the only exception is VSS shadow-copy deletion after a `--vss-create` scan (elevated, explicit). Denied paths are counted and reported, never retried with other credentials.
 
 ```powershell
-Get-AuthenticodeSignature .\volundex.exe | Select-Object Status    # NotSigned on 1.0.0
+Get-AuthenticodeSignature .\volundex.exe | Select-Object Status    # NotSigned on 1.1.0
 .\volundex.exe doctor                                              # build, elevation, data dir, network statement
 .\volundex.exe selftest                                            # ALL TESTS PASSED
 Get-Service *volundex*; Get-ScheduledTask *volundex*                 # both empty after install (before any explicit `volundex service install` / `volundex schedule`)
@@ -409,7 +409,7 @@ Volundex has **no self-update and no update channel**. Intune is the only update
 
 | Route | Mechanism | Notes |
 |---|---|---|
-| Per-machine MSI | MSI major upgrade | `UpgradeCode` is fixed at `{F707E891-…}`; `ProductCode` is pinned per **version**, so it is stable across rebuilds of 1.0.0 and changes for 1.0.1. A rebuild with the same ProductCode may return 1638. Use a new version for an upgrade. Downgrade condition is `NOT WIX_DOWNGRADE_DETECTED` |
+| Per-machine MSI | MSI major upgrade | `UpgradeCode` is fixed at `{F707E891-…}`; `ProductCode` is pinned per **version**, so it is stable across rebuilds of 1.1.0 and changes for 1.0.1. A rebuild with the same ProductCode may return 1638. Use a new version for an upgrade. Downgrade condition is `NOT WIX_DOWNGRADE_DETECTED` |
 | Per-machine PS1 | Re-run the installer with the new `volundex.exe` | Stops a running instance, overwrites the exe, rewrites the HKLM entry. **No downgrade guard**, so rollback is equally easy |
 | NSIS setup (per-machine) | Re-run the setup | Same directory. The new setup verifies the previous NSIS registration, writes the new entry and removes the old one. Keep the two installer families separate. |
 
@@ -424,8 +424,8 @@ Volundex has **no self-update and no update channel**. Intune is the only update
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "Invoke-VolundexIntune.ps1" -Action Install
 
 # MSI route: downgrade is blocked, so remove then install the older package
-msiexec.exe /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /qn /norestart
-msiexec.exe /i "volundex-1.0.0.msi" /qn /norestart
+msiexec.exe /x "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /qn /norestart
+msiexec.exe /i "volundex-1.1.0.msi" /qn /norestart
 ```
 
 **User data across an upgrade:** `%LOCALAPPDATA%\Volundex\history.tsv`, `audit.log` and `snapshots\*.volundex` live outside the install directory and are untouched by install, upgrade or uninstall on either route. `history.tsv` is a versionless TSV (append-only, capped at 5,000 lines); snapshots carry a format version in the 36-byte header. 1.0.x reads versions 3–6 and writes version 6 (`kMinSnapshotVersion = 3`, `kSnapshotVersion = 6` in `src/snapshot.cpp`); versions 1–2 are refused (they predate the CRC-32 trailer). A later version may write a format that 1.0 cannot read, so keep a copy of the saved scans you need before you update.
@@ -435,7 +435,7 @@ msiexec.exe /i "volundex-1.0.0.msi" /qn /norestart
 | What | Per-machine MSI | Per-machine PS1 | Per-machine NSIS |
 |---|---|---|---|
 | Install folder | Removed (`RemoveFolder` on `INSTALLDIR`) | Removed | Removed |
-| Uninstall entry | `HKLM\...\Uninstall\{7F37B45B-…}` removed by Windows Installer | `HKLM\...\Uninstall\Volundex` removed | `HKLM\...\Uninstall\{7F37B45B-…}` removed |
+| Uninstall entry | `HKLM\...\Uninstall\{A1D5ADE1-…}` removed by Windows Installer | `HKLM\...\Uninstall\Volundex` removed | `HKLM\...\Uninstall\{A1D5ADE1-…}` removed |
 | Start Menu shortcut | All Users folder removed | All Users `.lnk` removed | All Users folder removed |
 | `PATH` entry | Removed if `PathFeature` was installed (`=-` prefix) | Removed (type preserved) | Removed if added (`--machine` helper) |
 | `%LOCALAPPDATA%\Volundex\snapshots` | **Kept** | **Kept** (`-PurgeSnapshots` deletes) | Deleted only if the opt-in box is ticked |
@@ -501,13 +501,13 @@ Every claim above is reproducible with the commands below. Run them from the rep
 ### Sizes and hashes
 
 ```bash
-sha256sum dist/volundex-1.0.0.msi dist/volundex-setup-1.0.0.exe dist/volundex-1.0.0.sbom.json \
+sha256sum dist/volundex-1.1.0.msi dist/volundex-setup-1.1.0.exe dist/volundex-1.1.0.sbom.json \
           build2/volundex.exe installer/bin/volundex-path.exe
 ```
 
 ```powershell
-Get-FileHash dist\volundex-1.0.0.msi, dist\volundex-setup-1.0.0.exe,
-             dist\volundex-1.0.0.sbom.json, build2\volundex.exe -Algorithm SHA256 |
+Get-FileHash dist\volundex-1.1.0.msi, dist\volundex-setup-1.1.0.exe,
+             dist\volundex-1.1.0.sbom.json, build2\volundex.exe -Algorithm SHA256 |
   Format-Table Hash, Path
 ```
 
@@ -516,7 +516,7 @@ The values belong in the [test report](RELEASE-RUN.md) and in `SHA256SUMS`.
 Check the parts list against the folder, not by eye:
 
 ```bash
-python3 tools/sbom.py --verify dist/volundex-1.0.0.sbom.json
+python3 tools/sbom.py --verify dist/volundex-1.1.0.sbom.json
 ```
 
 It recomputes every hash and size, fails if a described file is missing, and fails if `dist\` contains a file no component describes (the `.wixpdb` case). `--out` runs the same check on the file it just wrote.
@@ -526,7 +526,7 @@ It recomputes every hash and size, fails if a described file is missing, and fai
 Unpack the package:
 
 ```powershell
-dark.exe -x out -o unpacked.wxs dist\volundex-1.0.0.msi
+dark.exe -x out -o unpacked.wxs dist\volundex-1.1.0.msi
 Select-String -Path unpacked.wxs -Pattern 'Property Id="ALLUSERS"|Product Id=|UpgradeCode=' |
   ForEach-Object { $_.Line.Trim() }
 ```
@@ -534,7 +534,7 @@ Select-String -Path unpacked.wxs -Pattern 'Property Id="ALLUSERS"|Product Id=|Up
 Or read the database directly (read-only, mode 0) — this is the dump quoted in §1, §2 and §5:
 
 ```powershell
-$msi  = 'C:\Users\<you>\volundex\dist\volundex-1.0.0.msi'
+$msi  = 'C:\Users\<you>\volundex\dist\volundex-1.1.0.msi'
 $inst = New-Object -ComObject WindowsInstaller.Installer
 $db   = $inst.GetType().InvokeMember('OpenDatabase','InvokeMethod',$null,$inst,@($msi,0))
 foreach ($sql in @(
@@ -582,11 +582,11 @@ foreach ($propId in 7,14,18) { "pid $propId = " + ($si.GetType().InvokeMember('P
 
 ```bash
 # MSI cabinet
-dark.exe -x msiout -o msiout/decomp.wxs dist/volundex-1.0.0.msi
+dark.exe -x msiout -o msiout/decomp.wxs dist/volundex-1.1.0.msi
 sha256sum msiout/File/*
 
 # NSIS setup (7-Zip opens NSIS 3.x containers)
-7z x -odistout dist/volundex-setup-1.0.0.exe
+7z x -odistout dist/volundex-setup-1.1.0.exe
 sha256sum distout/volundex.exe distout/LICENSE distout/NOTICE distout/README.md 'distout/$PLUGINSDIR/volundex-path.exe'
 ```
 
@@ -596,7 +596,7 @@ Both must print the same hash for `volundex.exe`, and the NSIS helper that of `i
 
 ```powershell
 (Get-Item build2\volundex.exe).VersionInfo | Format-List FileVersion,ProductVersion,FileDescription,CompanyName,ProductName
-# FileVersion 1.0.0 · ProductVersion 1.0.0 · FileDescription "Volundex - open-source disk space intelligence"
+# FileVersion 1.1.0 · ProductVersion 1.1.0 · FileDescription "Volundex - open-source disk space intelligence"
 ```
 
 ```bash
@@ -609,13 +609,13 @@ The first command must list `NETAPI32.dll` and `VSSAPI.DLL` among the 10 system 
 ### NSIS install scope
 
 ```bash
-strings -a dist/volundex-setup-1.0.0.exe | grep -o 'requestedExecutionLevel level="[a-zA-Z]*"'
+strings -a dist/volundex-setup-1.1.0.exe | grep -o 'requestedExecutionLevel level="[a-zA-Z]*"'
 # requestedExecutionLevel level="requireAdministrator"
 ```
 
 ```powershell
-(Get-Item dist\volundex-setup-1.0.0.exe).VersionInfo | Format-List FileVersion,ProductVersion,FileDescription
-# FileVersion 1.0.0.0 · ProductVersion 1.0.0 · FileDescription "Volundex 1.0.0 Setup"
+(Get-Item dist\volundex-setup-1.1.0.exe).VersionInfo | Format-List FileVersion,ProductVersion,FileDescription
+# FileVersion 1.1.0.0 · ProductVersion 1.1.0 · FileDescription "Volundex 1.1.0 Setup"
 ```
 
 `installer\volundex.nsi:124-126` (`InstallDir "$PROGRAMFILES64\Volundex"`, `InstallDirRegKey`, `RequestExecutionLevel admin`) states the same thing in source.
@@ -623,7 +623,7 @@ strings -a dist/volundex-setup-1.0.0.exe | grep -o 'requestedExecutionLevel leve
 ### Signing state
 
 ```powershell
-Get-AuthenticodeSignature dist\volundex-1.0.0.msi, dist\volundex-setup-1.0.0.exe, build2\volundex.exe |
+Get-AuthenticodeSignature dist\volundex-1.1.0.msi, dist\volundex-setup-1.1.0.exe, build2\volundex.exe |
   Format-Table Status, Path -AutoSize     # NotSigned, NotSigned, NotSigned
 ```
 

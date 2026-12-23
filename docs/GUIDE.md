@@ -195,7 +195,7 @@ A longer, per-feature discussion — including the things Volundex does **not** 
 
 ### Portable zip
 
-1. Download `volundex-1.0.0-win-x64.zip` from [Releases](https://github.com/ZoeyDevOps/volundex/releases).
+1. Download `volundex-1.1.0-win-x64.zip` from [Releases](https://github.com/ZoeyDevOps/volundex/releases).
 2. Extract it anywhere — a USB stick works.
 3. Run `volundex.exe --version`.
 
@@ -361,7 +361,7 @@ Option values are validated before dispatch: an unparsable size or integer, a mi
 | `top` | `--count N` | Number of files to list. |
 | `top` | `--limit N` | Alias for `--count`. |
 | `top` | `--min-size SIZE` | Ignore files smaller than this. |
-| `top` / `du` | `--json [FILE]` | Write the report as JSON (`{"product":"Volundex","version":"1.0.0","rows":[…]}`); a bare `--json` prints it on stdout. `--csv`/`--html` are refused with exit 2. |
+| `top` / `du` | `--json [FILE]` | Write the report as JSON (`{"product":"Volundex","version":"1.1.0","rows":[…]}`); a bare `--json` prints it on stdout. `--csv`/`--html` are refused with exit 2. |
 | `find` | `--name GLOB` | Name pattern, e.g. `*.iso`. `find` requires one of `--name`/`--search`/`--query` (or metadata/`--content` shortcuts). |
 | `find` | `--query EXPR` | Query expression — see [The query language](#the-query-language). |
 | `find` | `--template NAME` / `--save-template NAME` / `--list-templates` / `--delete-template NAME` | Replay, save (with `--query`), list (`--json [FILE]`) or delete saved search templates in `%LOCALAPPDATA%\Volundex\search-templates.json`; `--read-only`/restricted refuse edits. |

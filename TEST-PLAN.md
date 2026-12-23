@@ -10,7 +10,7 @@ What we tested ourselves on the current build is in the [test report](docs/RELEA
 | Step | You should see |
 |---|---|
 | `Get-FileHash .\volundex.exe` | The hash in `SHA256SUMS` of the download |
-| `.\volundex.exe --version` | `Volundex 1.0.0` |
+| `.\volundex.exe --version` | `Volundex 1.1.0` |
 | `.\volundex.exe doctor` | Version, size, rights, folders, and what it does with the network |
 | `.\volundex.exe selftest` | `ALL TESTS PASSED` |
 | The first check of the [security overview](docs/SECURITY-POSTURE.md#2-network-surface--one-loopback-listener-no-client) | `False` four times: no code for the internet |

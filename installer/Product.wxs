@@ -35,7 +35,7 @@
   the per-user name, so compute the per-machine GUID with:
       python -c "import uuid; print(uuid.uuid5(uuid.NAMESPACE_DNS,'dendro.permachine.x64:<version>'))"
 
-  Build: candle -ext WixUIExtension -dProductVersion=1.0.0 Product.wxs
+  Build: candle -ext WixUIExtension -dProductVersion=1.1.0 Product.wxs
          light -ext WixUIExtension -cultures:en-us Product.wixobj
   (installer\build-installers.ps1 does this and takes the version from the
   exe's VERSIONINFO, so the MSI cannot be built with a stale version.)
@@ -57,7 +57,7 @@
       side by side and the fleet ends up with two Volundex entries in Settings >
       Apps and a stale exe on disk. This value predates 1.0.0 and must outlive it.
 
-    ProductCode {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3} is THIS version's
+    ProductCode {A1D5ADE1-74E5-554F-86BB-EAC2276A4B11} is THIS version's
       identity. It changed when the scope changed - deliberately. The old
       {0F173C4E-72B8-58C6-B2A2-1CE3C9A239D1} (uuid5 of
       "dendro.peruser.x64:1.0.0") is the registration of the per-user product;
@@ -66,15 +66,15 @@
       msiexec, nor Intune detection, nor MajorUpgrade could tell them apart.
       A new ProductCode plus the unchanged UpgradeCode lets MajorUpgrade find
       and remove the old per-user install by lineage. It is derived, not
-      random - {uuid5(DNS namespace, "dendro.permachine.x64:1.0.0")} - so it can
+      random - {uuid5(DNS namespace, "dendro.permachine.x64:1.1.0")} - so it can
       be recomputed rather than invented. It must remain stable for a given
-      version: rebuild 1.0.0 and you get the same code, so Intune/SCCM detection
+      version: rebuild 1.1.0 and you get the same code, so Intune/SCCM detection
       and a repair reinstall keep working; ship 1.0.1 and it must change, or
       MajorUpgrade treats the new package as the old one. Before the scope
       change this attribute was {0F173C4E-...} and even earlier Id="*", which
       made WiX generate a fresh ProductCode on every build.
   -->
-  <Product Id="7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3"
+  <Product Id="A1D5ADE1-74E5-554F-86BB-EAC2276A4B11"
            Name="Volundex"
            Language="1033"
            Version="$(var.ProductVersion)"
@@ -278,7 +278,7 @@
     <!--
       OPTIONAL, OFF BY DEFAULT (Level 1000): append the install folder to the
       MACHINE PATH and remove it again on uninstall. Enable with:
-          msiexec /i volundex-1.0.0.msi ADDLOCAL=PathFeature
+          msiexec /i volundex-1.1.0.msi ADDLOCAL=PathFeature
       Machine scope, matching the NSIS setup's PATH checkbox: a silent estate
       install runs as SYSTEM, and a per-user PATH entry would land in the
       SYSTEM profile where no user benefits from it. Known Windows Installer

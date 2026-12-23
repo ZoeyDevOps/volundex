@@ -10,6 +10,7 @@
   <supportedOn>
     <definitions>
       <definition name="SUPPORTED_Volundex_1_0" displayName="$(string.SUPPORTED_Volundex_1_0)" />
+      <definition name="SUPPORTED_Volundex_1_1" displayName="$(string.SUPPORTED_Volundex_1_1)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -153,6 +154,26 @@
     <policy name="AllowBind" class="Machine" displayName="$(string.AllowBind)" explainText="$(string.AllowBind_Help)" key="SOFTWARE\Policies\Volundex" valueName="allow-bind">
       <parentCategory ref="Volundex_Security" />
       <supportedOn ref="SUPPORTED_Volundex_1_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="AllowDelete" class="Machine" displayName="$(string.AllowDelete)" explainText="$(string.AllowDelete_Help)" key="SOFTWARE\Policies\Volundex" valueName="allow-delete">
+      <parentCategory ref="Volundex_Security" />
+      <supportedOn ref="SUPPORTED_Volundex_1_1" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="AllowPermanentDelete" class="Machine" displayName="$(string.AllowPermanentDelete)" explainText="$(string.AllowPermanentDelete_Help)" key="SOFTWARE\Policies\Volundex" valueName="allow-permanent-delete">
+      <parentCategory ref="Volundex_Security" />
+      <supportedOn ref="SUPPORTED_Volundex_1_1" />
       <enabledValue>
         <decimal value="1" />
       </enabledValue>

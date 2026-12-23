@@ -65,12 +65,12 @@ if ($AclSelftest) {
 
 $ErrorActionPreference = 'Continue'
 $root    = Split-Path -Parent $PSScriptRoot
-$msi     = Join-Path $root 'dist\volundex-1.0.0.msi'
-$setup   = Join-Path $root 'dist\volundex-setup-1.0.0.exe'
+$msi     = Join-Path $root 'dist\volundex-1.1.0.msi'
+$setup   = Join-Path $root 'dist\volundex-setup-1.1.0.exe'
 $payload = Join-Path $root 'build2\volundex.exe'
 $log     = Join-Path $env:TEMP 'volundex-elevated-checks.log'
 $pf      = Join-Path $env:ProgramFiles 'Volundex'
-$code    = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}'
+$code    = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}'
 $upgrade = '{F707E891-D18F-4C33-803E-E0BF16A31C2E}'
 $arpKey  = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$code"
 $vendor  = 'HKLM:\SOFTWARE\TheVolundexAuthors\Volundex'

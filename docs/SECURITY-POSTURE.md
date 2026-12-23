@@ -93,7 +93,7 @@ not mean "only I can call it". `volundex serve` therefore generates a random 128
 process. A terminal shows it together with a sign-in link:
 
 ```
-Volundex 1.0.0 - open-source disk space intelligence
+Volundex 1.1.0 - open-source disk space intelligence
   serving http://127.0.0.1:8787/
   sign-in link http://127.0.0.1:8787/?key=5b1e…
                (works once, within 10 minutes)
@@ -174,7 +174,7 @@ or cloud-sync policy.
 | Runtime dependencies | **None.** Static C++ runtime; no VC++ redistributable, no .NET, no Electron, no Node, no WebView2 |
 | Processes | One, on demand: `volundex.exe`. `VolundexApp.exe` only starts it and ends. The app has no console window; it ends by itself when its last window is closed. Nothing resident, no tray icon, no service |
 | Memory | Proportional to node count: measured 131.8 B per entry resident plus peak overhead on a 3.38 M-node scan (a 2.4 M-file volume measured ~250 MB) |
-| Registry (per-machine install) | `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` (MSI/NSIS) or `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Volundex` (script route), plus optional machine PATH entries |
+| Registry (per-machine install) | `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}` (MSI/NSIS) or `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Volundex` (script route), plus optional machine PATH entries |
 | Files left after uninstall | Program files, ARP entry, shortcuts and PATH entries are removed. `%LOCALAPPDATA%\Volundex` data is kept: snapshots (NSIS offers an opt-in delete), `history.tsv` (always remains), `audit.log*`, `settings.json`, `ui.json`, task plans |
 
 ## 8. Check it yourself

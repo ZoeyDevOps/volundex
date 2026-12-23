@@ -28,8 +28,8 @@ $Repo = Split-Path -Parent $PSScriptRoot
 # The build tools: $env:VOLUNDEX_TOOLS, else the folder `tools` two levels above the project.
 $ToolsRoot = if ($env:VOLUNDEX_TOOLS) { $env:VOLUNDEX_TOOLS } else { [IO.Path]::GetFullPath((Join-Path $Repo '..\..\tools')) }
 $Dist = Join-Path $Repo 'dist'
-$Msi  = Join-Path $Dist 'volundex-1.0.0.msi'
-$Setup = Join-Path $Dist 'volundex-setup-1.0.0.exe'
+$Msi  = Join-Path $Dist 'volundex-1.1.0.msi'
+$Setup = Join-Path $Dist 'volundex-setup-1.1.0.exe'
 $Exe  = Join-Path $Repo 'build2\volundex.exe'
 $pass = 0; $fail = 0
 function Step($s) { Write-Host "`n== $s" -ForegroundColor Cyan }
@@ -148,7 +148,7 @@ Step '5/6 regenerate both SBOMs, verify them, re-pin docs and check doc truth'
 # The truth gate's measured selftest count must come from the binary this run
 # ships (build2), not from build-cli, which this script never rebuilds.
 $env:VOLUNDEX_SELFTEST_EXE = $Exe
-$sb = Join-Path $Dist 'volundex-1.0.0.sbom.json'
+$sb = Join-Path $Dist 'volundex-1.1.0.sbom.json'
 $sbRepo = Join-Path $Repo 'sbom\volundex.cdx.json'
 & python3 (Join-Path $Repo 'tools\sbom.py') --out $sb | ForEach-Object { Write-Host "  $_" }
 $sbomOut = & python3 (Join-Path $Repo 'tools\sbom.py') --verify 2>&1

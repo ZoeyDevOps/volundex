@@ -13,7 +13,7 @@
                    stale exe and a second Settings > Apps entry behind.
 
       ProductCode  One per released version, stable for that version. A rebuild
-                   of 1.0.0 keeps it, so a repair or a re-push from Intune is
+                   of 1.1.0 keeps it, so a repair or a re-push from Intune is
                    seen as the same product; 1.0.1 must get a new one or
                    MajorUpgrade treats the new package as the old one.
 

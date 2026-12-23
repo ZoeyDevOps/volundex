@@ -154,12 +154,12 @@ function Get-ArpBlock {
 }
 
 $report.registry['hklm'] = Get-ArpBlock ([ordered]@{
-    'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}' = @([Microsoft.Win32.RegistryHive]::LocalMachine, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}')
+    'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}' = @([Microsoft.Win32.RegistryHive]::LocalMachine, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}')
     'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex'                              = @([Microsoft.Win32.RegistryHive]::LocalMachine, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex')
 })
 $report.registry['hkcu_current_user'] = Get-ArpBlock ([ordered]@{
     'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Volundex'                              = @([Microsoft.Win32.RegistryHive]::CurrentUser, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Volundex')
-    'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}' = @([Microsoft.Win32.RegistryHive]::CurrentUser, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}')
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}' = @([Microsoft.Win32.RegistryHive]::CurrentUser, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}')
 })
 
 # ------------------------------------------------------------------ runtime

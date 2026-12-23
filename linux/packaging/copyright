@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: volundex
 Upstream-Contact: The Volundex Authors
-Source: volundex 1.0.0
+Source: volundex 1.1.0
 
 Files: *
 Copyright: The Volundex Authors

@@ -3,8 +3,8 @@
 # uninstall, NSIS silent install/uninstall, and the in-use (locked exe) case.
 $ErrorActionPreference = 'Continue'
 $root  = Split-Path -Parent $PSScriptRoot   # the project folder, wherever it is
-$msi   = Join-Path $root 'dist\volundex-1.0.0.msi'
-$setup = Join-Path $root 'dist\volundex-setup-1.0.0.exe'
+$msi   = Join-Path $root 'dist\volundex-1.1.0.msi'
+$setup = Join-Path $root 'dist\volundex-setup-1.1.0.exe'
 $log   = Join-Path $env:TEMP 'volundex-installer-battery.log'
 $inst  = Join-Path $env:ProgramFiles 'Volundex'
 $exe   = Join-Path $inst 'volundex.exe'
@@ -46,7 +46,7 @@ $path1 = MachinePathRaw
 Check 'machine PATH unchanged by install' ($path1 -eq $path0) ("len " + $path1.Length + " vs " + $path0.Length)
 Check 'machine PATH kind preserved'       ((MachinePathKind) -eq $kind0) (MachinePathKind)
 
-$arp = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}' -ErrorAction SilentlyContinue
+$arp = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}' -ErrorAction SilentlyContinue
 Check 'ARP entry present'        ($null -ne $arp) $arp.DisplayName
 if ($arp) {
   Check 'ARP NoModify absent'    ($null -eq $arp.NoModify) ("NoModify=" + $arp.NoModify)
@@ -75,7 +75,7 @@ if (Test-Path $exe) {
 $p = Start-Process msiexec -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
 Check 'msi uninstall exit 0' ($p.ExitCode -eq 0) ("exit=" + $p.ExitCode)
 Check 'install dir removed'  (-not (Test-Path $inst)) $inst
-$arp2 = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}' -ErrorAction SilentlyContinue
+$arp2 = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}' -ErrorAction SilentlyContinue
 Check 'ARP entry removed'    ($null -eq $arp2) 'gone'
 $path2 = MachinePathRaw
 Check 'machine PATH byte-identical after uninstall' ($path2 -eq $path0) ("len " + $path2.Length)

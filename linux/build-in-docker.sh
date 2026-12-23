@@ -10,8 +10,8 @@
 # this directory's CMakeLists.txt into build-linux, builds `volundex`, runs
 # `volundex --version` and `volundex selftest`, and writes
 #
-#   linux/dist/volundex_1.0.0_amd64.deb
-#   linux/dist/volundex-1.0.0-linux-x86_64.tar.gz
+#   linux/dist/volundex_1.1.0_amd64.deb
+#   linux/dist/volundex-1.1.0-linux-x86_64.tar.gz
 #
 # The same steps also run directly inside a prepared Ubuntu 24.04 environment
 # (the GitHub Actions `linux` job does this):

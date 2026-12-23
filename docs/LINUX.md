@@ -11,7 +11,7 @@ The downloads of version 1.0.0 are for Windows. On Linux you make the package yo
 one command, see [Build from source](#build-from-source). Then install it:
 
 ```sh
-sudo apt install ./linux/dist/volundex_1.0.0_amd64.deb
+sudo apt install ./linux/dist/volundex_1.1.0_amd64.deb
 ```
 
 `apt install ./file.deb` (with the `./`) also checks that the system is new enough: Ubuntu 24.04,
@@ -34,7 +34,7 @@ delete the unit. Per-user data lives under `~/.config/volundex` and
 Check the install:
 
 ```sh
-volundex --version          # Volundex 1.0.0
+volundex --version          # Volundex 1.1.0
 volundex selftest           # PASS lines ... ALL TESTS PASSED (about 20 s)
 volundex scan /etc --json /tmp/etc.json
 volundex serve --port 8742 --no-token &
@@ -59,8 +59,8 @@ The script mounts the repository at `/work` in `ubuntu:24.04`, installs
 `volundex selftest` (failing the run on a non-zero exit, any `FAIL` line or a
 missing `ALL TESTS PASSED`), and packages:
 
-- `linux/dist/volundex_1.0.0_amd64.deb` (`dpkg-deb --root-owner-group -Zxz`)
-- `linux/dist/volundex-1.0.0-linux-x86_64.tar.gz`
+- `linux/dist/volundex_1.1.0_amd64.deb` (`dpkg-deb --root-owner-group -Zxz`)
+- `linux/dist/volundex-1.1.0-linux-x86_64.tar.gz`
 
 The same steps run in a prepared Ubuntu 24.04 environment without Docker:
 
@@ -84,7 +84,7 @@ cmake --build build-linux --parallel
 ### How the Linux build differs from the Windows CMakeLists.txt
 
 - `linux/CMakeLists.txt` is a separate project. It parses the same
-  `src/volundex_version.h` (1.0.0) and reuses `cmake/embed_assets.cmake`
+  `src/volundex_version.h` (1.1.0) and reuses `cmake/embed_assets.cmake`
   unchanged to compile the web UI into the binary; the static handler never
   reads a path from disk. `linux/adapt_web.cmake` first makes a copy of `web/`
   with `/` paths, Linux folders and no MFT option. It stops the build when

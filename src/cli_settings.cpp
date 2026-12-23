@@ -217,6 +217,7 @@ int cmd_settings(const Args& a) {
             "follow-reparse", "no-dedupe", "export.format", "export.out",
             "export.columns", "export.depth", "export.min-size", "export.elements",
             "schedule-minutes", "log-level", "eventlog", "max-depth", "allow-bind",
+            "allow-delete", "allow-permanent-delete",
         };
         auto show_value = [&](const char* k) -> std::string {
             const std::string key = k;
@@ -244,6 +245,9 @@ int cmd_settings(const Args& a) {
             if (key == "eventlog") return eff.values.eventlog ? "true" : "false";
             if (key == "max-depth") return std::to_string(eff.max_depth);
             if (key == "allow-bind") return eff.allow_bind ? "true" : "false";
+            if (key == "allow-delete") return eff.allow_delete ? "true" : "false";
+            if (key == "allow-permanent-delete")
+                return eff.allow_permanent_delete ? "true" : "false";
             return std::string();
         };
         auto source_of = [&](const char* k) -> std::string {

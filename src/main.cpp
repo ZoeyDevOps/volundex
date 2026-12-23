@@ -254,7 +254,7 @@ void usage() {
         "                                    delta in bytes\n"
         "                     --count N      stop after N batches (automation)\n"
         "  doctor             print a security and deployment self-report\n"
-        "  selftest           run the built-in test suite\n"
+        "  selftest [GROUP...]  run the built-in test suite, or only those groups\n"
         "  profile init       write a ready-to-edit scan profile (JSON with //\n"
         "                     comments); [--out FILE] picks the file, which must\n"
         "                     not exist yet\n"
@@ -927,7 +927,7 @@ int main() {
     if (cmd == "excludes") return cmd_excludes(a);
     if (cmd == "open") return cmd_open(a);
     if (cmd == "history") return cmd_history(a);
-    if (cmd == "selftest") return cmd_selftest();
+    if (cmd == "selftest") return cmd_selftest(a);
     if (cmd == "doctor") return cmd_doctor(a);
     if (cmd == "diff") return cmd_diff(a);
     if (cmd == "compare") return cmd_compare(a);

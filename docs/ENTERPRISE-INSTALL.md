@@ -9,8 +9,8 @@ Packages (produced by `installer\build-installers.ps1`):
 
 | Artefact                     | Engine            | Scope        | ARP key (detection)                          |
 |------------------------------|-------------------|--------------|----------------------------------------------|
-| `dist\volundex-1.0.0.msi`      | Windows Installer | per-machine  | `HKLM\...\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` |
-| `dist\volundex-setup-1.0.0.exe`| NSIS 3.10         | per-machine  | **the same GUID key** (passed as `APP_ARP_ID` at build time) |
+| `dist\volundex-1.1.0.msi`      | Windows Installer | per-machine  | `HKLM\...\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}` |
+| `dist\volundex-setup-1.1.0.exe`| NSIS 3.10         | per-machine  | **the same GUID key** (passed as `APP_ARP_ID` at build time) |
 
 One detection rule (ProductCode + DisplayVersion) covers both packages. Do not
 deploy both on one machine: they share the ARP key, and uninstalling one would
@@ -60,12 +60,12 @@ offers **Remove** only for an NSIS install, and a re-run of the setup is the rep
 
 ## Intune (Win32 app) — NSIS setup
 
-Intune Content Prep Tool on `dist\volundex-setup-1.0.0.exe`, then:
+Intune Content Prep Tool on `dist\volundex-setup-1.1.0.exe`, then:
 
 - **Install command** (program runs as SYSTEM, machine-wide):
 
   ```
-  volundex-setup-1.0.0.exe /S /LOG="%TEMP%\volundex-setup.log"
+  volundex-setup-1.1.0.exe /S /LOG="%TEMP%\volundex-setup.log"
   ```
 
   Opt-ins for silent runs: `/ADD_PATH` (machine PATH), `/DESKTOP` (desktop
@@ -82,8 +82,8 @@ Intune Content Prep Tool on `dist\volundex-setup-1.0.0.exe`, then:
   installed. Equivalent manual registry rule:
 
   ```
-  Path:  HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}
-  Value: DisplayVersion   Equals: 1.0.0
+  Path:  HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}
+  Value: DisplayVersion   Equals: 1.1.0
   ```
 
   Do NOT key on `Uninstall\Volundex` — no MSI install writes a friendly key name;
@@ -96,25 +96,25 @@ Intune Content Prep Tool on `dist\volundex-setup-1.0.0.exe`, then:
 
 ## Intune (LOB/MSI app) — MSI
 
-Upload `dist\volundex-1.0.0.msi` as a **Line-of-Business app** (x64), or wrap for
+Upload `dist\volundex-1.1.0.msi` as a **Line-of-Business app** (x64), or wrap for
 Win32 with the same detection rule. Deploy command lines:
 
 ```
 :: install (Intune adds /qn automatically for LOB; for Win32 wrap use)
-msiexec /i volundex-1.0.0.msi /qn REBOOT=ReallySuppress /l*v "%TEMP%\volundex-install.log"
+msiexec /i volundex-1.1.0.msi /qn REBOOT=ReallySuppress /l*v "%TEMP%\volundex-install.log"
 
 :: custom install directory (public property, honoured because the Directory
 :: Id is all-caps and WixUI_InstallDir binds WIXUI_INSTALLDIR to it)
-msiexec /i volundex-1.0.0.msi INSTALLDIR=C:\Tools\Volundex /qn REBOOT=ReallySuppress /l*v "%TEMP%\volundex-install.log"
+msiexec /i volundex-1.1.0.msi INSTALLDIR=C:\Tools\Volundex /qn REBOOT=ReallySuppress /l*v "%TEMP%\volundex-install.log"
 
 :: opt-in machine PATH at install time
-msiexec /i volundex-1.0.0.msi ADDLOCAL=PathFeature /qn REBOOT=ReallySuppress
+msiexec /i volundex-1.1.0.msi ADDLOCAL=PathFeature /qn REBOOT=ReallySuppress
 
 :: repair / change (maintenance UI offers Change-Repair-Remove)
-msiexec /fau {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3} /qn
+msiexec /fau {A1D5ADE1-74E5-554F-86BB-EAC2276A4B11} /qn
 
 :: uninstall
-msiexec /x {7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3} /qn REBOOT=ReallySuppress
+msiexec /x {A1D5ADE1-74E5-554F-86BB-EAC2276A4B11} /qn REBOOT=ReallySuppress
 ```
 
 Uninstall removes the install directory, the ARP row, the Start Menu shortcuts
@@ -133,7 +133,7 @@ Do not deploy it. See the [test report](RELEASE-RUN.md).
 | MSI | NSIS | Exit 1638. The original MSI remained registered. |
 | NSIS | MSI | Exit 1603. The original NSIS entry remained. |
 
-A rebuild of 1.0.0 reuses its ProductCode. Remove a previous 1.0.0 lab package before installing a
+A rebuild of 1.1.0 reuses its ProductCode. Remove a previous 1.1.0 lab package before installing a
 different build with that code. For rollback, uninstall the higher version and install the retained
 MSI. Verify both file hashes and the uninstall entry. Test policy and detection in a managed ring.
 
@@ -151,7 +151,7 @@ MSI. Verify both file hashes and the uninstall entry. Test policy and detection 
 
 - **SCCM Application**: MSI deployment type with the install/uninstall strings
   above; detection method = Windows Installer product code
-  `{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` or the registry rule above.
+  `{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}` or the registry rule above.
 - **GPO software deployment** (MSI-only): assign the MSI to computers; MSI/GPO
   always installs per-machine synchronously. `REBOOT=ReallySuppress` is baked
   into the package; no restart injection needed.
@@ -160,21 +160,21 @@ MSI. Verify both file hashes and the uninstall entry. Test policy and detection 
 
 ```
 :: 1. registration + version
-reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /v DisplayVersion
-::    -> DisplayVersion    REG_SZ    1.0.0
+reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /v DisplayVersion
+::    -> DisplayVersion    REG_SZ    1.1.0
 
 :: 2. payload
 "C:\Program Files\Volundex\volundex.exe" --version
-::    -> Volundex 1.0.0
+::    -> Volundex 1.1.0
 
 :: 3. maintenance entry point (MSI installs; Windows generates ModifyPath at
 ::    install time - it is never in the package, that is expected)
-reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}" /v ModifyPath
-::    -> MsiExec.exe /I{7F37B45B-...}   (Change/Repair/Remove work)
+reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}" /v ModifyPath
+::    -> MsiExec.exe /I{A1D5ADE1-...}   (Change/Repair/Remove work)
 
 :: 4. detection script
 powershell -NoProfile -File Detect-Volundex.ps1
-::    -> Volundex 1.0.0 at C:\Program Files\Volundex\volundex.exe, exit 0
+::    -> Volundex 1.1.0 at C:\Program Files\Volundex\volundex.exe, exit 0
 ```
 
 ## Rollback
@@ -198,7 +198,7 @@ powershell -NoProfile -File Detect-Volundex.ps1
 | 1618 | Another installation is already in progress | Re-run after the competing install finishes; sequence deployments so MSI/NSIS never overlap. |
 | 1619 | Installation package could not be opened | The package path is wrong or the file did not finish downloading/decrypting. Re-stage the package; check DP/Content distribution. |
 | 3010 | Success, reboot required | Reboot the endpoint (maintenance window). The MSI suppresses reboots itself, so 3010 usually means the OS already had a pending reboot. |
-| 1638 | Another version of this product is already installed | **MSI:** an earlier *build of the same version* is installed (same ProductCode, different PackageCode, e.g. a lab machine that took a pre-release 1.0.0); uninstall it first, or ship the new build as the next version. **NSIS setup:** a Volundex MSI (any version, found by UpgradeCode) is installed, and the setup refuses to install on top of it (`refused:` line in `volundex-setup-<v>.log`). Repair, upgrade or remove it with the MSI instead. The two packages are mutually exclusive in both directions. |
+| 1638 | Another version of this product is already installed | **MSI:** an earlier *build of the same version* is installed (same ProductCode, different PackageCode, e.g. a lab machine that took a pre-release 1.1.0); uninstall it first, or ship the new build as the next version. **NSIS setup:** a Volundex MSI (any version, found by UpgradeCode) is installed, and the setup refuses to install on top of it (`refused:` line in `volundex-setup-<v>.log`). Repair, upgrade or remove it with the MSI instead. The two packages are mutually exclusive in both directions. |
 
 NSIS-only codes: 1602 = cancelled by the user (interactive run), 1638 = a
 Volundex MSI is already installed. Silent runs never show UI and return
@@ -217,9 +217,9 @@ count, REBOOT=ReallySuppress, machine-PATH encoding, payload sha256 equality
 against `build2\volundex.exe` for BOTH packages, NSIS `requireAdministrator`
 manifest, and a byte-identical deterministic recompile of the NSIS wizard.
 
-The 1.0.0 packages are unsigned. A signed release comes from
+The 1.1.0 packages are unsigned. A signed release comes from
 `deployment\Release.ps1 -Sign`, never from signing `dist\` afterwards. It signs
 both application executables, the PATH helper, the uninstaller and both packages.
 Run `python tools\publisher_url.py --check` to verify the configured repository address. See `installer\README.md` §Signing,
-and §Rebuilding the same version for the 1638 rule before a re-spun 1.0.0
+and §Rebuilding the same version for the 1638 rule before a re-spun 1.1.0
 reaches any ring.

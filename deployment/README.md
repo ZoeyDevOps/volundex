@@ -5,9 +5,9 @@ elevation and install to `%ProgramFiles%\Volundex`; there is no per-user install
 
 | Shape | Installs to | Admin | Best for |
 |---|---|---|---|
-| **Per-machine — MSI** (`dist\volundex-1.0.0.msi`) | `%ProgramFiles%\Volundex`, `HKLM\...\Uninstall\{7F37B45B-…}` (ProductCode), All Users Start Menu; optional machine (system) `PATH` via `ADDLOCAL=PathFeature` | Yes (UAC prompt) | Intune LOB app, SCCM application, golden image — **the estate-deployment artefact** |
+| **Per-machine — MSI** (`dist\volundex-1.1.0.msi`) | `%ProgramFiles%\Volundex`, `HKLM\...\Uninstall\{A1D5ADE1-…}` (ProductCode), All Users Start Menu; optional machine (system) `PATH` via `ADDLOCAL=PathFeature` | Yes (UAC prompt) | Intune LOB app, SCCM application, golden image — **the estate-deployment artefact** |
 | **Per-machine — script** (`deployment\Install-Volundex.ps1`) | `%ProgramFiles%\Volundex`, `HKLM\...\Uninstall\Volundex`, machine `PATH`, All Users Start Menu | Yes | Intune Win32 app, SCCM application, golden image |
-| **Per-machine — NSIS setup** (`dist\volundex-setup-1.0.0.exe`) | same identity as the MSI: `%ProgramFiles%\Volundex`, same ProductCode/ARP row, `/S` silent | Yes (`requireAdministrator`) | vendors that prefer a classic setup.exe |
+| **Per-machine — NSIS setup** (`dist\volundex-setup-1.1.0.exe`) | same identity as the MSI: `%ProgramFiles%\Volundex`, same ProductCode/ARP row, `/S` silent | Yes (`requireAdministrator`) | vendors that prefer a classic setup.exe |
 
 All routes copy the same two programs. `VolundexApp.exe` (about 0.4 MB) only opens the app window; `volundex.exe` (about 6 MB)
 does the work. The installers add no service, scheduled task, driver or shell extension; `volundex service install` and
@@ -41,14 +41,14 @@ Intune Win32 app:
 SCCM: same three scripts as an Application with a PowerShell deployment type; detection
 method = "Registry" on `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex`,
 value `DisplayVersion`, string = **the version you are deploying** (the installer writes it
-from the exe's VERSIONINFO; it is not hard-coded to 1.0.0 any more).
+from the exe's VERSIONINFO; it is not hard-coded to 1.1.0 any more).
 
 ### Detection rules: which one to use
 
 | Route | Use | Do not use |
 |---|---|---|
 | `Install-Volundex.ps1` (Intune/SCCM script) | `Detect-Volundex.ps1` (it reads the ProductCode key first, then the friendly `Uninstall\Volundex` key this route writes), or an HKLM `DisplayVersion` check on `Uninstall\Volundex` | An MSI `ProductState`/ProductCode rule: the script route never installs the MSI, so it fails on every device and Intune reinstalls on every check-in |
-| `.msi` (per-machine) | `ProductCode` `{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}` + version rule (`ProductCode` is pinned per release), file version, or `Detect-Volundex.ps1` (it reads the ProductCode key) | A registry rule that names `Uninstall\Volundex` only: the MSI registers under `Uninstall\{ProductCode}` and never writes the friendly key, so such a rule reports an MSI install as absent |
+| `.msi` (per-machine) | `ProductCode` `{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}` + version rule (`ProductCode` is pinned per release), file version, or `Detect-Volundex.ps1` (it reads the ProductCode key) | A registry rule that names `Uninstall\Volundex` only: the MSI registers under `Uninstall\{ProductCode}` and never writes the friendly key, so such a rule reports an MSI install as absent |
 
 The exe now carries `FileVersion`/`ProductVersion` (generated from
 `src\volundex_version.h`), so `(Get-Item volundex.exe).VersionInfo.ProductVersion` is a
@@ -127,7 +127,7 @@ unchanged — only scan time differs.
 
 ## Signing
 
-The 1.0.0 artefacts in `dist\` are unsigned. Do **not** sign them after the fact with
+The 1.1.0 artefacts in `dist\` are unsigned. Do **not** sign them after the fact with
 `signtool` on the MSI and the setup alone. That leaves `volundex.exe`, `volundex-path.exe` and the
 NSIS uninstaller unsigned inside signed packages, and publisher rules will not match the
 installed binary. A signed release is produced by the pipeline:
@@ -154,7 +154,7 @@ and plan for your SecOps exception process.
 
 ## Removal
 
-Per-machine: `msiexec /x "{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}"` for the MSI route,
+Per-machine: `msiexec /x "{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}"` for the MSI route,
 `Uninstall-Volundex.ps1` for the script route (or Apps & Features → Volundex).
 Per-user: Settings → Apps → Volundex, or the generated uninstaller.
 

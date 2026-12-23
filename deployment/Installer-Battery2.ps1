@@ -1,12 +1,12 @@
 # Volundex installer battery v2 - every phase guarded, results appended to a log.
 $ErrorActionPreference = 'Continue'
 $root  = Split-Path -Parent $PSScriptRoot   # the project folder, wherever it is
-$msi   = Join-Path $root 'dist\volundex-1.0.0.msi'
-$setup = Join-Path $root 'dist\volundex-setup-1.0.0.exe'
+$msi   = Join-Path $root 'dist\volundex-1.1.0.msi'
+$setup = Join-Path $root 'dist\volundex-setup-1.1.0.exe'
 $log   = Join-Path $env:TEMP 'volundex-battery2.log'
 $inst  = Join-Path $env:ProgramFiles 'Volundex'
 $exe   = Join-Path $inst 'volundex.exe'
-$code  = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}'
+$code  = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}'
 $arpKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$code"
 $legacy = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Volundex'
 $pass = 0; $fail = 0

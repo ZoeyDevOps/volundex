@@ -24,8 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = Path(os.environ.get("VOLUNDEX_TOOLS") or ROOT.parents[1] / "tools")
-MSI = ROOT / "dist" / "volundex-1.0.0.msi"
-SETUP = ROOT / "dist" / "volundex-setup-1.0.0.exe"
+MSI = ROOT / "dist" / "volundex-1.1.0.msi"
+SETUP = ROOT / "dist" / "volundex-setup-1.1.0.exe"
 README = ROOT / "README.md"
 EXE = ROOT / "build2" / "volundex.exe"
 if not EXE.is_file():

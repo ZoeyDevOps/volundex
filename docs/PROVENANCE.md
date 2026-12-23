@@ -1,6 +1,6 @@
 # Build provenance and supply chain
 
-What this document answers, for Volundex 1.0.0: what is in the box, how it was built, how to check that the file you downloaded is the file this repository produces, what is still missing (code signing, bit-reproducible installer wrappers), and what third-party code — if any — ended up inside the binary.
+What this document answers, for Volundex 1.1.0: what is in the box, how it was built, how to check that the file you downloaded is the file this repository produces, what is still missing (code signing, bit-reproducible installer wrappers), and what third-party code — if any — ended up inside the binary.
 
 It is written to be read by someone doing due diligence rather than by someone browsing: every claim here is either checkable from the repository or from the artefacts themselves, and the things that are not yet true are listed as gaps rather than omitted.
 
@@ -10,8 +10,8 @@ Machine-readable companion: [`sbom/volundex.cdx.json`](../sbom/volundex.cdx.json
 
 | File | What it is | Produced by | Code-signed |
 |---|---|---|---|
-| `dist/volundex-1.0.0.msi` | Per-machine WiX v3 MSI (`ALLUSERS=1`, `ProgramFiles64Folder`, elevated; Change/Repair supported via `ModifyPath=MsiExec.exe /I{ProductCode}`) | `installer/build-installers.ps1` → `candle.exe` / `light.exe` 3.14.1 | No |
-| `dist/volundex-setup-1.0.0.exe` | NSIS 3.10 self-extracting setup, same payload and registry layout | `installer/build-installers.ps1` → `makensis` 3.10 | No |
+| `dist/volundex-1.1.0.msi` | Per-machine WiX v3 MSI (`ALLUSERS=1`, `ProgramFiles64Folder`, elevated; Change/Repair supported via `ModifyPath=MsiExec.exe /I{ProductCode}`) | `installer/build-installers.ps1` → `candle.exe` / `light.exe` 3.14.1 | No |
+| `dist/volundex-setup-1.1.0.exe` | NSIS 3.10 self-extracting setup, same payload and registry layout | `installer/build-installers.ps1` → `makensis` 3.10 | No |
 | `build2/volundex.exe` | The portable product: one static executable | `scripts/build.ps1` (CMake + Ninja + clang) | No |
 | `installer/bin/volundex-path.exe` | PATH helper, executed from the installer's temp directory and deleted afterwards | compiled from `installer/path-helper.cpp` | No |
 
@@ -21,16 +21,16 @@ There is no other shipped binary, no DLL, no data directory and no redistributab
 
 ### Toolchain
 
-These are the versions that produced the 1.0.0 artefacts, followed by the minimum the build accepts:
+These are the versions that produced the 1.1.0 artefacts, followed by the minimum the build accepts:
 
-| Tool | Used for 1.0.0 | Minimum | Role |
+| Tool | Used for 1.1.0 | Minimum | Role |
 |---|---|---|---|
 | clang (llvm-mingw, UCRT target) | 23.1.5, `llvm-mingw-20261104-ucrt-x86_64` | 18 | C++20 compiler; statically links the C/C++ runtime |
 | CMake | 4.4.5 | 3.25 (`CMakeLists.txt:1`) | Generates the Ninja build |
 | Ninja | 1.13.2 | any current release | Build executor |
 | WiX Toolset | 3.14.1 (`wix3141rtm`) | 3.14 | MSI only |
 | NSIS | 3.10, Unicode | 3.10 | Setup executable only |
-| MSVC + Windows SDK | not used for 1.0.0 | 19.4x + SDK 10.0.22621+ | Alternative compiler path, exercised in CI |
+| MSVC + Windows SDK | not used for 1.1.0 | 19.4x + SDK 10.0.22621+ | Alternative compiler path, exercised in CI |
 
 The compiler target string is `x86_64-w64-windows-gnu`; the binary imports the UCRT that ships with Windows 10 and 11 rather than `msvcrt.dll`.
 
@@ -41,7 +41,7 @@ git clone <repository-url> volundex
 cd volundex
 .\scripts\build.ps1
 
-.\build\volundex.exe --version     # Volundex 1.0.0
+.\build\volundex.exe --version     # Volundex 1.1.0
 .\build\volundex.exe selftest      # parser self-tests; non-zero exit on failure
 
 # the two installers, if you want to reproduce dist/
@@ -66,14 +66,14 @@ Under clang, `CMakeLists.txt:70–75` compiles with `-O2 -Wall -Wextra` and link
 ### The hash
 
 ```powershell
-Get-FileHash .\volundex-1.0.0.msi -Algorithm SHA256
+Get-FileHash .\volundex-1.1.0.msi -Algorithm SHA256
 ```
 
 Compare it with the value in the SBOM, or let PowerShell do the comparison:
 
 ```powershell
 $sbom = Get-Content .\volundex.cdx.json -Raw | ConvertFrom-Json
-$file = 'volundex-1.0.0.msi'
+$file = 'volundex-1.1.0.msi'
 $want = ($sbom.components | Where-Object { $_.name -eq $file }).hashes[0].content
 $got  = (Get-FileHash .\$file -Algorithm SHA256).Hash.ToLower()
 if ($got -eq $want) { "hash OK: $got" } else { "MISMATCH`n want $want`n got  $got" }
@@ -82,10 +82,10 @@ if ($got -eq $want) { "hash OK: $got" } else { "MISMATCH`n want $want`n got  $go
 ### The signature
 
 ```powershell
-Get-AuthenticodeSignature .\volundex-1.0.0.msi | Format-List Status, SignerCertificate
+Get-AuthenticodeSignature .\volundex-1.1.0.msi | Format-List Status, SignerCertificate
 ```
 
-Expect `NotSigned`. That is correct for 1.0.0 — see the next section — and a build that reports `Valid` would not be one of ours.
+Expect `NotSigned`. That is correct for 1.1.0 — see the next section — and a build that reports `Valid` would not be one of ours.
 
 ### What a matching hash proves, and what it does not
 
@@ -93,7 +93,7 @@ It proves the bytes you hold are the bytes the SBOM describes. It does not prove
 
 ## 4. Code signing
 
-None of the four artefacts is Authenticode-signed. This was verified on the 1.0.0 binaries rather than assumed: the certificate-table entry (data directory index 4) of both `build2/volundex.exe` and `installer/bin/volundex-path.exe` has size 0, and `installer/build-installers.ps1:291` says so in its own output. The MSI and setup executable are unsigned for the same reason — no signing step runs anywhere in the build.
+None of the four artefacts is Authenticode-signed. This was verified on the 1.1.0 binaries rather than assumed: the certificate-table entry (data directory index 4) of both `build2/volundex.exe` and `installer/bin/volundex-path.exe` has size 0, and `installer/build-installers.ps1:291` says so in its own output. The MSI and setup executable are unsigned for the same reason — no signing step runs anywhere in the build.
 
 ### What that costs today
 
@@ -174,7 +174,7 @@ Huizing and van Wijk, from their published paper. Volundex does not read or writ
 ## 8. Regenerating the SBOM
 
 ```bash
-python3 tools/sbom.py --out dist/volundex-1.0.0.sbom.json
+python3 tools/sbom.py --out dist/volundex-1.1.0.sbom.json
 python3 tools/sbom.py --out sbom/volundex.cdx.json
 ```
 

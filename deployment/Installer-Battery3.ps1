@@ -5,14 +5,14 @@
 # uninstall cleanliness, NSIS silent round trip, and a handover install.
 $ErrorActionPreference = 'Continue'
 $root   = Split-Path -Parent $PSScriptRoot   # the project folder, wherever it is
-$msi    = Join-Path $root 'dist\volundex-1.0.0.msi'
-$setup  = Join-Path $root 'dist\volundex-setup-1.0.0.exe'
+$msi    = Join-Path $root 'dist\volundex-1.1.0.msi'
+$setup  = Join-Path $root 'dist\volundex-setup-1.1.0.exe'
 $payload = Join-Path $root 'build2\volundex.exe'
-$sbom   = Join-Path $root 'dist\volundex-1.0.0.sbom.json'
+$sbom   = Join-Path $root 'dist\volundex-1.1.0.sbom.json'
 $log    = Join-Path $env:TEMP 'volundex-battery3.log'
 $pf     = Join-Path $env:ProgramFiles 'Volundex'
 $pf86   = Join-Path ${env:ProgramFiles(x86)} 'Volundex'
-$code   = '{7F37B45B-BE11-58D8-BC78-A21C1AE2E6F3}'
+$code   = '{A1D5ADE1-74E5-554F-86BB-EAC2276A4B11}'
 $arpKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$code"
 $pass = 0; $fail = 0
 function Say($s) { Add-Content -Path $log -Value $s -Encoding UTF8; Write-Host $s }
@@ -38,9 +38,9 @@ $pkgSetup = PkgInfo $setup
 $pkgSbom  = PkgInfo $sbom
 Say ("PACKAGE-HEADER utc=" + $utc)
 Say ("PACKAGE-HEADER build2\volundex.exe           sha256=" + $pkgExe.sha   + " bytes=" + $pkgExe.bytes)
-Say ("PACKAGE-HEADER dist\volundex-1.0.0.msi       sha256=" + $pkgMsi.sha   + " bytes=" + $pkgMsi.bytes)
-Say ("PACKAGE-HEADER dist\volundex-setup-1.0.0.exe sha256=" + $pkgSetup.sha + " bytes=" + $pkgSetup.bytes)
-Say ("PACKAGE-HEADER dist\volundex-1.0.0.sbom.json sha256=" + $pkgSbom.sha  + " bytes=" + $pkgSbom.bytes)
+Say ("PACKAGE-HEADER dist\volundex-1.1.0.msi       sha256=" + $pkgMsi.sha   + " bytes=" + $pkgMsi.bytes)
+Say ("PACKAGE-HEADER dist\volundex-setup-1.1.0.exe sha256=" + $pkgSetup.sha + " bytes=" + $pkgSetup.bytes)
+Say ("PACKAGE-HEADER dist\volundex-1.1.0.sbom.json sha256=" + $pkgSbom.sha  + " bytes=" + $pkgSbom.bytes)
 $path0 = RawPath; $kind0 = PathKind
 Say ("elevated=" + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 Say ("pre: PATH kind=$kind0 len=" + $path0.Length)
@@ -69,7 +69,7 @@ Check 'machine PATH kind kept' ((PathKind) -eq $kind0) (PathKind)
 $a = Arp
 Check 'exactly one ARP entry'   ((ArpKeys) -eq 1) ("count=" + (ArpKeys))
 Check 'DisplayName is Volundex'   ($a.DisplayName -eq 'Volundex') $a.DisplayName
-Check 'DisplayVersion 1.0.0'    ($a.DisplayVersion -eq '1.0.0') $a.DisplayVersion
+Check 'DisplayVersion 1.1.0'    ($a.DisplayVersion -eq '1.1.0') $a.DisplayVersion
 Check 'NoModify absent'         ($null -eq $a.NoModify) ("[" + $a.NoModify + "]")
 Check 'NoRepair absent'         ($null -eq $a.NoRepair) ("[" + $a.NoRepair + "]")
 Check 'ModifyPath is /I'        ($a.ModifyPath -match 'MsiExec\.exe /I') $a.ModifyPath

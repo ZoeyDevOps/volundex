@@ -276,7 +276,7 @@ int cmd_chart(const Args& a);
 
 // ---- cli_selftest.cpp
 bool cli_selftest(std::string& report);
-int cmd_selftest();
+int cmd_selftest(const Args& a);
 
 // ---- cli_shares.cpp
 int cmd_drives(const Args& a);

@@ -508,7 +508,7 @@ try {
     & $candle '-ext' 'WixUIExtension' "-dProductVersion=$Version" "-dPublisherUrl=$PublisherUrl" '-o' $wixObj 'Product.wxs'
     if ($LASTEXITCODE -ne 0) { Fail "candle failed (exit $LASTEXITCODE)." }
 
-    # ICE61 is expected: AllowSameVersionUpgrades is intentional for 1.0.0
+    # ICE61 is expected: AllowSameVersionUpgrades is intentional for 1.1.0
     # rebuilds. ICE91 only restates that this MSI is per-user by design.
     # -spdb keeps the release folder free of .wixpdb debug symbols.
     & $light '-ext' 'WixUIExtension' '-cultures:en-us' '-sice:ICE61' '-sice:ICE91' '-spdb' '-o' $msiPath $wixObj
