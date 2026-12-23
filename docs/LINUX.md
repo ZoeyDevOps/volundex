@@ -7,13 +7,15 @@ engines and integrations are compiled out (see [What works](#what-works)).
 
 ## Install the .deb
 
+The downloads of version 1.0.0 are for Windows. On Linux you make the package yourself with
+one command, see [Build from source](#build-from-source). Then install it:
+
 ```sh
-sudo apt install ./volundex_1.0.0_amd64.deb
+sudo apt install ./linux/dist/volundex_1.0.0_amd64.deb
 ```
 
-`apt install ./file.deb` (with the `./`) resolves the package's dependency on
-`libc6 (>= 2.38)` and works on Ubuntu 24.04, whose glibc is 2.39. `dpkg -i` works
-too if the base system is already up to date.
+`apt install ./file.deb` (with the `./`) also checks that the system is new enough: Ubuntu 24.04,
+Debian 13 or later (`libc6 (>= 2.38)`).
 
 The package installs:
 
@@ -201,11 +203,9 @@ of the shared sources (parsers, reports, snapshots, duplicates, the live API) an
 Linux checks, which start the program itself with a time limit. `SKIP` marks five
 report-column checks that need NTFS or Windows, and `linux/policy-applies` when not
 run as root (the policy checks run as root, as in the Docker build; as a non-root
-user one more check is skipped). On Linux the binary runs
-992 tests as root: the shared suites, the Linux
-checks and the cases in `selftest_linux.cpp`. The CLI/web/HTTP suites in
-`src/cli_selftest.cpp` and the Windows-only suites are not compiled, so the Windows
-count is higher. Everything happens in one folder under `/tmp`
+user one more check is skipped). The number of checks is in the
+[test report](RELEASE-RUN.md). The CLI/web/HTTP suites in `src/cli_selftest.cpp` and
+the Windows-only suites are not compiled, so the Windows count is higher. Everything happens in one folder under `/tmp`
 that is removed afterwards.
 
 In `.github/workflows/ci.yml`, the `linux` job (`ubuntu-24.04`) installs
@@ -213,32 +213,17 @@ In `.github/workflows/ci.yml`, the `linux` job (`ubuntu-24.04`) installs
 `./build-linux/volundex --version` and `./build-linux/volundex selftest`, scans the
 checkout and validates the JSON, and builds the `.deb` and the `.tar.gz`.
 
-## Verified artefacts
+## The packages
 
-`bash linux/build-in-docker.sh` writes the two artefacts to `linux/dist/` and
+`bash linux/build-in-docker.sh` writes the `.deb` and the `.tar.gz` to `linux/dist/` and
 prints their sizes and SHA-256. The tarball holds `volundex`, `LICENSE`, `NOTICE`
 and `README.md`; the `.deb` holds `/usr/bin/volundex`, the systemd unit, the man
-page, copyright and changelog. Both packages stamp every member with
-`SOURCE_DATE_EPOCH` (the mtime of `src/volundex_version.h`), so two consecutive
-builds produce byte-identical files.
+page, copyright and changelog. Every file in them gets the same fixed date
+(`SOURCE_DATE_EPOCH`), so building twice gives the same bytes.
 
-The build verified on 2026-12-22 (Ubuntu 24.04 container, g++ 13.3, CMake
-3.28.3, Ninja 1.11.1) reported `979 passed, 0 failed, 5 skipped` and `ALL TESTS
-PASSED`, exit 0. Two separate clean builds from the current tree wrote the same
-bytes (the binary is about 6.13 MB). The packages in `linux/dist/` are these
-2026-12-22 bytes:
-
-| File | Size (bytes) | SHA-256 |
-| --- | ---: | --- |
-| `volundex_1.0.0_amd64.deb` | 1,989,740 | `9bd8e99211eb69b6af442bd51e10f63b503f8b6b094f3a2a99c920d91765f3c5` |
-| `volundex-1.0.0-linux-x86_64.tar.gz` | 2,606,555 | `3359626f15920b8580c619d6e410aef0025377d45ded64926ae6203e7f28854e` |
-
-Checked in a fresh `ubuntu:24.04` container without network, on those exact bytes:
-
-- `dpkg -i` installs it, `volundex --version` prints `Volundex 1.0.0`, `dpkg -r` removes it;
-- `volundex selftest` -> `979 passed, 0 failed, 5 skipped` (exit 0);
-- the program in the tarball is the same file as `/usr/bin/volundex`;
-- `volundex serve` answers `/healthz` (HTTP 200); the page, icon and `/api/v1/drives` are covered by the `linux/serve-*` selftests.
+Every change is built and tested on a clean Ubuntu 24.04 computer. It installs the
+`.deb` and runs `volundex selftest` once more with the installed program, because that
+is the copy you get.
 
 ## Troubleshooting
 
@@ -247,9 +232,9 @@ Checked in a fresh `ubuntu:24.04` container without network, on those exact byte
   the `.deb`.
 - **`volundex: command not found`** after `dpkg -i` — the package installs
   `/usr/bin/volundex`; check `dpkg -L volundex` and that `/usr/bin` is on `PATH`.
-- **`volundex serve` prints a token on every start** — expected: the token is
-  per-run. Reuse the URL printed in that terminal, or pass `--no-token` for a
-  trusted single-user session.
+- **The page asks for an access token** — the link that `volundex serve` prints works
+  once, for ten minutes. Start it again for a new link, or choose your own token with
+  `--token-file FILE` and enter that in the page.
 - **`volundex scan /` shows different totals than `du -s`** — compare the "on disk"
   figure with `du`. `du` also counts the blocks of the folders themselves, which
   Volundex leaves out.

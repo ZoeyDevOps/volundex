@@ -337,7 +337,7 @@ jobs:
           name: volundex-release
           path: release/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
   # A second, clean computer: install the finished packages, use them as an
   # administrator and remove them again. The scripts are the same ones that
@@ -406,4 +406,4 @@ jobs:
           name: volundex-acceptance
           path: acceptance-*.log
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90

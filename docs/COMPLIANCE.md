@@ -98,7 +98,7 @@ means and you make the decision. **Open** means that it is not there yet.
 |---|---|
 | Functional suitability | Totals match PowerShell to the byte on a tree of 75,432 files. Hard links are counted once. |
 | Performance efficiency | The fastest of four programs [in our test](COMPARISON.md#speed-measured). |
-| Compatibility | Windows 10 and 11, Windows Server 2019 and later, Ubuntu and Debian. Ten export formats. No ARM64 build yet. |
+| Compatibility | Made for Windows 10 and 11, Windows Server 2019 and later, Ubuntu and Debian. [Tested](RELEASE-RUN.md) on Windows 11, Windows Server 2025 and Ubuntu 24.04. Ten export formats. No ARM64 build yet. |
 | Interaction capability | Works with a keyboard, in five languages. A test with a screen reader is still to be done. |
 | Reliability | A damaged file gives an error, not a crash. This is part of the tests. |
 | Security | Reads only, local only, sign-in needed. Not yet signed, and not yet tested by an outside party. |
@@ -117,6 +117,7 @@ weaknesses that matter most for a program like this:
 | CWE-352: another website uses your session | Checks on host, origin and request type, and a cookie that does not travel to other sites. |
 | CWE-598: secrets in an address | The token is never part of an address. The key in a sign-in link works once. |
 | CWE-918: tricking the server into connecting elsewhere | Network paths are refused in the web API. There is no web client inside. |
+| CWE-1333: a search pattern that never finishes | Regular expressions have their own matcher. Its work grows with the length of the text and not faster. |
 | CWE-400: using up memory or time | Limits on requests, results, searches and history. A very large drive still needs memory in proportion. |
 
 ## 5. EU Cyber Resilience Act

@@ -40,7 +40,7 @@ On Linux, use `-S linux`. It ends with `fuzz: 12 of 12 readers passed` (11 on Li
 
 ## What it found
 
-Before the first release, this test found three serious mistakes and three small ones. All are fixed. Each has its own check in `volundex selftest`, and the
+Before the first release, this test found three serious mistakes and four small ones. All are fixed. Each has its own check in `volundex selftest`, and the
 input that found it is tried first in every new run ([`tests/fuzz/found`](../tests/fuzz/found)).
 
 | | What was wrong | When it could happen |
@@ -50,6 +50,7 @@ input that found it is tried first in every new run ([`tests/fuzz/found`](../tes
 | Serious | Some regular expressions kept Volundex busy for hours. It now has its own matcher, whose work grows with the length of the text and not faster | Someone searched with a pattern such as `(a+)+b` |
 | Small | The age of a file came out wrong | A damaged saved scan held a date billions of years away |
 | Small | A search for an absurd age was not refused | Someone typed `age:>111111111111111d` |
+| Small | Sizes that add up to more than a computer can count started again at zero, so a report could show a share far above 100% | A damaged saved scan held impossible sizes |
 | Small | A stream name was read from an odd address, which some processors do not allow | A damaged disk image |
 
 Found one we missed? Please report it [in private](../SECURITY.md).

@@ -48,7 +48,7 @@ Everything below is ready for the first public version, 1.0.0.
   page. When the output goes to a file, neither the link nor the token is written.
 - `--token-file` reads a token from a file, so that it is not on the command line.
 - The audit log records every sign-in.
-- Every file format that Volundex reads is tested with millions of damaged inputs, in every change.
+- Every file format that Volundex reads is tested with damaged input at every change, and disk images at every release.
 - No search pattern can block it. Regular expressions have their own matcher, whose work grows with the text and not faster.
 
 ### Linux

@@ -8,11 +8,14 @@ First run the Release workflow on main (Actions > Release > Run workflow). This 
 them, and makes a draft with your own GitHub account through the GitHub CLI (gh). Only maintainers can see a draft.
 Test its files, then publish it by hand.
 
+The MSI and the setup hold the time they were made, so a new build of them has another checksum. That is why this takes
+the very files that were tested, also when the test report was added after that build.
+
 It stops, and changes nothing, when:
   - this folder is not exactly what is on main;
-  - the Release workflow has not passed for this commit;
+  - the Release workflow has not passed for this commit, or for an earlier one that differs only in documents;
   - a file is missing, unexpected or does not match its checksum;
-  - a program is not the tested one in tools/pins.json;
+  - a file is not the tested one in tools/pins.json;
   - a release, draft or tag for this version exists. A published file is never replaced.
 """
 import hashlib
@@ -25,6 +28,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# What may change between the build and the release: nothing in here ends up in a package.
+DOCUMENTS = ("tools/pins.json", "CHANGELOG.md", "TEST-PLAN.md", "SECURITY.md", ".github/release-notes.md")   # and docs/, sbom/
 
 
 class Stop(Exception):
@@ -62,10 +67,25 @@ def check_files(folder: Path, ver: str) -> list:
             raise Stop(f"{name} does not match its checksum")
     pins = json.loads((ROOT / "tools/pins.json").read_text(encoding="utf-8"))["current"]
     with zipfile.ZipFile(folder / portable) as z:
-        for name, pin in (("volundex.exe", "exe"), ("VolundexApp.exe", "launcher")):
-            if sha(z.read(name)) != pins[pin]["sha256"]:
-                raise Stop(f"{name} is not the tested program in tools/pins.json; test it and update the pins first")
+        got = {"exe": sha(z.read("volundex.exe")), "launcher": sha(z.read("VolundexApp.exe")), "msi": sums[f"volundex-{ver}.msi"],
+               "setup": sums[f"volundex-setup-{ver}.exe"], "sbom": sums[f"volundex-{ver}.cdx.json"]}
+    for name, value in got.items():
+        if value != pins[name]["sha256"]:
+            raise Stop(f"the {name} is not the tested one in tools/pins.json; test it and update the pins first")
     return [folder / name for name in sorted(want | {"SHA256SUMS"})]
+
+
+def tested_run(commit: str) -> str:
+    """The newest passed run of the Release workflow that built what is in this commit."""
+    runs = json.loads(run("gh", "run", "list", "--workflow", "release.yml", "--branch", "main", "--status", "success",
+                          "--limit", "20", "--json", "databaseId,headSha"))
+    known = set(run("git", "rev-list", commit).splitlines())
+    for r in runs:
+        if r["headSha"] in known:
+            changed = run("git", "diff", "--name-only", "--no-renames", r["headSha"], commit).splitlines()
+            if all(name in DOCUMENTS or name.startswith(("docs/", "sbom/")) for name in changed):
+                return str(r["databaseId"])
+    raise Stop("the Release workflow has not passed for this program; run it on main first")
 
 
 def main() -> int:
@@ -89,16 +109,12 @@ def main() -> int:
         if f"refs/tags/{tag}" in tags:
             raise Stop(f"the tag {tag} exists already")
 
-        runs = run("gh", "run", "list", "--workflow", "release.yml", "--branch", "main", "--commit", commit,
-                   "--status", "success", "--limit", "1", "--json", "databaseId", "-q", ".[].databaseId")
-        if not runs:
-            raise Stop("the Release workflow has not passed for this commit; run it on main first")
-
+        source = tested_run(commit)
         with tempfile.TemporaryDirectory(prefix="volundex-release-") as tmp:
             folder = Path(tmp) / "files"
-            run("gh", "run", "download", runs, "--name", "volundex-release", "--dir", str(folder))
+            run("gh", "run", "download", source, "--name", "volundex-release", "--dir", str(folder))
             files = check_files(folder, ver)
-            print(f"{tag} of {repo}, commit {commit[:12]}, run {runs}")
+            print(f"{tag} of {repo}, commit {commit[:12]}, run {source}")
             for f in files:
                 print(f"  {f.stat().st_size:>10,}  {f.name}")
             if not create:

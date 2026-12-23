@@ -91,7 +91,7 @@ B4  a path from the API or command line  -->  a file that Volundex writes
 6. Searching inside files tells a token holder whether a text occurs in a scanned folder. It shows the path, not the text.
 7. Network paths that a user types on the command line make Windows sign in to that server, with the user's own account.
 8. `history.tsv` stays behind when you remove Volundex.
-9. The scan with administrator rights is tested on one computer, on NTFS with 4 KB clusters.
+9. The scan with administrator rights is tested on two computers (Windows 11 and Windows Server 2025), on NTFS with 4 KB clusters.
 
 Owners and dates for these are in [Compliance](COMPLIANCE.md#8-what-is-still-open).
 
