@@ -14,6 +14,7 @@
 //   cli_serve.cpp     `doctor`, `open` and `serve`: the local server and its window
 //   cli_schedule.cpp  `schedule` and `run`: scheduled tasks
 //   cli_service.cpp   `service`: Volundex as a Windows service
+//   cli_delete.cpp    `delete`: the only command that takes something off a disk
 // Everything here is in volundex::cli and only for those files.
 #pragma once
 #include "api.h"
@@ -21,6 +22,7 @@
 #include "audit.h"
 #include "common.h"
 #include "compare.h"
+#include "delete.h"
 #include "volundex_version.h"
 #include "ntfs.h"
 #include "http.h"
@@ -183,6 +185,7 @@ extern HANDLE g_serve_stop_event;
 
 // ---- main.cpp
 void banner();
+bool parse_args(const std::vector<std::wstring>& raw, Args& a, std::string& err);
 const char* bar(double pct, char* buf, size_t n);
 bool normalise_cli_target(const std::string& in, std::wstring& out, std::string& err);
 bool collect_targets(const Args& a, std::vector<std::wstring>& paths, std::string& err,
@@ -287,6 +290,22 @@ int cmd_shares(const Args& a);
 // Defined after internal_selftest; declared here so the suite can exercise the
 // settings command end to end.
 int cmd_settings(const Args& a);
+
+// ---- cli_delete.cpp
+// What `delete` needs from the outside. The checks put their own here.
+struct DeleteHost {
+    del::Gate gate;
+    del::ShellOps shell;
+    del::Limits limits;
+    del::Roots roots;
+    del::Account who;
+    bool terminal = false;                 // someone can type an answer
+    std::function<std::string()> read_line;
+    std::function<void(const std::string&)> out, err;
+};
+DeleteHost real_delete_host(const Args& a, std::string& err);
+int run_delete(const Args& a, const DeleteHost& h);
+int cmd_delete(const Args& a);
 int cmd_watch(const Args& a);
 int cmd_open(const Args& a);
 int cmd_history(const Args& a);

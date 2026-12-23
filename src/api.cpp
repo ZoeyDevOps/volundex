@@ -1,6 +1,7 @@
 // Volundex - HTTP API implementation
 // SPDX-License-Identifier: Apache-2.0
 #include "api.h"
+#include "api_delete.h"
 #include "assets.h"
 #include "audit.h"
 #include "content.h"
@@ -1379,6 +1380,58 @@ void ScanRegistry::remove(const std::string& id) {
     jobs_.erase(it);
 }
 
+std::string ScanRegistry::without(const std::string& id, const std::vector<uint32_t>& removed,
+                                  const std::vector<del::Result::Touched>& dates, uint64_t items) {
+    const std::shared_ptr<ScanJob> was = get(id);
+    if (!was || was->state.load() != 1) return {};
+    // A copy: requests that are reading the old tree go on undisturbed.
+    auto job = std::make_shared<ScanJob>();
+    job->req = was->req;
+    job->path = was->path;
+    job->started = was->started;
+    job->started_unix = was->started_unix;
+    job->error = was->error;
+    job->engine_used = was->engine_used;
+    job->tree = was->tree;
+    job->res = was->res;
+    job->final_elapsed.store(was->final_elapsed.load());
+    job->deleted_items = was->deleted_items + items;
+    job->deleted_unix = (int64_t)time(nullptr);
+    for (auto part : {&ScanStats::files, &ScanStats::dirs, &ScanStats::bytes, &ScanStats::errors, &ScanStats::denied_opens,
+                      &ScanStats::links, &ScanStats::link_saved, &ScanStats::filtered, &ScanStats::entries, &ScanStats::depth_stops})
+        (job->stats.*part).store((was->stats.*part).load());
+    {
+        std::lock_guard<std::mutex> g(was->stats.err_mu);
+        job->stats.last_error = was->stats.last_error;
+        job->stats.depth_note = was->stats.depth_note;
+    }
+    std::vector<uint32_t> now;
+    tree_remove(job->tree, removed, &job->stats, now);
+    // The folders something was taken from have a new date. Only where the date
+    // before was the one of the scan; anything else is a change to notice.
+    for (const del::Result::Touched& t : dates) {
+        const uint32_t old = t.node >= now.size() ? Node::kNoNode : t.parent_of ? was->tree.nodes[t.node].parent : t.node;
+        if (old == Node::kNoNode || now[old] == Node::kNoNode) continue;
+        Node& n = job->tree.nodes[now[old]];
+        if (was->tree.nodes[old].mtime == t.before) n.mtime = t.after;
+    }
+    const Node& r = job->tree.nodes[job->tree.root];
+    job->res.bytes = r.size;
+    job->res.alloc = r.alloc;
+    job->res.files = job->stats.files.load();
+    job->res.dirs = job->stats.dirs.load();
+    auto& notes = job->res.warnings;
+    const std::string note = " item(s) were deleted with Volundex after this scan";
+    notes.erase(std::remove_if(notes.begin(), notes.end(), [&](const std::string& s) { return s.find(note) != std::string::npos; }), notes.end());
+    notes.push_back(std::to_string(job->deleted_items) + note);
+    job->state.store(1);
+    std::lock_guard<std::mutex> g(mu_);
+    job->id = "s" + std::to_string(++seq_);
+    jobs_[job->id] = job;
+    jobs_.erase(id);
+    return job->id;
+}
+
 size_t ScanRegistry::count() {
     std::lock_guard<std::mutex> g(mu_);
     return jobs_.size();
@@ -1941,6 +1994,14 @@ std::string serve_greeting(const std::string& base, const std::string& token, bo
 
 void register_api(HttpServer& srv, const std::string& token, const std::string& data_dir,
                   bool eventlog_on, const AppOptions& app) {
+    AppOptions own = app;
+    register_api(srv, token, data_dir, eventlog_on, own);
+}
+
+void register_api(HttpServer& srv, const std::string& token, const std::string& data_dir,
+                  bool eventlog_on, AppOptions& app) {
+    const std::shared_ptr<DeleteApi> deletes = app.deletes =
+        std::make_shared<DeleteApi>(app.gate, token, app.seams);
     const std::shared_ptr<const HostNames> names =
         app.routable ? std::make_shared<const HostNames>(own_host_names()) : nullptr;
     const std::string snap_root = snapshot_dir(data_dir);
@@ -1966,7 +2027,10 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
         ev.bytes = res.body.size();
 
         bool audited = true;
-        if (res.status == 401 || res.status == 403) {
+        if (res.status >= 400 && (req.path.rfind("/api/v1/delete", 0) == 0 || req.path.rfind("/api/v1/admin/", 0) == 0) &&
+            res.body.find("\"code\":") != std::string::npos) {
+            return;                                // written as delete.refused, with the reason
+        } else if (res.status == 401 || res.status == 403) {
             ev.action = "auth.failure";
         } else if (res.status == 415 || res.status == 421) {
             ev.action = "request.rejected";
@@ -2009,6 +2073,8 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
             h(req, res);
         };
     };
+
+    deletes->register_routes(srv, auth, deletes);
 
     // ---- static assets
     const std::string ui_file = app.prefs ? prefs_path(data_dir) : std::string();
@@ -2071,7 +2137,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
 
     // ---- meta
     const std::shared_ptr<AppSession> session = app.session;
-    srv.route("GET", "/api/v1/meta", auth([token, session](const Request&, Response& res) {
+    srv.route("GET", "/api/v1/meta", auth([token, session, deletes](const Request&, Response& res) {
         wchar_t host[256] = {0};
         DWORD n = 256;
         GetComputerNameW(host, &n);
@@ -2091,6 +2157,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
 #if defined(_WIN32)
         j.key("reveal").v(session != nullptr);   // POST /scans/{id}/reveal works
 #endif
+        deletes->meta(j);
         if (session) j.key("close_key").v(session->close_key);
         if (session && !session->start_path.empty()) j.key("start_path").v(session->start_path);
 #if defined(_WIN32)
@@ -2205,7 +2272,7 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
         send_json(res, j);
     }));
 
-    srv.route("POST", "/api/v1/scans", auth([snap_root](const Request& req, Response& res) {
+    srv.route("POST", "/api/v1/scans", auth([snap_root, deletes](const Request& req, Response& res) {
         {
             size_t svp = 0;
             if (json_value_pos(req.body, "snapshot", svp) &&
@@ -2355,6 +2422,14 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
         }
         if (sr.threads < 0 || sr.threads > 128) sr.threads = 0;
         std::string err;
+        {
+            std::wstring where;
+            if (normalise_target(sr.path, where, err) && deletes->busy_in(where)) {
+                const del::CodeInfo& c = del::code_info("delete-in-progress");
+                fail(res, c.http, c.message);
+                return;
+            }
+        }
         auto job = ScanRegistry::instance().create(sr, err);
         if (!job) { fail(res, 400, err); return; }
         Json j;
@@ -2407,6 +2482,9 @@ void register_api(HttpServer& srv, const std::string& token, const std::string& 
                 j.key("dirs").v((unsigned long long)r0.dirs);
                 j.key("nodes").v((unsigned long long)job->tree.nodes.size());
                 j.end_obj();
+                if (job->deleted_items)
+                    j.key("modified").obj().key("items").v((unsigned long long)job->deleted_items)
+                        .key("at").v((long long)job->deleted_unix).end_obj();
             }
             j.end_obj();
             send_json(res, j);
@@ -3596,6 +3674,8 @@ std::string http_roundtrip(int port, const std::string& req, double* secs = null
 }
 
 } // namespace
+
+std::string http_roundtrip_for_selftest(int port, const std::string& req) { return http_roundtrip(port, req); }
 
 // Selftest group for the HTTP API surface. The target/prefix checks are pure
 // function; the protocol checks boot the real server on a scratch port in the

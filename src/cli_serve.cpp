@@ -1,6 +1,7 @@
 // Volundex - `doctor`, `open` and `serve`: the local server and its window
 // SPDX-License-Identifier: Apache-2.0
 #include "cli.h"
+#include "api_delete.h"
 
 #include <io.h>
 
@@ -550,6 +551,16 @@ int cmd_serve(const Args& a) {
     }
     app.routable = !loopback;
     app.open_key = std::make_shared<OpenKey>();
+    // Admin mode is for the person at this computer who started Volundex as
+    // administrator, and for nobody else.
+    app.gate = del::gate_of_this_process();
+    app.gate.service = g_serve_stop_event != nullptr;
+    app.gate.restricted = restricted_mode(a);
+    app.gate.read_only = read_only_mode(a);
+    app.gate.no_token = token.empty();
+    app.gate.routable = !loopback;
+    app.gate.allow_delete = eff.allow_delete;
+    app.gate.allow_permanent = eff.allow_permanent_delete;
     register_api(srv, token, {}, g_eventlog_on, app);
     std::string err;
     int port = requested;
@@ -622,6 +633,7 @@ int cmd_serve(const Args& a) {
         SetStdHandle(STD_ERROR_HANDLE, nullptr);
         while (!app.session->should_exit(awake_ms())) Sleep(500);
         for (auto& job : ScanRegistry::instance().list()) job->cancel.store(true);
+        app.deletes->stop(5000);
         const bool drained = serve_stop_bounded(std::move(srv_owner), kServeStopGraceMs);
         log_info(std::string("serve: last window closed") +
                  (drained ? "" : " (requests still in flight were abandoned)"));

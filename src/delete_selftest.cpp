@@ -5,9 +5,10 @@
 // folder of its own in %TEMP%, and the engine itself is told to refuse anything
 // outside it. The real Recycle Bin is never used here: a stand-in takes its place.
 #include "delete.h"
-#include "api.h"
+#include "cli.h"
+#include "api_delete.h"
+#include "jsonread.h"
 
-#include <windows.h>
 #include <aclapi.h>
 #include <sddl.h>
 #include <winioctl.h>
@@ -195,6 +196,528 @@ bool delete_fixture_path_ok(const std::wstring& path) {
     }
     const DWORD self = GetFileAttributesW(ex(path).c_str());
     return self == INVALID_FILE_ATTRIBUTES || !(self & FILE_ATTRIBUTE_REPARSE_POINT);
+}
+
+namespace {
+// An environment variable for as long as a check needs it.
+struct Env {
+    const wchar_t* name;
+    std::wstring old;
+    bool had;
+    Env(const wchar_t* n, const std::wstring& v) : name(n) {
+        const wchar_t* o = _wgetenv(n);
+        had = o != nullptr;
+        if (o) old = o;
+        _wputenv_s(n, v.c_str());
+    }
+    ~Env() { _wputenv_s(name, had ? old.c_str() : L""); }
+};
+std::wstring log_file(const wchar_t* name) {
+    const std::wstring p = temp_folder() + L"\\volundex-delete-" + name + L"-" + std::to_wstring(GetCurrentProcessId()) + L".log";
+    DeleteFileW(p.c_str());
+    return p;
+}
+} // namespace
+
+// ------------------------------------------------------------ over HTTP
+namespace {
+struct Reply {
+    int status = 0;
+    std::string raw;
+    JsonValue v;
+    std::string text(const char* k) const {
+        const JsonValue* f = v.find(k);
+        return f && f->type == JsonValue::Str ? f->s : std::string();
+    }
+    double num(const char* k) const {
+        const JsonValue* f = v.find(k);
+        return f && f->type == JsonValue::Num ? f->num : -1;
+    }
+    const JsonValue& at(const char* k) const {
+        static const JsonValue none;
+        const JsonValue* f = v.find(k);
+        return f ? *f : none;
+    }
+    std::string why() const { return std::to_string(status) + " " + text("code"); }
+};
+
+// A server of its own with Admin mode allowed, and what a page would send it.
+struct Server {
+    std::shared_ptr<DeleteSeams> seams = std::make_shared<DeleteSeams>();
+    AppOptions app;
+    HttpServer srv;
+    std::string admin;                     // the token of Admin mode
+    bool up = false;
+
+    explicit Server(const Place& f) {
+        seams->limits = f.limits;
+        seams->shell = f.shell;
+        app.seams = seams;
+        app.gate.supported = app.gate.elevated = true;
+    }
+    ~Server() {
+        if (app.deletes) app.deletes->stop(5000);
+        srv.stop();
+    }
+    void start() {
+        register_api(srv, "delete-selftest", {}, false, app);
+        std::string err;
+        for (int port = 8900; port <= 8949 && !up; ++port) up = srv.start("127.0.0.1", port, err);
+    }
+    Reply ask(const std::string& method, const std::string& path, const std::string& body = {}, bool with_admin = true,
+              const char* auth = "delete-selftest", const char* type = "application/json") {
+        Reply r;
+        std::string q = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(srv.port()) + "\r\n";
+        if (*auth) q += "Authorization: Bearer " + std::string(auth) + "\r\n";
+        if (with_admin && !admin.empty()) q += "X-Volundex-Admin: " + admin + "\r\n";
+        if (method == "POST") q += "Content-Type: " + std::string(type) + "\r\nContent-Length: " + num(body.size()) + "\r\n";
+        r.raw = http_roundtrip_for_selftest(srv.port(), q + "Connection: close\r\n\r\n" + body);
+        if (r.raw.size() > 12) r.status = atoi(r.raw.c_str() + 9);
+        const size_t at = r.raw.find("\r\n\r\n");
+        if (at == std::string::npos) return r;
+        r.raw.erase(0, at + 4);
+        JsonReader(r.raw).run(r.v);
+        return r;
+    }
+    Reply enable() {
+        Reply r = ask("POST", "/api/v1/admin/mode", "{\"enable\":true}");
+        admin = r.text("token");
+        return r;
+    }
+    std::string scan(const std::wstring& dir) {
+        const std::string id = ask("POST", "/api/v1/scans", "{\"engine\":\"walk\",\"path\":\"" + Json::esc(wide_to_utf8(dir)) + "\"}").text("id");
+        for (int i = 0; i < 500; ++i) {
+            const auto j = ScanRegistry::instance().get(id);
+            if (!j || j->state.load() != 0) break;
+            Sleep(10);
+        }
+        return id;
+    }
+    static std::string node(const std::string& scan, const std::wstring& path) {
+        const auto j = ScanRegistry::instance().get(scan);
+        for (uint32_t i = 0; j && i < j->tree.nodes.size(); ++i)
+            if (j->tree.path_of(i) == wide_to_utf8(path)) return num(i);
+        return "999999";
+    }
+    Reply preview(const std::string& scan, const std::string& nodes, const char* mode = "permanent", const std::string& more = {}) {
+        return ask("POST", "/api/v1/delete/preview",
+                   "{\"scan\":\"" + scan + "\",\"nodes\":[" + nodes + "],\"mode\":\"" + mode + "\"" + more + "}");
+    }
+    Reply go(const Reply& plan, const std::string& confirm = "DELETE", const char* mode = nullptr, const std::string& more = {}) {
+        return ask("POST", "/api/v1/delete", "{\"planId\":\"" + plan.text("planId") + "\",\"scan\":\"" + plan.text("scan") +
+                   "\",\"mode\":\"" + (mode ? mode : plan.text("mode")) + "\",\"items\":" + num((uint64_t)std::max(0.0, plan.num("selected"))) +
+                   ",\"confirm\":\"" + confirm + "\"" + more + "}");
+    }
+    Reply wait(const Reply& job) {
+        Reply r = job;
+        for (int i = 0; i < 1000; ++i) {
+            r = ask("GET", "/api/v1/delete/" + job.text("id"));
+            const std::string s = r.text("state");
+            if (s != "checking" && s != "deleting") break;
+            Sleep(10);
+        }
+        return r;
+    }
+};
+
+std::string read_all(const std::wstring& path) {
+    std::string s;
+    if (FILE* f = _wfopen(path.c_str(), L"rb")) {
+        char b[4096];
+        for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) s.append(b, n);
+        fclose(f);
+    }
+    return s;
+}
+// The last line of the audit log with this action.
+std::string audit_line(const std::string& log, const std::string& action) {
+    const size_t at = log.rfind("\"action\":\"" + action + "\"");
+    if (at == std::string::npos) return {};
+    const size_t from = log.rfind('\n', at), to = log.find('\n', at);
+    return log.substr(from == std::string::npos ? 0 : from + 1, to == std::string::npos ? to : to - (from == std::string::npos ? 0 : from + 1));
+}
+bool holds(const std::string& s, std::initializer_list<const char*> all) {
+    for (const char* x : all)
+        if (s.find(x) == std::string::npos) return false;
+    return true;
+}
+} // namespace
+
+static bool delete_api_selftest(std::string& report) {
+    bool all = true;
+    auto check = [&](const char* name, bool ok, const std::string& detail = {}) {
+        report += std::string(ok ? "PASS " : "FAIL ") + name + (detail.empty() || ok ? "" : "  (" + detail + ")") + "\n";
+        all = all && ok;
+    };
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+    const std::wstring log_path = log_file(L"audit");
+    const Env e1(L"VOLUNDEX_AUDIT_LOG", log_path), e2(L"VOLUNDEX_NO_HISTORY", L"1");
+
+    // ------------------------------------------------- who may turn it on
+    {
+        Place f(L"gates");
+        f.file(L"a");
+        auto refused = [&](const std::function<void(Gate&)>& change) {
+            Server s(f);
+            change(s.app.gate);
+            s.start();
+            const Reply r = s.enable();
+            const Reply m = s.ask("GET", "/api/v1/meta");
+            const JsonValue* reason = m.at("admin").find("reason");
+            const bool told = reason && reason->s == r.text("code") && !m.at("admin").find("available")->b;
+            const bool closed = s.preview("s1", "1").status == 403;
+            return r.why() + (told && closed && s.admin.empty() ? "" : " but not closed");
+        };
+        std::string r = refused([](Gate& g) { g.elevated = false; });
+        check("api/admin-mode-disabled-403-not-elevated", r == "403 admin-mode-requires-elevation", r);
+        r = refused([](Gate& g) { g.restricted = true; });
+        check("api/admin-mode-restricted-403", r == "403 admin-mode-restricted", r);
+        r = refused([](Gate& g) { g.read_only = true; });
+        check("api/admin-mode-read-only-403", r == "403 admin-mode-read-only", r);
+        r = refused([](Gate& g) { g.allow_delete = false; });
+        check("api/admin-mode-policy-403", r == "403 delete-disabled-by-policy", r);
+        r = refused([](Gate& g) { g.service = true; });
+        const std::string r0 = refused([](Gate& g) { g.session0 = true; }), r1 = refused([](Gate& g) { g.no_token = true; }),
+                          r2 = refused([](Gate& g) { g.routable = true; });
+        check("api/admin-mode-service-403", r == "403 admin-mode-service" && r0 == "403 admin-mode-not-interactive" &&
+              r1 == "403 admin-mode-requires-token" && r2 == "403 admin-mode-loopback-only", r + ", " + r0 + ", " + r1 + ", " + r2);
+    }
+
+    // ------------------------------------------------------ one long visit
+    Place f(L"api");
+    f.folder(L"d");
+    for (int i = 0; i < 120; ++i) f.file(L"d\\secret-name-" + std::to_wstring(i), 5000, 's');
+    for (const wchar_t* n : {L"a", L"b", L"c", L"k1", L"k2", L"late"}) f.file(n, 3000);
+    f.folder(L"part");
+    f.file(L"part\\open");
+    f.file(L"part\\shut");
+    f.folder(L"dated");
+    f.file(L"dated\\one");
+    f.file(L"dated\\two");
+    if (HANDLE h = CreateFileW(f.at(L"dated").c_str(), FILE_WRITE_ATTRIBUTES, 7, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        h != INVALID_HANDLE_VALUE) {
+        const FILETIME long_ago{0, 0x01D00000};
+        SetFileTime(h, nullptr, nullptr, &long_ago);
+        CloseHandle(h);
+    }
+    auto clock = std::make_shared<std::atomic<uint64_t>>(1000);
+    Server s(f);
+    s.seams->clock = [clock] { return clock->load(); };
+    s.start();
+    check("api/delete-server-started", s.up);
+    if (!s.up) return false;
+    const std::string on = "{\"enable\":true}", off = "{\"enable\":false}";
+    const Reply anon = s.ask("POST", "/api/v1/admin/mode", on, false, "");
+    check("api/admin-mode-requires-auth", anon.status == 401 && anon.text("token").empty() &&
+          s.preview("s1", "1").text("code") == "admin-mode-required", anon.why());
+    check("api/admin-mode-wrong-content-type-415", s.ask("POST", "/api/v1/admin/mode", on, false, "delete-selftest", "text/plain").status == 415);
+
+    std::string scan = s.scan(f.dir);
+    const Reply early = s.preview(scan, s.node(scan, f.at(L"a")));
+    check("api/file-delete-preview-403-no-admin", early.why() == "403 admin-mode-required", early.why());
+    const Reply en = s.enable();
+    check("api/admin-mode-enable-200", en.status == 200 && s.admin.size() >= 32 && en.num("leftMs") == 600000 &&
+          s.ask("GET", "/api/v1/admin/mode").at("enabled").b, en.raw.substr(0, 200));
+
+    const std::string old = s.admin;
+    s.ask("POST", "/api/v1/admin/mode", off);
+    const Reply gone = s.preview(scan, s.node(scan, f.at(L"a")));
+    const bool cleared = gone.status == 403;
+    s.enable();
+    const std::string fresh = s.admin;
+    s.admin = old;
+    const Reply stale = s.preview(scan, s.node(scan, f.at(L"a")));
+    s.admin = fresh;
+    check("api/admin-mode-disable-clears-token", cleared && old != fresh && stale.status == 403, gone.why() + ", " + stale.why());
+    // A page that was loaded again asks without the token: the session is over.
+    s.ask("GET", "/api/v1/admin/mode", {}, false);
+    const bool reload = s.preview(scan, "1").status == 403;
+    s.enable();
+    *clock += AdminMode::kIdleMs + 1;
+    const Reply late = s.preview(scan, "1");
+    check("api/admin-mode-ends-by-itself", reload && late.why() == "403 admin-mode-expired", late.why());
+    s.enable();
+
+    const Reply d = s.preview(scan, s.node(scan, f.at(L"d")));
+    const JsonValue* need = d.at("needsConfirm").find("count");
+    check("api/file-delete-preview-200", d.status == 200 && !d.text("planId").empty() && d.at("totals").find("items")->num == 121 &&
+          d.at("items").items.size() == 1 && need && need->num == 121 && d.at("needsConfirm").find("deleteWord")->b &&
+          d.at("blockers").items.empty() && d.at("warnings").type == JsonValue::Arr && f.has(L"d\\secret-name-0"), d.raw.substr(0, 300));
+    const Reply c1 = s.go(d, ""), c2 = s.go(d, "delete", nullptr, ",\"confirmCount\":121"), c3 = s.go(d),
+                c4 = s.go(d, "DELETE", nullptr, ",\"confirmCount\":120");
+    check("api/file-delete-exec-400-confirm", c1.why() == "400 confirm-required" && c2.why() == c1.why() &&
+          c3.why() == "400 confirm-count-mismatch" && c4.why() == c3.why() && c1.text("id").empty() && f.has(L"d\\secret-name-5"),
+          c1.why() + ", " + c2.why() + ", " + c3.why() + ", " + c4.why());
+    const Reply swapped = s.go(d, "DELETE", "recycle", ",\"confirmCount\":121");
+    check("api/file-delete-409-mode-swap", swapped.why() == "409 plan-mismatch" && f.has(L"d\\secret-name-5"), swapped.why());
+    const Reply bare = s.ask("POST", "/api/v1/delete", "{\"planId\":\"" + d.text("planId") + "\"}", false);
+    check("api/file-delete-exec-403-no-token", bare.why() == "403 admin-mode-required" && f.has(L"d"), bare.why());
+    const Reply g1 = s.ask("GET", "/api/v1/delete"), g2 = s.ask("GET", "/api/v1/delete/preview");
+    check("api/file-delete-get-not-route", (g1.status == 404 || g1.status == 405) && (g2.status == 404 || g2.status == 405) && f.has(L"d"),
+          num(g1.status) + ", " + num(g2.status));
+
+    const uint64_t files_before = ScanRegistry::instance().get(scan)->res.files;
+    const std::string id_a = s.node(scan, f.at(L"a"));
+    const Reply run = s.go(d, "DELETE", nullptr, ",\"confirmCount\":121");
+    const std::string log1 = read_all(log_path);
+    check("api/file-delete-exec-202-job", run.status == 202 && !run.text("id").empty() && !audit_line(log1, "delete.begin").empty(), run.raw.substr(0, 200));
+    const Reply done = s.wait(run), again = s.wait(run);
+    const JsonValue* sum = done.at("result").find("done");
+    const std::string next = done.text("newScan");
+    check("api/file-delete-job-poll", done.text("state") == "completed" && sum && sum->find("items")->num == 121 &&
+          again.text("state") == "completed" && !f.has(L"d") && f.has(L"a"), done.raw.substr(0, 300));
+    const auto after = ScanRegistry::instance().get(next);
+    check("api/file-delete-new-scan", !next.empty() && next != scan && !ScanRegistry::instance().get(scan) && after &&
+          after->res.files == files_before - 120 && after->deleted_items == 121 && s.node(next, f.at(L"d")) == "999999" &&
+          s.preview(scan, id_a).why() == "404 scan-not-found", next);
+    const Reply twice = s.go(d, "DELETE", nullptr, ",\"confirmCount\":121");
+    check("api/file-delete-exec-409-plan-consumed", twice.why() == "409 plan-consumed", twice.why());
+    if (!after) return false;
+    scan = next;
+
+    // The trimmed scan is good for the next delete, also of a whole folder.
+    const Reply again_a = s.preview(scan, s.node(scan, f.at(L"a")), "recycle");
+    const Reply moved = s.wait(s.go(again_a, ""));
+    check("api/file-delete-twice-in-a-row", again_a.status == 200 && moved.text("state") == "completed" && f.binned.size() == 1 && !f.has(L"a"),
+          again_a.why() + " " + moved.raw.substr(0, 200));
+    if (!moved.text("newScan").empty()) scan = moved.text("newScan");
+
+    // Taking something out of a folder gives the folder a new date. That is no
+    // change from outside.
+    const Reply one = s.wait(s.go(s.preview(scan, s.node(scan, f.at(L"dated\\one")))));
+    if (!one.text("newScan").empty()) scan = one.text("newScan");
+    const Reply rest = s.preview(scan, s.node(scan, f.at(L"dated")));
+    check("api/file-delete-own-change-is-no-news", one.text("state") == "completed" && rest.status == 200, one.raw.substr(0, 200) + rest.why());
+
+    f.file(L"b", 4000);
+    const Reply news = s.preview(scan, s.node(scan, f.at(L"b")));
+    const JsonValue* changed = news.at("details").find("changed");
+    check("api/file-delete-preview-409-changed", news.why() == "409 changed-since-scan" && news.text("planId").empty() && changed &&
+          changed->num == 1 && f.has(L"b"), news.raw.substr(0, 300));
+    const Reply fine = s.preview(scan, s.node(scan, f.at(L"late")));
+    f.file(L"late", 4000);
+    const Reply too_late = s.go(fine);
+    check("api/file-delete-exec-409-changed", fine.status == 200 && too_late.status == 409 && too_late.text("code").rfind("changed-since", 0) == 0 &&
+          f.has(L"late"), too_late.why());
+    const Reply top = s.preview(scan, num(ScanRegistry::instance().get(scan)->tree.root));
+    check("api/file-delete-scan-root", top.why() == "403 scan-root", top.why());
+    const Reply bad1 = s.preview(scan, "\"1\""), bad2 = s.preview(scan, "-1"), bad3 = s.preview(scan, "1.5"), bad4 = s.preview(scan, ""),
+                bad5 = s.preview(scan, "1", "shred"), bad6 = s.preview(scan, "1", "recycle", ",\"includeHidden\":1"), bad7 = s.preview(scan, "888888");
+    check("api/file-delete-bad-request", bad1.why() == "400 bad-request" && bad2.why() == bad1.why() && bad3.why() == bad1.why() &&
+          bad4.why() == "400 empty-selection" && bad5.why() == bad1.why() && bad6.why() == bad1.why() && bad7.why() == "404 node-not-found",
+          bad1.why() + ", " + bad3.why() + ", " + bad5.why() + ", " + bad7.why());
+
+    // A file that somebody has open stays, and is counted.
+    HANDLE shut = CreateFileW(f.at(L"part\\shut").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    const Reply part = s.wait(s.go(s.preview(scan, s.node(scan, f.at(L"part")))));
+    CloseHandle(shut);
+    const JsonValue* failures = part.at("result").find("failures");
+    const bool in_use = failures && !failures->items.empty() && failures->items[0].find("code")->s == "file-in-use";
+    check("api/file-delete-partial", part.text("state") == "partial" && in_use && !f.has(L"part\\open") && f.has(L"part\\shut"), part.raw.substr(0, 300));
+
+    {
+        Server p(f);
+        p.app.gate.allow_permanent = false;
+        p.start();
+        p.enable();
+        const std::string sc = p.scan(f.dir), n = p.node(sc, f.at(L"k1"));
+        const Reply ok = p.preview(sc, n, "recycle"), no = p.preview(sc, n);
+        check("api/file-delete-403-policy-permanent", ok.status == 200 && no.why() == "403 permanent-delete-disabled-by-policy", ok.why() + ", " + no.why());
+        ScanRegistry::instance().remove(sc);
+    }
+    // A scan that runs here and a delete that runs here keep out of each other's way.
+    {
+        const std::string sc = s.scan(f.dir);
+        const Reply before = s.preview(sc, s.node(sc, f.at(L"k1")), "recycle");
+        std::atomic<bool> let_go{false};
+        s.seams->shell.move = [&](const std::wstring& path, const std::function<bool()>& same, const std::atomic<bool>& c) {
+            for (int i = 0; i < 1000 && !let_go; ++i) Sleep(5);
+            return f.shell.move(path, same, c);
+        };
+        const Reply slow = s.go(before, "");
+        const Reply scan_now = s.ask("POST", "/api/v1/scans", "{\"engine\":\"walk\",\"path\":\"" + Json::esc(wide_to_utf8(f.dir)) + "\"}");
+        const Reply second = s.preview(sc, s.node(sc, f.at(L"k2")), "recycle");
+        const Reply stop = s.ask("POST", "/api/v1/delete/" + slow.text("id") + "/cancel", "{}");
+        let_go = true;
+        const Reply end = s.wait(slow);
+        const Reply over = s.ask("POST", "/api/v1/delete/" + slow.text("id") + "/cancel", "{}");
+        check("api/file-delete-one-at-a-time", slow.status == 202 && scan_now.status == 409 && second.why() == "409 delete-busy" && stop.status == 202 &&
+              over.why() == "409 job-finished" && !end.text("state").empty(),
+              slow.why() + ", " + num(scan_now.status) + ", " + second.why() + ", " + num(stop.status) + ", " + over.why());
+        if (const std::string n = end.text("newScan"); !n.empty()) ScanRegistry::instance().remove(n);
+        ScanRegistry::instance().remove(sc);
+    }
+    for (const auto& j : ScanRegistry::instance().list())
+        if (path_inside(j->path, f.dir)) ScanRegistry::instance().remove(j->id);
+
+    // ------------------------------------------------------------ the log
+    const std::string log = read_all(log_path);
+    const std::string pv = audit_line(log, "delete.preview"), be = audit_line(log, "delete.begin"), ok = audit_line(log, "delete.complete"),
+                      fa = audit_line(log, "delete.failed"), re = audit_line(log, "delete.refused");
+    check("audit/delete-preview-fields", holds(pv, {"\"ts\":", "scan=s", "mode=", "items=", "files=", "dirs=", "bytes=", "elevated=1", "admin=1", "\"op\":\"S-1-"}) &&
+          holds(audit_line(log, "admin.on"), {"\"op\":\"S-1-"}) && !audit_line(log, "admin.off").empty(), pv);
+    check("audit/delete-complete-fields", holds(be, {"job=", "items=", "\"op\":\"S-1-"}) &&
+          holds(ok, {"job=", "result=completed", "deleted=", "failed=0", "\"op\":\"S-1-"}), be + ok);
+    check("audit/delete-failed-count", holds(fa, {"result=partial", "failed=2", "code=file-in-use"}) && holds(re, {"code="}), fa + re);
+    check("audit/delete-no-content", !log.empty() && log.find("secret-name") == std::string::npos && log.find("sssss") == std::string::npos &&
+          log.find("DELETE\\\"") == std::string::npos && log.find("confirm=") == std::string::npos && log.find(fresh) == std::string::npos &&
+          log.find(s.admin) == std::string::npos && log.find(d.text("planId")) == std::string::npos);
+    DeleteFileW(log_path.c_str());
+    return all;
+}
+
+// ----------------------------------------------------- on the command line
+static bool delete_cli_selftest(std::string& report) {
+    bool all = true;
+    auto check = [&](const char* name, bool ok, const std::string& detail = {}) {
+        report += std::string(ok ? "PASS " : "FAIL ") + name + (detail.empty() || ok ? "" : "  (" + detail + ")") + "\n";
+        all = all && ok;
+    };
+    const std::wstring log_path = log_file(L"cli");
+    const Env e1(L"VOLUNDEX_AUDIT_LOG", log_path);
+    Place f(L"cli");
+    for (const wchar_t* n : {L"a", L"b", L"c", L"e", L"ro", L"secret-name"}) f.file(n, 3000);
+    f.folder(L"many");
+    for (int i = 0; i < 101; ++i) f.file(L"many\\" + std::to_wstring(i));
+    f.folder(L"home");
+    f.file(L"home\\x");
+    SetFileAttributesW(f.at(L"ro").c_str(), FILE_ATTRIBUTE_READONLY);
+    f.roots.high = {f.at(L"home")};
+
+    std::string out, err, answer;
+    cli::DeleteHost h;
+    h.gate.supported = h.gate.elevated = true;
+    h.shell = f.shell;
+    h.limits = f.limits;
+    h.roots = f.roots;
+    h.who = token_account();
+    h.read_line = [&] { return answer; };
+    h.out = [&](const std::string& s) { out += s; };
+    h.err = [&](const std::string& s) { err += s; };
+    // Runs `volundex delete <what> <options>` with the parser of the program.
+    auto run = [&](const std::vector<std::wstring>& words) {
+        std::vector<std::wstring> v{L"volundex", L"delete"};
+        for (const std::wstring& w : words) v.push_back(w);
+        cli::Args a;
+        std::string perr;
+        cli::parse_args(v, a, perr);
+        out.clear();
+        err.clear();
+        return cli::run_delete(a, h);
+    };
+    const std::wstring a = f.at(L"a"), b = f.at(L"b"), many = f.at(L"many"), home = f.at(L"home");
+
+    int rc = run({a, L"--yes"});
+    check("cli/delete-without-admin-exit2", rc == 2 && holds(err, {"--admin-mode"}) && f.has(L"a"), err);
+    h.gate.elevated = false;
+    rc = run({a, L"--admin-mode", L"--yes"});
+    const bool needs_rights = rc == 2 && holds(err, {"administrator"}) && f.has(L"a");
+    rc = run({a, L"--dry-run", L"--json"});
+    JsonValue v;
+    check("cli/delete-dry-run-unelevated-ok", needs_rights && rc == 0 && JsonReader(out).run(v) && v.find("dryRun")->b && v.find("allowed")->b &&
+          v.find("mode")->s == "recycle" && f.has(L"a"), num(rc) + " " + err + out);
+    h.gate.elevated = true;
+    rc = run({a, L"--admin-mode", L"--permanent"});
+    const bool bare = rc == 2 && holds(err, {"--confirm DELETE"});
+    rc = run({a, L"--admin-mode", L"--permanent", L"--yes"});
+    const bool yes = rc == 2 && holds(err, {"--yes never confirms"});
+    rc = run({a, L"--admin-mode", L"--permanent", L"--confirm", L"delete"});
+    check("cli/delete-requires-confirm-exit2", bare && yes && rc == 2 && f.has(L"a"), err);
+    rc = run({many, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE"});
+    const bool no_count = rc == 2 && holds(err, {"--confirm-count 102"});
+    rc = run({many, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE", L"--confirm-count", L"101"});
+    check("cli/delete-confirm-count-flag-exit2", no_count && rc == 2 && f.has(L"many\\100"), err);
+    rc = run({home, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE"});
+    const bool no_path = rc == 2 && holds(err, {"--confirm-path", "home"});
+    rc = run({home, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE", L"--confirm-path", f.dir});
+    check("cli/delete-confirm-path-flag-exit2", no_path && rc == 2 && f.has(L"home\\x"), err);
+    rc = run({a, many, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE", L"--confirm-count", L"103", L"--json"});
+    v = {};
+    check("cli/delete-confirm-flag-exit0", rc == 0 && JsonReader(out).run(v) && v.find("ok")->b && v.find("done")->find("items")->num == 103 &&
+          !f.has(L"a") && !f.has(L"many"), num(rc) + " " + err);
+    bool schema = v.find("operator") && v.find("operator")->s.rfind("S-1-", 0) == 0 && v.find("exit") && v.find("failures") && v.find("freed") &&
+                  v.find("state")->s == "completed" && v.find("mode")->s == "permanent" && err.empty();
+    rc = run({home, L"--permanent", L"--dry-run", L"--json"});
+    v = {};
+    schema = schema && rc == 0 && JsonReader(out).run(v) && v.find("needs") && v.find("needs")->items.size() == 2 && v.find("totals") && v.find("items");
+    rc = run({L"C:\\Windows", L"--dry-run", L"--json"});
+    v = {};
+    schema = schema && rc == 2 && JsonReader(out).run(v) && !v.find("allowed")->b && !v.find("blockers")->items.empty();
+    check("cli/delete-json-schema", schema, out + err);
+
+    h.gate.restricted = true;
+    rc = run({b, L"--admin-mode", L"--yes"});
+    check("cli/delete-restricted-exit2", rc == 2 && holds(err, {"restricted mode"}) && cli::restricted_blocks_action("delete"), err);
+    h.gate.restricted = false;
+    h.gate.read_only = true;
+    rc = run({b, L"--dry-run"});
+    check("cli/delete-read-only-exit2", rc == 2 && holds(err, {"read-only mode"}) && cli::readonly_blocks_action("delete"), err);
+    h.gate.read_only = false;
+    h.gate.allow_delete = false;
+    rc = run({b, L"--admin-mode", L"--yes"});
+    const bool off = rc == 2 && holds(err, {"allow-delete"});
+    h.gate.allow_delete = true;
+    h.gate.allow_permanent = false;
+    rc = run({b, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE"});
+    check("cli/delete-policy-disabled-exit2", off && rc == 2 && holds(err, {"allow-permanent-delete"}), err);
+    h.gate.allow_permanent = true;
+
+    // What someone types, or does not.
+    f.binned.clear();
+    rc = run({f.at(L"c"), L"--admin-mode"});
+    const bool silent = rc == 2 && holds(err, {"--yes"}) && f.has(L"c");
+    h.terminal = true;
+    answer = "yes";
+    rc = run({f.at(L"c"), L"--admin-mode"});
+    const bool other_word = rc == 2 && f.has(L"c") && holds(out, {"Recycle Bin", "Type \"recycle\""});
+    answer = "recycle";
+    rc = run({f.at(L"c"), L"--admin-mode"});
+    const bool moved = rc == 0 && f.binned.size() == 1 && !f.has(L"c");
+    rc = run({f.at(L"e"), L"--admin-mode", L"--permanent"});
+    const bool wrong = rc == 2 && f.has(L"e") && f.binned.size() == 1;
+    answer = "DELETE";
+    rc = run({f.at(L"e"), L"--admin-mode", L"--permanent"});
+    check("cli/delete-asks", silent && other_word && moved && wrong && rc == 0 && !f.has(L"e") && f.binned.size() == 1, out + err);
+    h.terminal = false;
+
+    // An option of another command must not be dropped: it would delete more.
+    bool strict = true;
+    for (const std::vector<std::wstring>& x : std::vector<std::vector<std::wstring>>{
+             {L"--older-than", L"30"}, {L"--exclude", L"b"}, {L"--only-ext", L"tmp"}, {L"--query", L"size:>1G"}, {L"--admin-mode=false"}, {L"--threads", L"4"}}) {
+        std::vector<std::wstring> w{b, L"--yes", L"--admin-mode"};
+        w.insert(w.end(), x.begin(), x.end());
+        strict = strict && run(w) == 2 && f.has(L"b");
+    }
+    strict = strict && run({L"--admin-mode", L"--yes"}) == 2 && run({f.at(L"*"), L"--admin-mode", L"--yes"}) == 2 &&
+             run({f.at(L"b."), L"--admin-mode", L"--yes"}) == 2 && run({f.at(L"b "), L"--admin-mode", L"--yes"}) == 2;
+    rc = run({b, L"--admin-mode", L"--yes", L"--json", f.at(L"secret-name")});
+    check("cli/delete-strict-options", strict && rc == 2 && f.has(L"b") && f.text(L"secret-name").substr(0, 3) == "aaa", err);
+
+    rc = run({f.at(L"ro"), b, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE"});
+    const bool left = rc == 1 && holds(out, {"1 read-only item stays", "left in place"}) && f.has(L"ro") && !f.has(L"b");
+    rc = run({f.at(L"ro"), L"--admin-mode", L"--permanent", L"--confirm", L"DELETE", L"--force-readonly", L"--quiet"});
+    check("cli/delete-readonly-stays", left && rc == 0 && !f.has(L"ro"), out + err);
+
+    // The program itself, as far as it goes without a delete.
+    wchar_t exe[32768] = {0};
+    GetModuleFileNameW(nullptr, exe, 32767);
+    auto start = [&](const std::wstring& args, std::string& text) {
+        std::string e;
+        text.clear();
+        return cli::run_capture(cli::quote_w(exe) + L" delete " + args, text, e);
+    };
+    std::string t1, t2, t3, t4;
+    const std::wstring target = cli::quote_w(f.at(L"secret-name"));
+    const int r1 = start(L"--help", t1), r2 = start(target + L" --yes", t2), r3 = start(target + L" --dry-run", t3), r4 = start(target + L" --bogus", t4);
+    check("cli/delete-program", r1 == 0 && holds(t1, {"--admin-mode", "Exit codes"}) && r2 == 2 && r4 == 2 && f.has(L"secret-name") &&
+          (r3 == 0 ? holds(t3, {"nothing has been changed"}) : r3 == 2 && holds(t3, {"signed in"})), num(r1) + num(r2) + num(r3) + num(r4) + t3);
+    const std::string log = read_all(log_path);
+    check("cli/delete-audit", holds(audit_line(log, "delete.complete"), {"\"method\":\"CLI\"", "result=completed", "\"op\":\"S-1-"}) &&
+          !audit_line(log, "delete.preview").empty() && !audit_line(log, "delete.begin").empty() && !audit_line(log, "delete.refused").empty() &&
+          log.find("secret-name") == std::string::npos, log.substr(0, 300));
+    DeleteFileW(log_path.c_str());
+    return all;
 }
 
 bool delete_selftest(std::string& report) {
@@ -403,12 +926,9 @@ bool delete_selftest(std::string& report) {
         check("delete/preview-only-reads", all_there && p && p->freed == p->totals.alloc);
 
         BuildInput in = f.ask({L"a.txt"});
-        in.targets[0] = {f.dir, 0};
-        f.roots.never.push_back(f.dir + L"\\deeper");           // the way the API adds the scanned folder
+        in.targets[0] = {f.dir, f.tree.root};
         auto root = build_plan(in, f.why);
-        f.roots.never.pop_back();
-        check("delete/tier0-scan-root", first_block(root, f.why) == "protected-system-path" || first_block(root, f.why) == "bad-path",
-              first_block(root, f.why));
+        check("delete/tier0-scan-root", first_block(root, f.why) == "scan-root" && !f.run(root).done.items && f.has(L"a.txt"), first_block(root, f.why));
 
         auto with = [&](auto set, const std::vector<std::wstring>& what) {
             ScanView keep = f.view;
@@ -480,8 +1000,7 @@ bool delete_selftest(std::string& report) {
         none.budget_ms = 0;
         c = f.ask({L"d"});
         c.limits = none;
-        Sleep(20);
-        check("delete/reconcile-can-stop", cancelled);
+        check("delete/reconcile-can-stop", cancelled && !build_plan(c, f.why) && f.why.code == "verify-timeout", f.why.code);
     }
     {
         Place f(L"links");
@@ -754,6 +1273,8 @@ bool delete_selftest(std::string& report) {
         const bool no_drive = first_block(build_plan(in, f.why), f.why) != "";
         check("delfs/recycle-preflight-volume-type", share == "not-local-fixed-disk" && no_drive, share);
     }
+    if (!delete_api_selftest(report)) all = false;
+    if (!delete_cli_selftest(report)) all = false;
     return all;
 }
 

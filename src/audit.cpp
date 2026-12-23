@@ -252,6 +252,7 @@ std::string audit_format_line(const AuditEvent& e, const std::string& token) {
     o += ",\"remote\":\"" + Json::esc(clean_field(remote, token, 64)) + "\"";
     o += ",\"bytes\":" + std::to_string((unsigned long long)e.bytes);
     o += ",\"token\":\"redacted\"";
+    if (!e.op.empty()) o += ",\"op\":\"" + Json::esc(clean_field(e.op, token, 192)) + "\"";
     if (!e.detail.empty())
         o += ",\"detail\":\"" + Json::esc(clean_field(e.detail, token, 240)) + "\"";
     o += "}";

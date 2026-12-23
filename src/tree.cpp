@@ -1204,7 +1204,8 @@ void copy_weight(Node& to, const Node& from) {
 // bytes was removed and another name of the file stayed, the bytes were gone
 // from the totals, and removed extra names were subtracted from a file count
 // that had never included them, down to 18446744073709551605 files.
-static void prune_nodes(Tree& t, const std::vector<char>& drop, ScanStats* stats) {
+static void prune_nodes(Tree& t, const std::vector<char>& drop, ScanStats* stats,
+                        std::vector<uint32_t>* new_ids = nullptr) {
     const uint32_t n = (uint32_t)t.nodes.size();
     uint64_t saved_less = 0;
 
@@ -1294,6 +1295,7 @@ static void prune_nodes(Tree& t, const std::vector<char>& drop, ScanStats* stats
         r.dirs = 0;
     }
     t.aggregate();
+    if (new_ids) *new_ids = std::move(remap);
 
     if (!stats) return;
     stats->filtered.fetch_add(dropped, std::memory_order_relaxed);
@@ -1308,6 +1310,23 @@ static void prune_nodes(Tree& t, const std::vector<char>& drop, ScanStats* stats
     less(stats->links, links);
     less(stats->bytes, bytes);
     less(stats->link_saved, saved_less);
+}
+
+void tree_remove(Tree& t, const std::vector<uint32_t>& gone, ScanStats* stats, std::vector<uint32_t>& new_ids) {
+    std::vector<char> drop(t.nodes.size(), 0);
+    std::vector<uint32_t> todo;
+    for (uint32_t id : gone)
+        if (id < t.nodes.size() && id != t.root) todo.push_back(id);
+    while (!todo.empty()) {
+        const uint32_t id = todo.back();
+        todo.pop_back();
+        if (drop[id]) continue;
+        drop[id] = 1;
+        for (uint32_t c = t.nodes[id].first_child; c != Node::kNoNode; c = t.nodes[c].next_sib) todo.push_back(c);
+    }
+    const uint64_t filtered = stats ? stats->filtered.load() : 0;
+    prune_nodes(t, drop, stats, &new_ids);
+    if (stats) stats->filtered = filtered;                 // gone from the disk, not left out by a rule
 }
 
 // ------------------------------------------------------- include-only filters

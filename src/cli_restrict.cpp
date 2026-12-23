@@ -108,9 +108,9 @@ bool excludes_load_active(std::vector<std::string>& rules, std::string& err) {
 }
 
 // ------------------------------------------------------------ read-only mode
-// Read-only mode ("reporting only"): Volundex never
+// Read-only mode ("reporting only"): scanning never
 // writes to the scanned tree by construction; this lockdown additionally
-// refuses the configuration/automation side effects (settings mutation,
+// refuses `delete` and the configuration/automation side effects (settings mutation,
 // Task Scheduler registration, context-menu/event-log registration, global
 // exclude edits, history appends). Explicit report outputs (--out, --snapshot,
 // --csv, --json FILE) remain allowed: that is the reporting the mode is for.
@@ -129,7 +129,7 @@ bool readonly_blocks_action(const std::string& action) {
     static const char* const blocked[] = {
         "schedule-create", "schedule-remove", "settings-import", "settings-reset",
         "settings-init", "context-menu", "register-source", "excludes-edit",
-        "history-append",
+        "history-append", "delete",
     };
     for (const char* b : blocked) if (action == b) return true;
     return false;
@@ -138,7 +138,7 @@ bool readonly_blocks_action(const std::string& action) {
 // --------------------------------------------------------- restricted mode
 // Restricted mode: hide the administrator
 // surface from non-admin users. --restricted-mode (or VOLUNDEX_RESTRICTED=1) is
-// a CLI/env switch, not a policy key: it refuses schedule create/remove,
+// a CLI/env switch, not a policy key: it refuses delete, schedule create/remove,
 // context-menu registration, --register-source, settings import/reset/init,
 // exclude edits, search-template edits and history appends with exit 2.
 // Scanning and report output remain available - that is what restricted users
@@ -168,7 +168,7 @@ bool restricted_blocks_action(const std::string& action) {
     static const char* const blocked[] = {
         "schedule-create", "schedule-remove", "settings-import", "settings-reset",
         "settings-init", "context-menu", "register-source", "excludes-edit",
-        "search-template-edit", "history-append",
+        "search-template-edit", "history-append", "delete",
     };
     for (const char* b : blocked) if (action == b) return true;
     return false;

@@ -1641,6 +1641,32 @@ bool runsettings_selftest(std::string& report) {
                       eff2.source["engine"] == "default",
                   err3);
 
+            // The two delete switches: allowed unless policy says no, and no
+            // permanent delete without the right to delete at all.
+            {
+                std::string perr;
+                auto got = [&](const char* json, PolicyEffective& e) {
+                    PolicySettings p;
+                    RunSettings nobody;
+                    e = {};
+                    if (!policy_parse(json, p, perr)) return false;
+                    policy_resolve(nobody, p, e);
+                    return true;
+                };
+                PolicyEffective e;
+                check("policy/allow-delete-default", got("{}", e) && e.allow_delete && e.source["allow-delete"] == "default");
+                check("policy/allow-permanent-default",
+                      e.allow_permanent_delete && e.source["allow-permanent-delete"] == "default");
+                check("policy/allow-delete-false", got("{\"allow-delete\": false}", e) && !e.allow_delete &&
+                      !e.allow_permanent_delete && e.source["allow-delete"] == "policy");
+                check("policy/allow-permanent-false", got("{\"allow-permanent-delete\": false}", e) && e.allow_delete &&
+                      !e.allow_permanent_delete && e.source["allow-permanent-delete"] == "policy");
+                check("policy/allow-delete-wrong-type", !got("{\"allow-delete\": \"no\"}", e) &&
+                      perr.find("allow-delete") != std::string::npos, perr);
+                check("policy/allow-permanent-wrong-type", !got("{\"allow-permanent-delete\": 0}", e) &&
+                      perr.find("allow-permanent-delete") != std::string::npos, perr);
+            }
+
             // allow-bind alias and default deny.
             PolicySettings pa, pr;
             std::string perr;

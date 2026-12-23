@@ -229,6 +229,10 @@ struct Result {
     std::vector<Failure> failures;
     uint64_t skipped = 0;
     std::vector<uint32_t> removed;         // scan nodes that are gone, topmost only
+    // Folders that are still there and lost something. Their date changed with
+    // that, which is our doing and no news from elsewhere. Unix seconds.
+    struct Touched { uint32_t node; bool parent_of; int64_t before, after; };
+    std::vector<Touched> touched;
 };
 struct Progress {
     std::atomic<bool> cancel{false};
@@ -237,6 +241,11 @@ struct Progress {
 
 // Letters count as equal in either case, the way NTFS compares names.
 bool same_name(const std::wstring& a, const std::wstring& b);
+
+// What the page and `volundex delete --json` get. A plan lists its first items.
+void plan_json(Json& j, const Plan& p, const Account& who);
+void result_json(Json& j, const Result& r, Mode mode, const Account& who);
+void refusal_json(Json& j, const Refusal& why);
 
 #if defined(_WIN32)
 Gate gate_of_this_process();               // supported, elevated, session0

@@ -3,6 +3,7 @@
 #pragma once
 #include "appsession.h"
 #include "common.h"
+#include "delete.h"
 #include <chrono>
 #include <map>
 #include <memory>
@@ -49,6 +50,10 @@ struct ScanJob {
     // forever. -1 = not finished yet.
     std::atomic<double> final_elapsed{-1.0};
 
+    // Things that were deleted with Volundex after this scan was made.
+    uint64_t deleted_items = 0;
+    int64_t  deleted_unix = 0;
+
     double elapsed_s() const {
         const double f = final_elapsed.load();
         if (f >= 0.0) return f;
@@ -81,6 +86,11 @@ public:
     std::vector<std::shared_ptr<ScanJob>> list();
     void remove(const std::string& id);
     size_t count();
+    // The finished scan `id` after a delete: the same without those nodes. It
+    // gets an id of its own and the old one is gone, so that a node number can
+    // never come to mean another file. Returns the new id, or "".
+    std::string without(const std::string& id, const std::vector<uint32_t>& removed,
+                        const std::vector<del::Result::Touched>& dates, uint64_t items);
 
 private:
     std::mutex mu_;
@@ -138,6 +148,9 @@ struct AppOptions {
     std::shared_ptr<AppSession> session;
     std::shared_ptr<OpenKey> open_key;
     bool routable = false;
+    del::Gate gate;                               // may Admin mode be turned on here
+    std::shared_ptr<struct DeleteSeams> seams;    // tests only, see api_delete.h
+    std::shared_ptr<class DeleteApi> deletes;     // set by register_api
 };
 // 32 hexadecimal digits from the system's random source.
 std::string random_key();
@@ -161,6 +174,9 @@ std::string serve_greeting(const std::string& base, const std::string& token, bo
 void register_api(class HttpServer& srv, const std::string& token,
                   const std::string& data_dir = {}, bool eventlog_on = false,
                   const AppOptions& app = {});
+void register_api(class HttpServer& srv, const std::string& token,
+                  const std::string& data_dir, bool eventlog_on, AppOptions& app);
+std::string http_roundtrip_for_selftest(int port, const std::string& req);
 
 // Milliseconds that stand still while the computer sleeps, so a laptop that
 // was closed for the night does not look like a browser that went away.

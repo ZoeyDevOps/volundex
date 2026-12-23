@@ -586,6 +586,11 @@ std::vector<DupGroup> find_duplicates(const Tree& t, const DupOptions& opt, DupR
 // keeps a full-tree sweep allocation-free.
 void node_extension(const Tree& t, uint32_t id, std::string& out);
 
+// Takes things that were deleted from the disk out of a finished tree, with all
+// below them. The bytes of a hard-linked file move to a name that is still
+// there. Every node gets a new id: new_ids[old], or kNoNode.
+void tree_remove(Tree& t, const std::vector<uint32_t>& gone, ScanStats* stats, std::vector<uint32_t>& new_ids);
+
 // Applies ScanOptions-style include-only filters to a finished tree: files
 // (and only files) that do not pass are removed, then the tree is
 // re-aggregated, so every total shrinks to what passed. Directories stay as

@@ -30,6 +30,11 @@ policy.
 source sets it. Its alias `allow-remote` is accepted in both sources and means
 the same key.
 
+`allow-delete` and `allow-permanent-delete` are policy-only as well. They
+default to **true**, and matter only for an administrator who turns on Admin
+mode (new in 1.1.0). Set `allow-delete` to false to take deleting away from
+everyone.
+
 ### Registry values
 
 Value names are the policy keys in the table below, case-insensitive. Types:
@@ -40,7 +45,8 @@ Value names are the policy keys in the table below, case-insensitive. Types:
   (`REG_MULTI_SZ` is also accepted)
 - integer keys (`threads`, `max-depth`, `schedule-minutes`): `REG_DWORD`
   (a decimal `REG_SZ` is also accepted)
-- boolean keys (`eventlog`, `only-archive-bit`, `allow-bind`/`allow-remote`):
+- boolean keys (`eventlog`, `only-archive-bit`, `allow-bind`/`allow-remote`,
+  `allow-delete`, `allow-permanent-delete`):
   `REG_DWORD` `0` or `1` (a `REG_SZ` `true`/`false`/`1`/`0` is also accepted)
 
 Unknown value names and wrong types are refused, like an unknown JSON key.
@@ -62,7 +68,8 @@ or included.
   "max-depth": 32,
   "eventlog": true,
   "schedule-minutes": 1440,
-  "allow-bind": false
+  "allow-bind": false,
+  "allow-delete": false
 }
 ```
 
@@ -86,6 +93,8 @@ These are the only keys policy understands; every other key is refused.
 | `eventlog` | boolean | `REG_DWORD` or string | `true`/`false`; default `false` | Errors also go to the Windows Application log |
 | `schedule-minutes` | integer | `REG_DWORD` | `0`–`1000000`; `0` = not scheduled | Schedule interval carried with settings |
 | `allow-bind` (alias `allow-remote`) | boolean | `REG_DWORD` or string | `true`/`false`; **default `false`** | Whether `serve` may bind a non-loopback address |
+| `allow-delete` | boolean | `REG_DWORD` or string | `true`/`false`; default `true` | Whether an administrator can turn on Admin mode and delete. `false` closes the page, the web interface and `volundex delete` |
+| `allow-permanent-delete` | boolean | `REG_DWORD` or string | `true`/`false`; default `true` | Whether Admin mode offers a permanent delete next to the Recycle Bin. `allow-delete` = `false` switches this off too |
 
 Keys that are **not** in policy and are refused there: `targets`, `export`,
 `include-meta`, `follow-reparse`, `no-dedupe`, `log-level`, and any unknown
@@ -116,6 +125,10 @@ restrict it.
 - `volundex serve` binds loopback by default. A non-loopback `--bind` is refused
   with exit **2** naming `allow-bind` unless machine policy sets
   `allow-bind=true`; even then the existing token requirement still applies.
+- With `allow-delete=false`, Admin mode cannot be turned on and
+  `volundex delete` exits **2** with the code `delete-disabled-by-policy`. With
+  `allow-permanent-delete=false` only the Recycle Bin is left; a permanent
+  delete is refused with `permanent-delete-disabled-by-policy`.
 - `volundex settings show` prints every effective key with its source
   (`policy`, `user` or `default`):
 
@@ -125,6 +138,7 @@ restrict it.
   priority           = idle                     (source: user)
   max-depth          = 5                        (source: policy)
   allow-bind         = false                    (source: policy)
+  allow-delete       = true                     (source: default)
 ```
 
   `volundex settings show --json` emits the same rows as objects
@@ -149,6 +163,7 @@ New-ItemProperty -Path $key -Name 'priority'     -PropertyType String -Value 'id
 New-ItemProperty -Path $key -Name 'exclude'      -PropertyType String -Value '*\node_modules\*;*\temp\*' -Force | Out-Null
 New-ItemProperty -Path $key -Name 'max-depth'    -PropertyType DWord  -Value 32     -Force | Out-Null
 New-ItemProperty -Path $key -Name 'allow-bind'   -PropertyType DWord  -Value 0      -Force | Out-Null
+New-ItemProperty -Path $key -Name 'allow-delete' -PropertyType DWord  -Value 0      -Force | Out-Null
 ```
 
 Run remediation in the **System** context (64-bit PowerShell). No reboot or
@@ -156,7 +171,7 @@ service restart is needed; new launches pick it up.
 
 ### Group Policy template (ADMX)
 
-`deployment/policy/Volundex.admx` with `en-US/Volundex.adml` adds all 12 settings to the Group Policy editor, under
+`deployment/policy/Volundex.admx` with `en-US/Volundex.adml` adds all 14 settings to the Group Policy editor, under
 **Computer Configuration → Policies → Administrative Templates → Volundex**.
 
 1. Copy `Volundex.admx` to `\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions`, and `Volundex.adml` to its `en-US`
@@ -216,6 +231,9 @@ file layer simply contributes nothing (registry policy still applies).
 - **Network default deny.** `allow-bind` defaults to false, so exposing the
   HTTP API on a routable interface is an explicit administrator decision; a
   token is still required on top of that.
+- **Deleting can be closed off.** Admin mode is allowed by default because it
+  asks for administrator rights, and an administrator can delete files anyway.
+  Where Volundex should only ever read, set `allow-delete` to false.
 - **What this is and is not.** Policy is a guardrail for the normal installed
   path, not a security boundary. A local administrator can change HKLM or
   Program Files; a user who copies `volundex.exe` to a writable directory and

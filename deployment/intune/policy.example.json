@@ -10,5 +10,6 @@
   "max-depth": 32,
   "eventlog": true,
   "schedule-minutes": 1440,
-  "allow-bind": false
+  "allow-bind": false,
+  "allow-delete": false
 }

@@ -2770,6 +2770,7 @@ int cmd_settings(const Args& a) {
             "follow-reparse", "no-dedupe", "export.format", "export.out",
             "export.columns", "export.depth", "export.min-size", "export.elements",
             "schedule-minutes", "log-level", "eventlog", "max-depth", "allow-bind",
+            "allow-delete", "allow-permanent-delete",
         };
         auto list_text = [](const std::vector<std::string>& v) {
             std::string s = "[";

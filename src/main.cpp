@@ -53,6 +53,9 @@ const char* const kKnownOptions[] = {
     "saved",
     // The app window: `serve --app [--start FOLDER]`.
     "app", "start",
+    // `delete`, which refuses every option that is not its own.
+    "admin-mode", "permanent", "dry-run", "yes", "confirm", "confirm-count", "confirm-path",
+    "force-readonly", "force-hidden", "force-system",
 };
 
 bool option_known(const std::string& k) {
@@ -86,7 +89,9 @@ bool flag_takes_no_value(const std::string& key) {
                                         "eventlog", "bold", "color", "chart", "nogui", "enable",
                                         "disable", "run", "date-names", "append", "outline", "regex",
                                         "vss-create", "vss-keep", "run-now", "saved",
-                                        "list-templates", "app", "no-open", "open"};
+                                        "list-templates", "app", "no-open", "open",
+                                        "admin-mode", "permanent", "dry-run", "yes", "quiet",
+                                        "force-readonly", "force-hidden", "force-system"};
     for (const char* n : names)
         if (key == n) return true;
     return false;
@@ -901,6 +906,10 @@ int main() {
         return 0;
     }
 
+    if (a.command == L"delete" || (a.command == L"help" && a.path == L"delete")) {
+        if (a.command == L"help") a.opt["help"];
+        return cmd_delete(a);
+    }
     if (a.command.empty() || a.command == L"help" || a.command == L"-h" ||
         a.command == L"--help" || a.has("help") || a.has("h")) {
         std::string f = a.get("_flag");

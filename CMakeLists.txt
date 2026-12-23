@@ -86,6 +86,7 @@ add_executable(volundex
     src/cli_export.cpp
     src/cli_selftest.cpp
     src/cli_shares.cpp
+    src/cli_delete.cpp
     src/cli_settings.cpp
     src/cli_serve.cpp
     src/cli_schedule.cpp
@@ -129,6 +130,7 @@ add_executable(volundex
     src/shares.cpp
     src/watch.cpp
     src/delete_rules.cpp
+    src/api_delete.cpp
     src/delete.cpp
     src/delete_selftest.cpp
     src/vss.cpp

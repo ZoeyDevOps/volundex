@@ -6,6 +6,7 @@
   <resources>
     <stringTable>
       <string id="SUPPORTED_Volundex_1_0">Volundex 1.0 or later</string>
+      <string id="SUPPORTED_Volundex_1_1">Volundex 1.1 or later</string>
       <string id="Volundex">Volundex</string>
       <string id="Volundex_Help">Volundex shows what fills a disk. A setting made here applies to every user of the computer and cannot be changed in the app or on the command line. Volundex reads these settings each time it starts.</string>
       <string id="Volundex_Scan">Scanning</string>
@@ -115,6 +116,20 @@ If you do not configure this policy setting, the user decides. The default is of
 If you enable this policy setting, an administrator can let Volundex listen on a network address. An access token is still required.
 
 If you disable or do not configure this policy setting, Volundex refuses to listen on anything but the computer itself.</string>
+
+      <string id="AllowDelete">Allow deleting in Admin mode</string>
+      <string id="AllowDelete_Help">Decides whether an administrator can delete files and folders with Volundex. This needs Volundex started as administrator, Admin mode turned on for that moment, and a confirmation for every delete. Everyone else can only look.
+
+If you enable or do not configure this policy setting, administrators can turn on Admin mode.
+
+If you disable this policy setting, Volundex never deletes what a scan showed, for administrators too.</string>
+
+      <string id="AllowPermanentDelete">Allow deleting permanently</string>
+      <string id="AllowPermanentDelete_Help">Decides whether Admin mode of Volundex offers "Delete permanently" next to "Move to Recycle Bin".
+
+If you enable or do not configure this policy setting, administrators can choose either one.
+
+If you disable this policy setting, only the Recycle Bin is left. This setting has no effect when "Allow deleting in Admin mode" is disabled.</string>
     </stringTable>
     <presentationTable>
       <presentation id="Engine">

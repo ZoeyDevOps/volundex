@@ -339,7 +339,7 @@ public:
 
     bool in_time(Refusal& why) {
         if (cancel_ && cancel_->load()) { why.code = "cancelled"; return false; }
-        if (GetTickCount64() > until_) { why.code = "verify-timeout"; return false; }
+        if (GetTickCount64() >= until_) { why.code = "verify-timeout"; return false; }
         return true;
     }
 
@@ -646,6 +646,7 @@ std::shared_ptr<Plan> build_plan(const BuildInput& in, Refusal& why) {
             const Tree& tree = *in.scan->tree;
             if (t.node >= tree.nodes.size()) return refuse("node-not-found");
             const Node& n = tree.nodes[t.node];
+            if (t.node == tree.root || (n.parent == tree.root && tree.multi_root())) { block("scan-root", t.path); continue; }
             if (n.flags & NF_META) { block("protected-system-path", t.path); continue; }
             if (n.is_dir() && !(n.flags & NF_REPARSE)) {
                 const char* code = in.scan->filtered || in.scan->depth_capped || in.scan->follow_links || in.scan->with_meta
@@ -808,9 +809,26 @@ struct Run::Impl {
     Limits limits;
     struct Open {
         Handle parent, h;
+        int64_t parent_date = 0;
         DWORD err = 0;                     // why it could not be opened for deleting
     };
     std::vector<Open> open;
+    HANDLE alone = nullptr;                // held while this delete runs
+
+    ~Impl() {
+        if (!alone) return;
+        ReleaseMutex(alone);
+        CloseHandle(alone);
+    }
+    // One delete at a time on this computer, also when Volundex runs twice.
+    bool lock() {
+        if (alone || !limits.only_under.empty()) return true;      // tests stay in folders of their own
+        HANDLE h = CreateMutexW(nullptr, FALSE, L"Global\\Volundex is deleting");
+        const DWORD w = h ? WaitForSingleObject(h, 0) : WAIT_FAILED;
+        if (w == WAIT_OBJECT_0 || w == WAIT_ABANDONED) { alone = h; return true; }
+        if (h) CloseHandle(h);
+        return false;
+    }
 
     ACCESS_MASK rights(const Entry& e) const {
         return kLook | (plan->mode == Mode::permanent ? DELETE : 0) | (is_folder(e) ? FILE_LIST_DIRECTORY : 0);
@@ -941,6 +959,10 @@ struct Run::Impl {
                     trouble = true;
                 }
             }
+            Live now;
+            if ((es[at].keep == Entry::holds_skipped || trouble) && es[at].node != Entry::kNone && read_live(f.h, now) &&
+                now.mtime != es[at].mtime)
+                r.touched.push_back({es[at].node, false, seconds(es[at].mtime), seconds(now.mtime)});
             if (at == entry) return !trouble && es[at].keep != Entry::holds_skipped;
             if (!trouble && es[at].keep == Entry::goes) {
                 const DWORD err = dispose_folder(f.h, es[at]);
@@ -972,6 +994,7 @@ bool Run::check(const Roots& roots, Refusal& why) {
     Plan& p = *d_->plan;
     d_->open.clear();
     if (!p.blockers.empty()) { why = p.blockers[0]; why.code = "plan-blocked"; return false; }
+    if (!d_->lock()) { why.code = "delete-busy"; return false; }
     Reader reader(d_->limits, nullptr, nullptr);
     Diff& diff = reader.diff;
     for (size_t i = 0; i < p.items.size(); ++i) {
@@ -994,6 +1017,7 @@ bool Run::check(const Roots& roots, Refusal& why) {
             diff.note(diff.removed, it.path);
             continue;
         }
+        o.parent_date = v.mtime;
         Handle look = open_in(o.parent.get(), leaf, kLook | (is_folder(top) ? FILE_LIST_DIRECTORY : 0), err);
         std::vector<Listed> listed;
         if (!look || !read_live(look.get(), v) || list_folder(o.parent.get(), listed, &leaf) || listed.empty()) {
@@ -1085,8 +1109,11 @@ Result Run::go(const ShellOps& shell, Progress& progress) {
             if (code == "cancelled") break;
             if (!code.empty()) {
                 d_->fail(r, path, code, 0);
-                if (!m.message.empty()) r.failures.back().message = m.message;
+                if (!m.message.empty() && r.failures.back().path == path) r.failures.back().message = m.message;
                 r.failed += it.totals.items - 1;
+                // A failure, and still the scan must not show it any longer.
+                if (code == "recycle-not-in-bin")
+                    for (uint32_t e = it.entry; e < end; ++e) p.entries[e].deleted = true;
                 continue;
             }
             for (uint32_t e = it.entry; e < end; ++e) p.entries[e].deleted = true;
@@ -1122,6 +1149,12 @@ Result Run::go(const ShellOps& shell, Progress& progress) {
         if (err) d_->fail(r, it.path, code_of_error(err), err);
         else if (!Impl::gone(o.parent.get(), leaf, top.id)) d_->fail(r, it.path, "verify-failed", 0);
         else d_->count(r, top, v.links <= 1, progress);
+    }
+    for (size_t i = 0; i < p.items.size(); ++i) {
+        Live now;
+        const uint32_t node = p.entries[p.items[i].entry].node;
+        if (node != Entry::kNone && read_live(d_->open[i].parent.get(), now) && now.mtime != d_->open[i].parent_date)
+            r.touched.push_back({node, true, seconds(d_->open[i].parent_date), seconds(now.mtime)});
     }
     for (const Entry& e : p.entries)
         if (e.deleted && e.node != Entry::kNone && (e.parent == Entry::kNone || !p.entries[e.parent].deleted))

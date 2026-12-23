@@ -63,13 +63,15 @@ struct AuditEvent {
     int64_t ts = 0;              // unix seconds; 0 = now
     std::string action;          // scan.start, snapshot.write, scan.delete, auth.failure,
                                  // request.rejected, bind.refused, bind.failed, bind.listen,
-                                 // settings.change
+                                 // settings.change, admin.on, admin.off,
+                                 // delete.preview/begin/complete/failed/cancelled/refused
     std::string method;          // HTTP method, "SERVE" or "CLI"
     std::string path;            // request path (query stripped), bind address or file
     int status = 0;              // HTTP status for API events; exit code/0 for process events
     std::string remote;          // "ip:port" for HTTP; "local" for CLI; "-" otherwise
     uint64_t bytes = 0;          // response body bytes (0 for non-HTTP events)
     std::string detail;          // optional, bounded, sanitized
+    std::string op;              // optional: SID of the account that did it
 };
 
 constexpr size_t kAuditMaxBytes = 8u * 1024u * 1024u;   // 8 MiB per file

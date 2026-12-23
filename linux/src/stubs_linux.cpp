@@ -1812,6 +1812,23 @@ bool runsettings_selftest(std::string& report) {
         PolicyEffective eff;
         policy_resolve(RunSettings{}, p, eff);
         check("policy/allow-bind-deny-by-default", !eff.allow_bind, eff.source["allow-bind"]);
+        // The two delete switches mean the same here as on Windows, so that one
+        // policy file fits both, although this program never deletes on Linux.
+        auto got = [&](const char* json) {
+            PolicySettings q;
+            RunSettings nobody;
+            eff = {};
+            if (!policy_parse(json, q, err)) return false;
+            policy_resolve(nobody, q, eff);
+            return true;
+        };
+        check("policy/allow-delete-default", got("{}") && eff.allow_delete && eff.source["allow-delete"] == "default");
+        check("policy/allow-permanent-default", eff.allow_permanent_delete);
+        check("policy/allow-delete-false", got("{\"allow-delete\": false}") && !eff.allow_delete && !eff.allow_permanent_delete);
+        check("policy/allow-permanent-false", got("{\"allow-permanent-delete\": false}") && eff.allow_delete && !eff.allow_permanent_delete);
+        check("policy/allow-delete-wrong-type", !got("{\"allow-delete\": \"no\"}") && err.find("allow-delete") != std::string::npos, err);
+        check("policy/allow-permanent-wrong-type", !got("{\"allow-permanent-delete\": 0}") &&
+              err.find("allow-permanent-delete") != std::string::npos, err);
     }
     return ok;
 }
