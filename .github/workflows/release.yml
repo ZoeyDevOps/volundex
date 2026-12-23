@@ -180,7 +180,7 @@ jobs:
           $failed = ([regex]::Matches($log, '(?m)^FAIL ')).Count
           Write-Host "selftest: $passed passed, $failed failed, exit code $($proc.ExitCode)"
           # Allow for differences in VSS coverage on elevated runners.
-          if ($passed -lt 1420) { throw "only $passed Windows checks ran" }
+          if ($passed -lt 1600) { throw "only $passed Windows checks ran" }
           if ($failed -gt 0) { throw "$failed self-test check(s) reported FAIL" }
           if ($proc.ExitCode -ne 0) { throw "volundex.exe selftest exited $($proc.ExitCode)" }
           if ($log -notmatch 'ALL TESTS PASSED') { throw 'selftest exited 0 but did not report ALL TESTS PASSED' }
@@ -354,7 +354,7 @@ jobs:
         include:
           - name: install and use the packages
             part: packages
-            scripts: Installer-Battery3, Elevated-Checks, Elevated-AppInUse, Elevated-Policy, Elevated-Measure -SkipMft
+            scripts: Installer-Battery3, Elevated-Checks, Elevated-AppInUse, Elevated-Policy, Elevated-Delete, Elevated-Measure -SkipMft
           - name: scan a whole drive
             part: drive
             scripts: Elevated-Measure -SkipVss -SkipEventLog

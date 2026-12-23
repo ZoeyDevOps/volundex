@@ -33,7 +33,7 @@ env:
   PYTHONUTF8: "1"
   # Windows cannot silently lose a suite. Linux sets its own minimum below.
   # Allow for differences in VSS coverage on elevated runners.
-  MIN_SELFTEST_CHECKS: "1420"
+  MIN_SELFTEST_CHECKS: "1600"
 
 jobs:
   build-and-test:
@@ -151,6 +151,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native result parser regression' }
           python tools/test_draft_release.py
           if ($LASTEXITCODE -ne 0) { throw 'Draft release check regression' }
+          python tools/check_delete_engine.py
+          if ($LASTEXITCODE -ne 0) { throw 'The delete code uses a call that it must not use' }
+          python tools/check_admx.py
+          if ($LASTEXITCODE -ne 0) { throw 'The policy template does not match the program' }
           python tools/check_scan_errors.py --exe build/volundex.exe
           if ($LASTEXITCODE -ne 0) { throw 'Windows scan diagnostics check failed' }
           python tools/check_walk_contention.py --exe build/volundex.exe
@@ -266,7 +270,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      MIN_SELFTEST_CHECKS: "970"   # 977 measured 2026-12-21 in ubuntu:24.04; a lost suite must fail here
+      MIN_SELFTEST_CHECKS: "1050"  # 1062 measured 2026-12-23; a lost suite must fail here
 
     steps:
       - name: Check out

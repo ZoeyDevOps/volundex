@@ -729,7 +729,7 @@ def run(a) -> int:
         text = says()
         shot("delete-recycle")
         check("the question names counts, size and account", all(re.search(w, text) for w in
-              (r"5 items", r"3 files", r"2 folders", r"old stuff", r"1\.17 KiB", r"DESK\\tester" if not can["available"] else r"\\")) and "Recycle Bin is emptied" in text, text[:300])
+              (r"5 items", r"3 files", r"2 folders", r"old stuff", *((r"\d (B|bytes)\b", r"\\") if can["available"] else (r"1\.17 KiB", r"DESK\\tester")))) and "Recycle Bin is emptied" in text, text[:300])
         check("Recycle Bin is the default action", page.js("document.querySelector('#del-go').textContent") == "Move to the Recycle Bin"
               and "1 item is read-only" in text)
         seen = set()
