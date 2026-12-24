@@ -1005,7 +1005,8 @@ class Disposable(Fixture):
                     "e.textContent.includes('one file.txt')).click()")
             for key, code in (("Escape", 27), ("Enter", 13)):
                 page.js("document.querySelector('#insp-delete').click()")
-                wait_for("!![...document.querySelectorAll('[role=alertdialog]')].find(T.seen)")
+                # ADJUSTED: first the page compares with the disk, and says so. Read what comes after that.
+                wait_for("/empt/i.test(([...document.querySelectorAll('[role=alertdialog]')].find(T.seen)||{}).innerText||'')")
                 text = page.js("[...document.querySelectorAll('[role=alertdialog]')].find(T.seen).innerText")
                 self.assertRegex(text, "(?i)recycle bin")
                 self.assertRegex(text, "(?i)empt")
