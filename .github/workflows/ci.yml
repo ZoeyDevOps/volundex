@@ -12,6 +12,9 @@ on:
       ci_run:
         description: The CI run that built the Linux program
         required: true
+      script:
+        description: The test in tests/, and the cases to run (empty is all of them)
+        default: delete_acceptance.py
 
 permissions:
   contents: read
@@ -75,8 +78,11 @@ jobs:
 
       - name: Run the independent test
         shell: pwsh
+        env:
+          SCRIPT: ${{ inputs.script }}
         run: |
-          python tests/delete_acceptance.py --exe build2/volundex.exe --vm-vhdx $env:TEST_VHD --drive $env:TEST_DRIVE 2>&1 | Tee-Object -FilePath acceptance.log
+          $script, $cases = $env:SCRIPT -split ' '
+          python -u "tests/$script" --exe build2/volundex.exe --vm-vhdx $env:TEST_VHD --drive $env:TEST_DRIVE @cases 2>&1 | Tee-Object -FilePath acceptance.log
           $code = $LASTEXITCODE
           Write-Host "exit code $code"
           exit $code
