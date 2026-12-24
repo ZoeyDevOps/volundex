@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A copy of delete_acceptance.py with six repairs in the test itself, each marked ADJUSTED. What it expects of the program is only changed where the comment says so."""
+"""A copy of delete_acceptance.py with repairs in the test itself, each marked ADJUSTED. What it expects of the program is only changed where the comment says so."""
 import argparse
 import contextlib
 import ctypes
@@ -722,16 +722,21 @@ class Disposable(Fixture):
     def test_overlapping_active_scan(self):
         # Arrange a second scan of the same ancestor. Only a demonstrated
         # overlap counts, so a race lost to an unusually fast scan is visible.
-        for n in range(1500):
+        # ADJUSTED: more folders and more attempts. A preview that is allowed only counts as a
+        # lost race when the other scan is finished by then; the first version did not look.
+        for n in range(4500):
             (self.folder / f"dir{n}").mkdir()
         with self.server():
             self.enable()
             self.scan()
-            for _ in range(3):
+            for _ in range(8):
                 sid = self.api("/scans", 201, {"path": self.guard(self.folder), "engine": "walk"})["id"]
                 if self.api("/scans/" + sid, 200)["state"] != "running":
                     continue
-                refused = self.preview([self.file], 409)
+                refused = self.preview([self.file], (200, 409))
+                if "planId" in refused:
+                    self.assertNotEqual(self.api("/scans/" + sid, 200)["state"], "running")
+                    continue
                 self.assertEqual(refused["code"], "scan-active")
                 self.assertEqual(self.file.read_bytes(), b"first")
                 return
@@ -1012,7 +1017,13 @@ class Disposable(Fixture):
                 self.assertRegex(text, "(?i)empt")
                 self.assertNotRegex(text, "(?i)don't ask again|don’t ask again|skip confirmation")
                 self.assertRegex(page.js("document.activeElement.textContent"), "(?i)cancel")
-                page.key(key, code)
+                if key == "Enter":
+                    # ADJUSTED: a real Enter key also sends a character; without it Chrome presses no button.
+                    page.call("Input.dispatchKeyEvent", type="keyDown", key=key, code=key, windowsVirtualKeyCode=code, text="\r")
+                    page.call("Input.dispatchKeyEvent", type="keyUp", key=key, code=key, windowsVirtualKeyCode=code)
+                    page.settle()
+                else:
+                    page.key(key, code)
                 wait_for("![...document.querySelectorAll('[role=alertdialog]')].some(T.seen)")
                 self.assertEqual(page.js("window.attempts"), 0)
                 self.assertEqual(self.file.read_bytes(), b"first")
