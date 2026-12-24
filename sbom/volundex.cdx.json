@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:fc2c17b8-b28e-546f-ac5e-d91784cc6783",
+  "serialNumber": "urn:uuid:5cfcc002-c142-5007-8cca-7d9289647f3d",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T14:14:45Z",
+    "timestamp": "2026-12-24T13:16:30Z",
     "tools": [
       {
         "vendor": "The Volundex Authors",
@@ -91,7 +91,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9abef022ae173b21a455ce235bf80dc1535f99c135b56c607e33dcd2003cb1d4"
+          "content": "382ce4524c572798c4667db6f6036084ccd27b7fc5e54da720c66dbac5152731"
         }
       ],
       "properties": [
@@ -105,7 +105,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "3403776"
+          "value": "3411968"
         },
         {
           "name": "volundex:install-scope",
@@ -155,7 +155,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "82e1f19570c86310c4e848abe66b65ae31c6998393b71d702423eb8f8cff07bb"
+          "content": "1a76ec8f8a410300e36355e44e574a12dfc45e01346caad0614bb13daa80d02c"
         }
       ],
       "properties": [
@@ -169,7 +169,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "2453358"
+          "value": "2458985"
         },
         {
           "name": "volundex:install-scope",
@@ -207,7 +207,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "90bc4a185d45380e67611e0214615fbdacb7db91ee10593cbc80af54903773cf"
+          "content": "50e967d79cc7f30a3950301618f040d24557564d7bb682399bdc19d325239a47"
         }
       ],
       "properties": [
@@ -221,7 +221,7 @@
         },
         {
           "name": "volundex:size-bytes",
-          "value": "6995456"
+          "value": "7015424"
         },
         {
           "name": "volundex:versioninfo",

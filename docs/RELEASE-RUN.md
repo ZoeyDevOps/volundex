@@ -11,8 +11,8 @@ What we tested on the files that will become version 1.1.0, what came out, and w
 
 | Test | What it covers | Passed | Failed |
 |---|---|---:|---:|
-| Self-test, Windows, ordinary rights | Every part of the program, built into it: `volundex selftest`, on Windows 11 | 1,683 | 0 |
-| Self-test, Windows, as administrator | The same on Windows Server 2025, for the released program and for builds with MSVC and clang-cl | 1,680 each | 0 |
+| Self-test, Windows, ordinary rights | Every part of the program, built into it: `volundex selftest`, on Windows 11 | 1,687 | 0 |
+| Self-test, Windows, as administrator | The same on Windows Server 2025, for the released program and for builds with MSVC and clang-cl | 1,684 each | 0 |
 | Self-test, Linux | The same for Ubuntu 24.04 (six checks need Windows or root and are skipped) | 1,062 | 0 |
 | The page in a browser | 15 window sizes, five languages, keyboard, contrast, wider text, and the questions before a delete | 287 | 0 |
 | Signing in | The link works once, wrong keys, old links, other addresses | 12 | 0 |
@@ -21,13 +21,13 @@ What we tested on the files that will become version 1.1.0, what came out, and w
 | **As administrator, on a clean computer** | | | |
 | Installing and removing | MSI and setup: files, entry, shortcuts, PATH, damaged and wrong use | 39 | 0 |
 | Updating from version 1.0.0 | The real packages of 1.0.0, for both kinds of installer | 33 | 0 |
-| **Deleting** | The real Recycle Bin, permanent deletes, links, protected places, changed files, policy, service | 54 | 0 |
+| **Deleting** | The real Recycle Bin and its limit, permanent deletes, links, protected places, changed files, policy, service | 63 | 0 |
 | Fast scan, shadow copies, change journal | Known files on a real NTFS disk, compared one by one with the ordinary scan | 61 | 0 |
 | Service, event log and rights | Installing, starting, protecting and removing the service | 36 | 0 |
 | Update while the app is open | The window closes neatly, nothing is left behind (see the note) | 19 | 0 |
 | Company policy | Every locked setting, from the registry and from a file | 14 | 0 |
 
-**Why the self-test has two numbers.** Of all checks, 1,679 are the same. With ordinary rights there are four more: they check that Windows refuses
+**Why the self-test has two numbers.** Of all checks, 1,683 are the same. With ordinary rights there are four more: they check that Windows refuses
 shadow copies to such a user, and that Volundex says so. As administrator there is one more, that reads the list of shadow copies.
 On a computer that has shadow copies, an administrator gets a few more.
 
@@ -55,12 +55,12 @@ Built from the public source, twice, on two different computers: the programs ar
 
 | Artefact | Size | SHA-256 |
 |---|---:|---|
-| `build-cli/volundex.exe` | 6,995,456 B | `90bc4a185d45380e67611e0214615fbdacb7db91ee10593cbc80af54903773cf` |
-| `build2/volundex.exe` | 6,995,456 B | `90bc4a185d45380e67611e0214615fbdacb7db91ee10593cbc80af54903773cf` |
-| `dist/volundex-1.1.0.msi` | 3,403,776 B | `9abef022ae173b21a455ce235bf80dc1535f99c135b56c607e33dcd2003cb1d4` |
-| `dist/volundex-setup-1.1.0.exe` | 2,453,358 B | `82e1f19570c86310c4e848abe66b65ae31c6998393b71d702423eb8f8cff07bb` |
-| `dist/volundex-1.1.0.sbom.json` | 22,665 B | `406eda087d70cdeb6a255241ee682d7794f433d131869cc846762ac9849a8cf8` |
-| `sbom/volundex.cdx.json` | 22,665 B | `406eda087d70cdeb6a255241ee682d7794f433d131869cc846762ac9849a8cf8` |
+| `build-cli/volundex.exe` | 7,015,424 B | `50e967d79cc7f30a3950301618f040d24557564d7bb682399bdc19d325239a47` |
+| `build2/volundex.exe` | 7,015,424 B | `50e967d79cc7f30a3950301618f040d24557564d7bb682399bdc19d325239a47` |
+| `dist/volundex-1.1.0.msi` | 3,411,968 B | `382ce4524c572798c4667db6f6036084ccd27b7fc5e54da720c66dbac5152731` |
+| `dist/volundex-setup-1.1.0.exe` | 2,458,985 B | `1a76ec8f8a410300e36355e44e574a12dfc45e01346caad0614bb13daa80d02c` |
+| `dist/volundex-1.1.0.sbom.json` | 22,665 B | `a6c07a4b21ed8f9e46927d0c52695caeda5b278fdef901276058b808cbae0ab0` |
+| `sbom/volundex.cdx.json` | 22,665 B | `a6c07a4b21ed8f9e46927d0c52695caeda5b278fdef901276058b808cbae0ab0` |
 
 `tools\sbom.py --verify` compares the parts list with the MSI, the setup, `build2\volundex.exe` and these files:
 
