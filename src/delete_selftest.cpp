@@ -108,6 +108,7 @@ struct Place {
             binned.push_back(p);
             return MoveOutcome{};
         };
+        shell.holds = [this](const std::wstring& at) { return path_inside(at, dir + L"-bin"); };
     }
     ~Place() {
         for (const std::wstring& d : {dir, dir + L"-bin"})
@@ -632,6 +633,17 @@ static bool delete_cli_selftest(std::string& report) {
     const bool no_path = rc == 2 && holds(err, {"--confirm-path", "home"});
     rc = run({home, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE", L"--confirm-path", f.dir});
     check("cli/delete-confirm-path-flag-exit2", no_path && rc == 2 && f.has(L"home\\x"), err);
+    rc = run({home, L"--admin-mode", L"--yes"});
+    const bool yes_only = rc == 2 && holds(err, {"needs: --confirm-path"}) && f.has(L"home\\x");
+    rc = run({home, L"--admin-mode"});
+    const bool nothing = rc == 2 && holds(err, {"needs: --yes --confirm-path"}) && f.has(L"home\\x");
+    h.terminal = true;
+    answer = "recycle";
+    rc = run({home, L"--admin-mode"});
+    const bool typed_word = rc == 2 && holds(err, {"needs: --confirm-path"}) && f.has(L"home\\x");
+    h.terminal = false;
+    rc = run({home, L"--admin-mode", L"--yes", L"--confirm-path", f.dir});
+    check("cli/delete-recycle-needs-path-too", yes_only && nothing && typed_word && rc == 2 && f.has(L"home\\x") && f.binned.empty(), err);
     rc = run({a, many, L"--admin-mode", L"--permanent", L"--confirm", L"DELETE", L"--confirm-count", L"103", L"--json"});
     v = {};
     check("cli/delete-confirm-flag-exit0", rc == 0 && JsonReader(out).run(v) && v.find("ok")->b && v.find("done")->find("items")->num == 103 &&
@@ -1241,11 +1253,42 @@ bool delete_selftest(std::string& report) {
         f.move_code = "recycle-refused-by-shell";
         const Result refused = f.run(f.plan({L"b"}, Mode::recycle));
         check("delete/confirm-recycle-not-permanent", refused.state == "failed" && f.has(L"b") && refused.done.items == 0);
+        // Windows says it is gone, and it is not.
         f.move_code = "recycle-not-in-bin";
-        const Result lost = f.run(f.plan({L"b"}, Mode::recycle));
-        check("delfs/recycle-not-in-bin-is-a-failure", lost.state == "failed" && first_fail(lost) == "recycle-not-in-bin");
+        const Result still = f.run(f.plan({L"b"}, Mode::recycle));
+        check("delfs/recycle-still-there", still.state == "failed" && first_fail(still) == "recycle-refused-by-shell" && f.has(L"b") &&
+              still.removed.empty(), first_fail(still));
         f.move_code.clear();
         const auto move = f.shell.move;
+        // It is gone and not in the bin: a failure that says so, with any answer.
+        std::string told;
+        for (const char* answer : {"", "recycle-not-in-bin", "recycle-refused-by-shell", "access-denied"})
+            for (const wchar_t* n : {L"gone", L"gone2"}) {
+                f.file(n, 3000);
+                if (n[4]) CreateHardLinkW(f.at(L"other").c_str(), f.at(n).c_str(), nullptr);
+                f.scan();
+                f.shell.move = [&](const std::wstring& path, const std::function<bool()>&, const std::atomic<bool>&) {
+                    DeleteFileW(path.c_str());
+                    return MoveOutcome{answer, "not this text"};
+                };
+                const Result lost = f.run(f.plan({n}, Mode::recycle));
+                if (lost.state != "failed" || first_fail(lost) != "recycle-not-in-bin" || lost.removed.size() != 1 || lost.done.items ||
+                    lost.failures[0].message.find("not in the Recycle Bin") == std::string::npos)
+                    told += std::string(answer) + ": " + lost.state + " " + first_fail(lost) + "; ";
+                DeleteFileW(f.at(L"other").c_str());
+            }
+        check("delfs/recycle-not-in-bin-is-a-failure", told.empty(), told);
+        // And the other way round: it is in the bin, whatever the answer was.
+        f.file(L"moved", 3000);
+        f.scan();
+        f.shell.move = [&](const std::wstring& path, const std::function<bool()>& same, const std::atomic<bool>& c) {
+            move(path, same, c);
+            return MoveOutcome{"shell-not-responding", {}};
+        };
+        const Result late = f.run(f.plan({L"moved"}, Mode::recycle));
+        check("delfs/recycle-late-answer", late.state == "completed" && late.done.items == 1 && !f.has(L"moved"), first_fail(late));
+        f.shell.move = move;
+        f.scan();
         f.shell.move = [&](const std::wstring& path, const std::function<bool()>& same, const std::atomic<bool>& c) {
             return path == f.at(L"c") ? MoveOutcome{"access-denied", {}} : move(path, same, c);
         };
@@ -1255,6 +1298,25 @@ bool delete_selftest(std::string& report) {
         check("delfs/recycle-lie-is-found", first_fail(f.run(f.plan({L"c"}, Mode::recycle))) == "verify-failed" && f.has(L"c"));
         f.bin = {"", 1000000, 1001000};
         check("delfs/recycle-preflight-capacity", first_block(f.plan({L"c"}, Mode::recycle), f.why) == "recycle-capacity" && f.has(L"c"));
+        // A file with a hole takes almost no room on the disk. Windows looks at its length.
+        f.file(L"hole", 10);
+        const uint64_t length = 50ull << 20;
+        {
+            HANDLE h = CreateFileW(f.at(L"hole").c_str(), GENERIC_WRITE, 7, nullptr, OPEN_EXISTING, 0, nullptr);
+            DWORD n = 0;
+            LARGE_INTEGER to;
+            to.QuadPart = (LONGLONG)length;
+            DeviceIoControl(h, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &n, nullptr);
+            SetFilePointerEx(h, to, nullptr, FILE_BEGIN);
+            SetEndOfFile(h);
+            CloseHandle(h);
+        }
+        f.scan();
+        f.bin = {"", 0, length - 1};
+        auto hole = f.plan({L"hole"}, Mode::recycle);
+        const bool too_long = first_block(hole, f.why) == "recycle-capacity" && hole && hole->totals.alloc < length;
+        f.bin = {"", 0, length};
+        check("delfs/recycle-capacity-is-length", too_long && first_block(f.plan({L"hole"}, Mode::recycle), f.why).empty() && f.has(L"hole"));
         f.bin = {"recycle-unavailable", 0, 0};
         auto off = f.plan({L"c"}, Mode::recycle);
         check("delfs/recycle-off-is-refused", first_block(off, f.why) == "recycle-unavailable" && f.run(off).state == "refused" && f.has(L"c") &&

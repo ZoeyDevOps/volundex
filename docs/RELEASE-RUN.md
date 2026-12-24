@@ -3,7 +3,7 @@
 What we tested on the files that will become version 1.1.0, what came out, and what is not tested yet. To repeat it, see
 [Test it yourself](../TEST-PLAN.md). The report of version 1.0.0 is [in its own version of this page](https://github.com/ZoeyDevOps/volundex/blob/8d8c655d21ad85ee59f8747e06226860773d3127/docs/RELEASE-RUN.md).
 
-**The files are not signed yet.** They are built by the public [release workflow](../.github/workflows/release.yml), not on somebody's PC. Last update: 23 December 2026.
+**The files are not signed yet.** They are built by the public [release workflow](../.github/workflows/release.yml), not on somebody's PC. Last update: 24 December 2026.
 
 **This is a candidate.** The final files are built once more, from the main branch, and this page then gets their hashes.
 

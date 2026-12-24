@@ -37,6 +37,8 @@ it. No key deletes by itself, and the keyboard starts on **Cancel**.
 | Does it free space? | **Not until you empty the bin** | Yes, right away |
 
 - If something cannot go to the Recycle Bin, Volundex stops and says so. It never deletes permanently instead.
+- Windows gives each drive's Recycle Bin a limit, normally a tenth of a small drive and a twentieth of a large one. What does not fit is refused,
+  also when only the older items in the bin are in the way. Windows would throw those away to make room.
 - There is no "do not ask again", and no undo in Volundex.
 - A permanent delete is a normal delete. It does not wipe the data from the drive.
 - The scan is updated after a delete, so the picture stays right. For exact totals, scan again.
@@ -55,7 +57,8 @@ it. No key deletes by itself, and the keyboard starts on **Cancel**.
 
 **Important places need their full path, typed by you,** also for the Recycle Bin: a user profile, folders such as Documents and
 Downloads, `Program Files`, `ProgramData`, `Windows.old`, and files marked as system. This is about the place itself. A normal
-file or folder in it is confirmed like any other.
+file or folder in it is confirmed like any other. Some of these places, such as `ProgramData` and a user profile, hold links that Windows made
+itself. As a whole they are then refused, like every folder with a link in it.
 
 **Read-only, hidden and system items stay** until you tick them in the preview.
 
@@ -78,7 +81,8 @@ volundex delete D:\build\out --admin-mode --permanent --confirm DELETE      # pe
 
 - It works on the paths you name, and on nothing else. There are no wildcards, and it cannot delete the result of a search.
 - `--admin-mode` counts for one command. The command prompt must run as administrator.
-- `--yes` answers the question for the Recycle Bin. It never confirms a permanent delete.
+- `--yes` answers the question for the Recycle Bin. It never confirms a permanent delete, and never stands for a path.
+- `--confirm-path` names an important place, also for the Recycle Bin.
 - `--force-readonly`, `--force-hidden` and `--force-system` include such items.
 - `--json` prints the preview or the result for a script, and never asks.
 - Exit codes: `0` done, `1` something was not deleted, `2` refused and nothing was deleted.
@@ -199,13 +203,22 @@ when the web API is open to other computers. On Linux the command does not exist
 The [audit log](SECOPS.md) gets a line when Admin mode is turned on or off, and for every preview, start, end and refusal of a delete,
 with the account and the counts. It holds no content of files. Tokens are never written.
 
+**How an item goes to the Recycle Bin.** Only Windows can do that, so Volundex checks three times. Before: is the bin on, and does the item
+fit? Windows looks at the length of the files, so Volundex does too. During: if Windows wants to delete an item for good because it is too large
+after all, it has to ask, and Volundex answers no. After: Volundex looks where the item is now. The result says what the disk says, and not
+what Windows answered.
+
 ## What can still go wrong
 
 - **You confirm the wrong thing.** The preview, the typed word and the protected places make that harder, not impossible.
+- **A file is swapped before the preview.** Volundex compares the name, the size, the dates and the marks with the scan. A scan keeps dates in whole
+  seconds. So a file that was replaced within the same second, by one of the same size, looks the same. After the preview every
+  swap is noticed, because the preview knows which file it was.
 - **The Recycle Bin belongs to an account.** If someone else's administrator password was used to start Volundex, the files go to
   *that* account's bin. The dialog names the account.
 - **The last moment before the Recycle Bin.** Volundex checks the item again just before it hands the path to Windows. Between those
   two steps another program could still swap it. A permanent delete has no such gap: it works on the opened item itself.
+- **Another program fills the bin** between the preview and the delete. Windows then removes the oldest items in it, as it always does.
 - **Windows can be slow or stuck.** The Recycle Bin is a part of the Windows shell. When it does not answer, Volundex says so and does not
   try again. A permanent delete does not need the shell.
 - **A program is using the file.** It stays, the rest goes on, and the result lists it.

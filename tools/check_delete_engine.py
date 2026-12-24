@@ -89,7 +89,7 @@ def problems(files):
         bad.append("src/delete.h: read-only, hidden and system items do not start as left out")
     if len(re.findall(r"\bDeleteItem\s*\(", engine)) != 1:
         bad.append("src/delete.cpp: the shell's DeleteItem must be called in one place")
-    for flag in ("FOFX_RECYCLEONDELETE", "FOFX_EARLYFAILURE", "kRecycleIfPossible = 0x80", r"refused = !\(flags & kRecycleIfPossible\)", "in_bin = now != nullptr"):
+    for flag in ("FOFX_RECYCLEONDELETE", "FOFX_EARLYFAILURE", "FOF_WANTNUKEWARNING", r"EnumThreadWindows\(thread, say_no", "WM_CLOSE", "kRecycleIfPossible = 0x80", r"refused = !\(flags & kRecycleIfPossible\)", "in_bin = now != nullptr"):
         if not re.search(flag, engine):
             bad.append(f"src/delete.cpp: {flag} is gone from the Recycle Bin part")
     # In Run::go the Recycle Bin branch ends with `continue`, before anything
@@ -101,6 +101,8 @@ def problems(files):
     else:
         if re.search(r"dispose|empty_folder", branch):
             bad.append("src/delete.cpp: the Recycle Bin branch reaches the permanent delete")
+        if "Impl::look(o, shell, path, leaf, id)" not in branch:
+            bad.append("src/delete.cpp: the result of a move does not come from the disk")
         if not re.search(r"continue;\s*\}$", branch):
             bad.append("src/delete.cpp: the Recycle Bin branch does not end with continue")
     return bad
@@ -115,6 +117,8 @@ def main():
         ("a delete by path", "std::vector<Listed> l;", "DeleteFileW(path.c_str());"),
         ("delete on close", "info{0x00000001u}", "info{0x00000009u}"),
         ("POSIX semantics", "info.Flags |= 0x00000010u", "info.Flags |= 0x00000012u"),
+        ("a yes to every question of Windows", "FOF_WANTNUKEWARNING |", ""),
+        ("the word of Windows for the result", "Impl::look(o, shell, path, leaf, id)", "Impl::Now::in_bin"),
         ("the read-only flag for every item", "(e.attrs & FILE_ATTRIBUTE_READONLY) && plan->readonly", "plan->readonly"),
         ("the read-only flag without a choice", "(e.attrs & FILE_ATTRIBUTE_READONLY) && plan->readonly", "e.attrs & FILE_ATTRIBUTE_READONLY"),
         ("read-only items chosen by the program", "p.readonly = in.readonly;", "p.readonly = true;"),

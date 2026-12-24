@@ -760,7 +760,9 @@ std::shared_ptr<Plan> build_plan(const BuildInput& in, Refusal& why) {
         if (p.mode == Mode::recycle) {
             if (p.entries[it.entry].keep == Entry::holds_skipped) block("recycle-skipped-inside", it.path);
             else if (p.entries[it.entry].keep == Entry::goes) {
-                per_drive[it.path.substr(0, 3)] += it.totals.alloc;
+                // Windows compares the length of the files with the limit of the bin,
+                // also when they take less room on the disk.
+                per_drive[it.path.substr(0, 3)] += it.totals.bytes;
                 std::vector<size_t> len(end - it.entry);
                 for (uint32_t e = it.entry; e < end; ++e) {
                     len[e - it.entry] = e == it.entry ? it.path.size()
@@ -862,6 +864,21 @@ struct Run::Impl {
             if (wait > 700) return false;
             Sleep(wait);
         }
+    }
+
+    // Where is it, after Windows was asked to move it to the Recycle Bin? The
+    // folder and our own handle know; the answer of Windows is not enough.
+    enum class Now { here, in_bin, lost };
+    static Now look(const Open& o, const ShellOps& shell, const std::wstring& path, const std::wstring& name, uint64_t id) {
+        FILE_STANDARD_INFO s{};
+        const bool known = GetFileInformationByHandleEx(o.h.get(), FileStandardInfo, &s, sizeof s) != 0;
+        if (known && (s.DeletePending || !s.NumberOfLinks)) return Now::lost;
+        std::vector<Listed> l;
+        const DWORD err = list_folder(o.parent.get(), l, &name);
+        const std::wstring at = where_is(o.h.get());
+        // When nothing can be read any more, do not say that it is gone.
+        if (err ? at.empty() || same_name(at, path) : !l.empty() && l[0].id == id) return Now::here;
+        return shell.holds && shell.holds(at) ? Now::in_bin : Now::lost;
     }
 
     void fail(Result& r, const std::wstring& path, const std::string& code, DWORD err) const {
@@ -1100,12 +1117,20 @@ Result Run::go(const ShellOps& shell, Progress& progress) {
                 Live v;
                 return h && read_live(h.get(), v) && v.id == id && v.volume == volume && v.size == size && v.mtime == mtime;
             };
-            const MoveOutcome m = shell.move ? shell.move(path, still_the_one, progress.cancel)
-                                             : MoveOutcome{"recycle-unavailable", {}};
+            MoveOutcome m = shell.move ? shell.move(path, still_the_one, progress.cancel)
+                                       : MoveOutcome{"recycle-unavailable", {}};
             progress.beat.fetch_add(1);
-            // Our handle followed the file: it says where that is now.
             std::string code = m.code;
-            if (code.empty() && same_name(where_is(o.h.get()), path)) code = "verify-failed";
+            const Impl::Now now = Impl::look(o, shell, path, leaf, id);
+            if (now == Impl::Now::here) {
+                if (code.empty()) code = "verify-failed";
+                else if (code == "recycle-not-in-bin") code = "recycle-refused-by-shell";
+            } else if (now == Impl::Now::in_bin) {
+                code.clear();
+            } else {
+                code = "recycle-not-in-bin";               // gone, whatever Windows called it
+                m.message.clear();
+            }
             if (code == "cancelled") break;
             if (!code.empty()) {
                 d_->fail(r, path, code, 0);
@@ -1277,6 +1302,15 @@ BinInfo bin_of(const std::wstring& root) {
         b.code = "recycle-unavailable";
         return b;
     }
+    // Ask this first: for a disk whose bin was never used, Windows writes the
+    // limit that is read below only now.
+    SHQUERYRBINFO q{};
+    q.cbSize = sizeof q;
+    if (FAILED(SHQueryRecycleBinW(root.c_str(), &q))) {
+        b.code = "recycle-unavailable";
+        return b;
+    }
+    b.used = (uint64_t)std::max<__int64>(0, q.i64Size);
     wchar_t vol[MAX_PATH] = {0};
     if (GetVolumeNameForVolumeMountPointW(root.c_str(), vol, MAX_PATH)) {
         const std::wstring v(vol);
@@ -1289,12 +1323,9 @@ BinInfo bin_of(const std::wstring& root) {
                 return b;
             }
             b.capacity = (uint64_t)reg_number(HKEY_CURRENT_USER, key, L"MaxCapacity", there) << 20;
+            if (there && !b.capacity) b.code = "recycle-unavailable";
         }
     }
-    SHQUERYRBINFO q{};
-    q.cbSize = sizeof q;
-    if (FAILED(SHQueryRecycleBinW(root.c_str(), &q))) b.code = "recycle-unavailable";
-    b.used = (uint64_t)std::max<__int64>(0, q.i64Size);
     return b;
 }
 
@@ -1304,6 +1335,8 @@ struct Move {
     std::wstring path;
     std::function<bool()> still_the_one;
     std::atomic<bool> given_up{false};
+    std::atomic<DWORD> thread{0};
+    std::atomic<bool> said_no{false};
     std::mutex mu;
     std::condition_variable cv;
     bool done = false;
@@ -1362,11 +1395,13 @@ MoveOutcome move_now(Move& m) {
     BOOL aborted = FALSE;
     bool performed = false;
     HRESULT hr = CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&op));
-    // No question and no window from Windows, no permanent delete in place of the
-    // Recycle Bin, and no "page_files" folder along with its "page.html".
+    // No question and no window from Windows, and no "page_files" folder along
+    // with its "page.html". FOF_NOCONFIRMATION says yes to everything, also to
+    // "too big for the Recycle Bin, delete it for good?". FOF_WANTNUKEWARNING
+    // takes that one question out, and say_no() answers it.
     if (SUCCEEDED(hr))
         hr = op->SetOperationFlags(FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOFX_EARLYFAILURE | FOF_NOCONFIRMATION |
-                                   FOF_SILENT | FOF_NOERRORUI | FOF_NO_CONNECTED_ELEMENTS);
+                                   FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI | FOF_NO_CONNECTED_ELEMENTS);
     if (SUCCEEDED(hr)) hr = SHCreateItemFromParsingName(m.path.c_str(), nullptr, IID_PPV_ARGS(&item));
     if (SUCCEEDED(hr)) hr = op->Advise(&sink, &cookie);
     if (SUCCEEDED(hr)) hr = op->DeleteItem(item, nullptr);
@@ -1381,13 +1416,17 @@ MoveOutcome move_now(Move& m) {
     if (item) item->Release();
     if (op) op->Release();
     if (!out.code.empty()) return out;
-    if (performed && sink.reported && sink.result == S_OK && !sink.in_bin) out.code = "recycle-not-in-bin";
+    // Windows has several codes for success; for a delete it is not S_OK.
+    if (performed && sink.reported && SUCCEEDED(sink.result) && !sink.in_bin && !sink.refused) out.code = "recycle-not-in-bin";
     else if (sink.refused) out.code = "recycle-unavailable";
     else if (!performed || FAILED(hr) || aborted || !sink.reported || FAILED(sink.result) || !sink.in_bin) {
         const HRESULT why = sink.reported && FAILED(sink.result) ? sink.result : hr;
         out.code = why == HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION) || why == (HRESULT)0x80270027L ? "file-in-use"
                    : why == E_ACCESSDENIED || why == (HRESULT)0x80270021L ? "access-denied" : "recycle-refused-by-shell";
-        if (out.code == "recycle-refused-by-shell") {
+        if (m.said_no.load() && (why == (HRESULT)0x80270000L || why == HRESULT_FROM_WIN32(ERROR_CANCELLED))) {
+            out.code = "recycle-refused-by-shell";
+            out.message = std::string(code_info(out.code).message) + " It wanted to delete it for good, and Volundex said no.";
+        } else if (out.code == "recycle-refused-by-shell") {
             char hex[16];
             snprintf(hex, sizeof hex, "0x%08lX", (unsigned long)why);
             out.message = std::string(code_info(out.code).message) + " (" + hex + ")";
@@ -1396,12 +1435,23 @@ MoveOutcome move_now(Move& m) {
     return out;
 }
 
+// The only window that can open on the thread of a move is the question whether
+// to delete for good. Closing it means no, and the item stays.
+BOOL CALLBACK say_no(HWND w, LPARAM move) {
+    if (IsWindowVisible(w)) {
+        ((Move*)move)->said_no = true;
+        PostMessageW(w, WM_CLOSE, 0, 0);
+    }
+    return TRUE;
+}
+
 MoveOutcome move_to_bin(const std::wstring& path, const std::function<bool()>& still_the_one,
                         const std::atomic<bool>& cancel) {
     auto m = std::make_shared<Move>();
     m->path = path;
     m->still_the_one = still_the_one;
     std::thread([m] {
+        m->thread = GetCurrentThreadId();
         const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         const MoveOutcome out = move_now(*m);
         if (SUCCEEDED(com)) CoUninitialize();
@@ -1412,7 +1462,8 @@ MoveOutcome move_to_bin(const std::wstring& path, const std::function<bool()>& s
     }).detach();
     uint64_t cancelled_at = 0;
     std::unique_lock<std::mutex> g(m->mu);
-    while (!m->cv.wait_for(g, std::chrono::milliseconds(200), [&] { return m->done; })) {
+    while (!m->cv.wait_for(g, std::chrono::milliseconds(50), [&] { return m->done; })) {
+        if (const DWORD thread = m->thread.load()) EnumThreadWindows(thread, say_no, (LPARAM)m.get());
         if (!cancel.load()) continue;
         if (!cancelled_at) cancelled_at = GetTickCount64();
         if (GetTickCount64() - cancelled_at < 10000) continue;
@@ -1423,6 +1474,10 @@ MoveOutcome move_to_bin(const std::wstring& path, const std::function<bool()>& s
 }
 } // namespace
 
-ShellOps windows_shell() { return {bin_of, move_to_bin}; }
+ShellOps windows_shell() {
+    return {bin_of, move_to_bin, [](const std::wstring& at) {
+                return at.size() > 3 && at[1] == L':' && path_inside(at, at.substr(0, 3) + L"$Recycle.Bin");
+            }};
+}
 
 } // namespace volundex::del

@@ -38,6 +38,8 @@ function Remove([string]$path, [string[]]$more) {
 $forever = @('--permanent', '--confirm', 'DELETE')
 function There($p) { Test-Path -LiteralPath $p }
 function New-File($p, $text = 'four') { New-Item -ItemType Directory -Path (Split-Path $p) -Force | Out-Null; [IO.File]::WriteAllText($p, $text) }
+# A file with a length and almost nothing on the disk.
+function New-Hole($p, [long]$bytes) { New-File $p 'x'; & fsutil.exe sparse setflag $p | Out-Null; & fsutil.exe file seteof $p $bytes | Out-Null }
 function Codes($r) { @($r.json.failures | ForEach-Object { $_.code }) -join ',' }
 function Api($method, $path, $body = $null, $adminToken = '') {
   $h = @{ Authorization = "Bearer $token" }
@@ -76,7 +78,7 @@ $oldLocal = $env:LOCALAPPDATA; $oldPolicy = $env:VOLUNDEX_POLICY_REGISTRY
 $env:LOCALAPPDATA = Join-Path $work 'appdata'          # settings and audit log of this test only
 New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
 $drive = [char[]](82..90 + 71..81) | Where-Object { -not (Test-Path "${_}:\") } | Select-Object -First 1
-$serve = $null
+$serve = $null; $binKey = $null
 
 try {
   # ---- 1. the disk and the files on it -----------------------------------------
@@ -92,7 +94,39 @@ try {
   $t = "${drive}:\t"
   New-Item -ItemType Directory -Path $t | Out-Null
 
-  # ---- 2. permanent delete ----------------------------------------------------
+  # ---- 2. too large for the Recycle Bin ------------------------------------------
+  # Windows deletes such an item for good when nobody stops it. This comes first:
+  # a new disk has no limit until somebody asks Windows about its bin.
+  Say ''; Say '== too large for the Recycle Bin'
+  $guid = [regex]::Match((& mountvol.exe "${drive}:\" /L | Out-String), '\{[^}]+\}').Value
+  if (-not $guid) { throw 'the test disk has no volume number' }
+  $binKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$guid"
+  function Limit { (Get-ItemProperty -LiteralPath $binKey -Name MaxCapacity -ErrorAction SilentlyContinue).MaxCapacity }
+  $before = Limit
+  New-Hole "$t\big\hole.bin" 500MB
+  $x = Remove "$t\big\hole.bin" @('--yes')
+  Check 'a file over the limit is refused, on a disk whose bin was never used' ($null -eq $before -and $x.rc -eq 2 -and $x.json.code -eq 'recycle-capacity' -and (There "$t\big\hole.bin")) "limit '$before' -> '$(Limit)' MB, $(Short $x.out)"
+  $max = [long](Limit) * 1MB
+  foreach ($i in 1..3) { New-Hole "$t\big\folder\$i.bin" ([long]($max / 2)) }
+  $x = Remove "$t\big\folder" @('--yes')
+  Check 'so is a folder with files that are too large together' ($x.rc -eq 2 -and $x.json.code -eq 'recycle-capacity' -and (There "$t\big\folder\1.bin") -and (There "$t\big\folder\3.bin")) (Short $x.out)
+  New-Hole "$t\big\over.bin" ($max + 1)
+  $x = Remove "$t\big\over.bin" @('--yes')
+  Check 'one byte over the limit is refused' ($max -gt 0 -and $x.rc -eq 2 -and (There "$t\big\over.bin")) (Short $x.out)
+  New-Hole "$t\big\exact.bin" $max
+  $n0 = [Bin]::Items("${drive}:\")
+  $x = Remove "$t\big\exact.bin" @('--yes')
+  Check 'exactly the limit goes to the bin' ($x.rc -eq 0 -and -not (There "$t\big\exact.bin") -and [Bin]::Items("${drive}:\") -eq $n0 + 1) ("items $n0 -> $([Bin]::Items("${drive}:\")) " + (Short $x.out))
+  New-Hole "$t\big\small.bin" 1MB
+  $x = Remove "$t\big\small.bin" @('--yes')
+  Check 'a full bin is refused, so that Windows does not empty it' ($x.rc -eq 2 -and $x.json.code -eq 'recycle-capacity' -and (There "$t\big\small.bin") -and [Bin]::Items("${drive}:\") -eq $n0 + 1) (Short $x.out)
+  Clear-RecycleBin -DriveLetter $drive -Force -ErrorAction SilentlyContinue
+  Set-ItemProperty -LiteralPath $binKey -Name NukeOnDelete -Value 1 -Type DWord
+  $x = Remove "$t\big\small.bin" @('--yes')
+  Check 'a bin that is turned off is refused' ($x.rc -eq 2 -and $x.json.code -eq 'recycle-unavailable' -and (There "$t\big\small.bin")) (Short $x.out)
+  Set-ItemProperty -LiteralPath $binKey -Name NukeOnDelete -Value 0 -Type DWord
+
+  # ---- 3. permanent delete ----------------------------------------------------
   Say ''; Say '== permanent delete'
   $bin0 = [Bin]::Items("${drive}:\")
   New-File "$t\a\one.txt"; New-File "$t\a\two.txt" 'stays'; $two = Sha "$t\a\two.txt"
@@ -117,7 +151,7 @@ try {
   Check '--yes does not confirm a permanent delete' ($x.rc -eq 2 -and (There "$t\a\two.txt")) (Short $x.out)
   Check 'nothing of this went through the Recycle Bin' ([Bin]::Items("${drive}:\") -eq $bin0) ("items " + [Bin]::Items("${drive}:\"))
 
-  # ---- 3. files that need a second look -----------------------------------------
+  # ---- 4. files that need a second look -----------------------------------------
   Say ''; Say '== read-only, hidden, system, in use, no access'
   foreach ($k in @(@('ReadOnly', '--force-readonly'), @('Hidden', '--force-hidden'), @('System', '--force-system'))) {
     $p = "$t\attr\$($k[0]).txt"; New-File $p; New-File "$t\attr\plain-$($k[0]).txt"
@@ -141,7 +175,7 @@ try {
   $x = Remove "$t\deny\kept.txt" $forever
   Check 'a file we have no right to delete stays, exit 1' ($x.rc -eq 1 -and (There "$t\deny\kept.txt") -and (Codes $x) -match 'access-denied') (Short $x.out)
 
-  # ---- 4. links -----------------------------------------------------------------
+  # ---- 5. links -----------------------------------------------------------------
   Say ''; Say '== links'
   New-File "$t\target\keep.txt" 'keep me'; $keep = Sha "$t\target\keep.txt"
   New-File "$t\links\plain.txt"
@@ -161,8 +195,8 @@ try {
   $x = Remove "$t\hard\b.bin" $forever
   Check 'the last name frees the space' ($x.rc -eq 0 -and [int64]$x.json.freed -ge 5000) (Short $x.out)
 
-  # ---- 5. places that are never or not easily deleted (previews only) -----------
-  Say ''; Say '== protected places, only as a preview'
+  # ---- 6. places that are never or not easily deleted ---------------------------
+  Say ''; Say '== protected places'
   $x = Volundex @('delete', "$env:SystemRoot\System32", '--dry-run', '--permanent')
   Check 'Windows is refused' ($x.rc -eq 2 -and $x.out -match 'never deletes') (Short $x.out)
   $x = Volundex @('delete', "${drive}:\", '--dry-run', '--permanent')
@@ -170,7 +204,14 @@ try {
   $x = Volundex @('delete', $env:ProgramData, '--dry-run', '--permanent', '--json')
   Check 'ProgramData is refused or needs its full path' ($x.rc -eq 2 -or $x.out -match '--confirm-path') (Short $x.out)
 
-  # ---- 6. the Recycle Bin -------------------------------------------------------
+  $old = "${drive}:\Windows.old"                        # on the test disk
+  New-File "$old\one.txt"
+  $x = Volundex @('delete', $old, '--admin-mode', '--yes', '--json')
+  Check 'an important place needs its full path for the Recycle Bin too' ($x.rc -eq 2 -and $x.out -match 'confirm-path-required' -and (There "$old\one.txt")) (Short $x.out)
+  $x = Volundex @('delete', $old, '--admin-mode', '--yes', '--json', '--confirm-path', $old)
+  Check 'with the path it goes there' ($x.rc -eq 0 -and -not (There $old)) (Short $x.out)
+
+  # ---- 7. the Recycle Bin -------------------------------------------------------
   Say ''; Say '== Recycle Bin'
   New-File "$t\bin\report.txt" 'bring me back'; $h0 = Sha "$t\bin\report.txt"; $n0 = [Bin]::Items("${drive}:\")
   $x = Remove "$t\bin\report.txt" @('--yes')
@@ -188,7 +229,7 @@ try {
   $x = Remove "$t\bin\report.txt" @()
   Check 'without --yes and without a terminal nothing happens' ($x.rc -eq 2 -and $x.json.code -eq 'confirm-required' -and (There "$t\bin\report.txt")) (Short $x.out)
 
-  # ---- 7. switches that turn it off ----------------------------------------------
+  # ---- 8. switches that turn it off ----------------------------------------------
   Say ''; Say '== restricted, read-only, policy'
   foreach ($s in '--restricted-mode', '--read-only') {
     $x = Remove "$t\bin\report.txt" @('--yes', $s)
@@ -209,7 +250,7 @@ try {
   Check 'policy: no delete at all' ($x.rc -eq 2 -and $x.json.code -match 'policy' -and (There "$t\bin\report.txt")) (Short $x.out)
   $env:VOLUNDEX_POLICY_REGISTRY = $oldPolicy
 
-  # ---- 8. Admin mode over the API ------------------------------------------------
+  # ---- 9. Admin mode over the API ------------------------------------------------
   Say ''; Say '== Admin mode over the API'
   $token = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
   foreach ($n in 'one', 'two', 'three') { New-File "$t\api\$n.txt" $n }
@@ -242,6 +283,19 @@ try {
   Check 'the scan without it has a new number' ($job.newScan -and $job.newScan -ne $id -and (Api GET "/scans/$($job.newScan)").code -eq 200 -and (Api GET "/scans/$id").code -eq 404) "$($job.newScan)"
   $e = Api POST '/delete' $go $key
   Check 'the same plan does not run twice' ($e.code -ge 400 -and $e.code -lt 500) "status $($e.code) $($e.json.code)"
+  # The limit gets smaller after the preview. Windows then asks whether to delete
+  # for good, and Volundex has to say no.
+  New-Hole "$t\late\large.bin" ([long]($max / 2))
+  $late = (Api POST '/scans' @{ path = "$t\late" }).json.id
+  for ($i = 0; $i -lt 100 -and (Api GET "/scans/$late").json.state -ne 'done'; $i++) { Start-Sleep -Milliseconds 100 }
+  $kid = @((Api GET "/scans/$late/children/0").json.children)[0].id
+  $p = Api POST '/delete/preview' @{ scan = $late; nodes = @($kid); mode = 'recycle' } $key
+  Set-ItemProperty -LiteralPath $binKey -Name MaxCapacity -Value 5 -Type DWord
+  $e = Api POST '/delete' @{ planId = $p.json.planId; scan = $late; mode = 'recycle'; items = 1 } $key
+  $r = $null; for ($i = 0; $i -lt 150; $i++) { $r = (Api GET "/delete/$($e.json.id)").json; if ($r.state -in 'completed', 'partial', 'failed', 'cancelled') { break }; Start-Sleep -Milliseconds 100 }
+  $why = @($r.failures)[0]
+  Check 'when Windows wants to delete for good after all, the answer is no' ($p.code -eq 200 -and $r.state -eq 'failed' -and $why.code -eq 'recycle-refused-by-shell' -and $why.error -match 'said no' -and (There "$t\late\large.bin")) "status $($p.code), $($e.code) $($r.state), there: $(There "$t\late\large.bin"), $(Short ($why | ConvertTo-Json -Compress))"
+  Set-ItemProperty -LiteralPath $binKey -Name MaxCapacity -Value ([int]($max / 1MB)) -Type DWord
   [void](Api POST '/admin/mode' @{ enable = $false })
   $ask.scan = $job.newScan
   Check 'turned off means off' ((Api POST '/delete/preview' $ask $key).code -eq 403) ''
@@ -254,7 +308,7 @@ try {
   Check 'the audit log has every step' ($gone.Count -eq 0) ("lines $($lines.Count), missing: " + ($gone -join ' '))
   Check 'and neither of the two tokens' ($key -and -not @($lines | Where-Object { $_.Contains($key) -or $_.Contains($token) })) ''
 
-  # ---- 9. the service ---------------------------------------------------------------
+  # ---- 10. the service --------------------------------------------------------------
   $installed = Join-Path $env:ProgramFiles 'Volundex\volundex.exe'
   if (Test-Path -LiteralPath $installed) {
     Say ''; Say '== the Windows service'
@@ -277,6 +331,7 @@ finally {
   if ($serve -and -not $serve.HasExited) { Stop-Process -Id $serve.Id -Force }
   $env:LOCALAPPDATA = $oldLocal; $env:VOLUNDEX_POLICY_REGISTRY = $oldPolicy
   Remove-Item $testKey -Recurse -Force -ErrorAction SilentlyContinue
+  if ($binKey) { Remove-Item -LiteralPath $binKey -Force -ErrorAction SilentlyContinue }   # of the test disk
   if (Test-Path -LiteralPath $vhd) {
     for ($i = 0; $i -lt 20; $i++) {
       try { Dismount-DiskImage -ImagePath $vhd -ErrorAction Stop | Out-Null } catch { }

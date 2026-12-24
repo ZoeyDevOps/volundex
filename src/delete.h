@@ -254,7 +254,7 @@ Roots system_roots();
 Account token_account();
 bool open_recycle_bin();
 
-// The two things only the Windows shell can do. Tests put their own here.
+// What only the Windows shell can do. Tests put their own here.
 struct MoveOutcome {
     std::string code;                      // "" = it is in the Recycle Bin
     std::string message;
@@ -264,6 +264,9 @@ struct ShellOps {
     // `still_the_one` is asked at the last moment before Windows takes over.
     std::function<MoveOutcome(const std::wstring& path, const std::function<bool()>& still_the_one,
                               const std::atomic<bool>& cancel)> move;
+    // Is this path in the Recycle Bin? Where an item is afterwards decides what
+    // the result says, not what Windows answered.
+    std::function<bool(const std::wstring& at)> holds;
 };
 ShellOps windows_shell();
 

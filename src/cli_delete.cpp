@@ -8,6 +8,8 @@
 
 #include <io.h>
 
+#include <algorithm>
+
 namespace volundex::cli {
 using namespace del;
 
@@ -29,12 +31,14 @@ const char* const kDeleteHelp =
     "  --dry-run              show what would happen and change nothing. Works\n"
     "                         without --admin-mode and without administrator rights\n"
     "  --yes                  do not ask before moving to the Recycle Bin. It\n"
-    "                         never confirms a permanent delete\n"
+    "                         never confirms a permanent delete, and never\n"
+    "                         stands for --confirm-path\n"
     "  --confirm DELETE       the word that confirms --permanent\n"
     "  --confirm-count N      the number of items, for more than 100 items or more\n"
     "                         than 1 GiB\n"
     "  --confirm-path PATH    the full path of an important place, such as a user\n"
-    "                         profile or Program Files. Once for each path\n"
+    "                         profile or Program Files, also for the Recycle\n"
+    "                         Bin. Once for each path\n"
     "  --force-readonly       include read-only items\n"
     "  --force-hidden         include hidden items\n"
     "  --force-system         include system files\n"
@@ -302,6 +306,8 @@ int run_delete(const Args& a, const DeleteHost& h) {
         if (permanent) text += "\n  Permanent delete. This cannot be undone. Frees " + human_bytes(p->freed) + ".\n";
         else {
             text += "\n  Goes to the Recycle Bin of " + h.who.name + ". That frees no space until the bin is emptied.\n";
+            if (std::find(p->warnings.begin(), p->warnings.end(), "recycle-size-unknown") != p->warnings.end())
+                note("Windows does not say how much room the Recycle Bin has.");
             if (!h.who.desktop) note("Someone else is signed in to Windows. They do not see it in their own Recycle Bin.");
         }
         text += "\n";
@@ -350,7 +356,18 @@ int run_delete(const Args& a, const DeleteHost& h) {
             h.out("Type DELETE to delete permanently, anything else cancels: ");
             if (h.read_line() != "DELETE") { why = {}; why.code = "cancelled"; return refuse(why, "Nothing was deleted."); }
         }
-    } else if (!a.has("yes")) {
+    } else {
+        // --yes answers the question. It does not name an important place.
+        why = {};
+        why.code = confirm_refusal(*p, c);
+        if (why) {
+            std::string list;
+            for (const std::string& n : needs)
+                if (n != "--yes" || !(ask || a.has("yes"))) list += " " + n;
+            return refuse(why, "This delete needs:" + list);
+        }
+    }
+    if (!permanent && !a.has("yes")) {
         if (!ask) {
             why = {};
             why.code = "confirm-required";

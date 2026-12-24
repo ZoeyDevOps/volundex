@@ -691,6 +691,10 @@ snapshots stream; they do not hold a second tree.
    (`dispose`). The flags are `0x01` (`FILE_DISPOSITION_FLAG_DELETE`). `0x10` (`..._IGNORE_READONLY_ATTRIBUTE`) is added only when the
    item has `FILE_ATTRIBUTE_READONLY` and read-only items were chosen; never `ON_CLOSE`, `POSIX_SEMANTICS` or another flag.
    Items in a folder are opened relative to that folder's handle, never through a link.
+   A move to the Recycle Bin goes through `IFileOperation`, on a thread of its own. The bin's limit and use are read first and
+   compared with the length of the files, as Windows does. `FOF_WANTNUKEWARNING` makes Windows ask before it deletes something
+   for good that does not fit, and Volundex closes that question, which means no. The result comes from the open handle and the
+   folder: still there, in the bin, or gone.
    `tools/check_delete_engine.py` fails the build when a call that deletes by name or another flag appears there.
 2. **No automatic network egress.** Imports: `WS2_32`, `NETAPI32`, `ADVAPI32`, `SHELL32`,
    `GDI32`, `KERNEL32`, `USER32`, `ole32`, `VSSAPI`, `WINSPOOL`, `VERSION`, `PROPSYS`, and 13 UCRT `api-ms-*` sets;
