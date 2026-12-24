@@ -293,7 +293,7 @@ try {
   Set-ItemProperty -LiteralPath $binKey -Name MaxCapacity -Value 5 -Type DWord
   $e = Api POST '/delete' @{ planId = $p.json.planId; scan = $late; mode = 'recycle'; items = 1 } $key
   $r = $null; for ($i = 0; $i -lt 150; $i++) { $r = (Api GET "/delete/$($e.json.id)").json; if ($r.state -in 'completed', 'partial', 'failed', 'cancelled') { break }; Start-Sleep -Milliseconds 100 }
-  $why = @($r.failures)[0]
+  $why = @($r.result.failures)[0]
   Check 'when Windows wants to delete for good after all, the answer is no' ($p.code -eq 200 -and $r.state -eq 'failed' -and $why.code -eq 'recycle-refused-by-shell' -and $why.error -match 'said no' -and (There "$t\late\large.bin")) "status $($p.code), $($e.code) $($r.state), there: $(There "$t\late\large.bin"), $(Short ($why | ConvertTo-Json -Compress))"
   Set-ItemProperty -LiteralPath $binKey -Name MaxCapacity -Value ([int]($max / 1MB)) -Type DWord
   [void](Api POST '/admin/mode' @{ enable = $false })
