@@ -1,82 +1,69 @@
 """Moves files of many sizes to the Recycle Bin of the virtual disk, with a few sets of flags."""
-import os, subprocess as sp, sys, winreg
+import re, subprocess as sp, sys, winreg
 from pathlib import Path
 exe, vhd, drive = sys.argv[1:4]
 assert Path(vhd + ".disposable").read_text() == "DISPOSABLE-VOLUNDEX-TEST-VM"
 root = drive + ":\\"
 assert "VOLUNDEX-TEST" in sp.run(["cmd", "/c", "vol", drive + ":"], capture_output=True, text=True).stdout
 MB = 1 << 20
-NOW = 0x40 | 0x80000 | 0x100000 | 0x10 | 0x4 | 0x400 | 0x2000   # what the program uses
-SETS = {"as in 1.1.0": NOW, "+ WANTNUKEWARNING": NOW | 0x4000, "- NOCONFIRMATION": NOW & ~0x10,
-        "- NOCONFIRMATION + WANTNUKEWARNING": (NOW & ~0x10) | 0x4000}
-def run(*a, t=20):
+NOW = 0x182454                       # what the program uses
+WARN = NOW | 0x4000
+n = 0
+def text(b): return b.decode(errors="replace") if isinstance(b, bytes) else (b or "")
+def run(*a, t=16):
     try:
-        r = sp.run([exe, *a], capture_output=True, text=True, timeout=t)
-        return (r.stdout + r.stderr).strip()
-    except sp.TimeoutExpired as e:
-        return "TIMEOUT (a window is open?) " + ((e.stdout or b"").decode(errors="replace")).strip()
-def info(): print("  ", run("info", root), flush=True)
-def make(name, size, folder=False):
-    p = Path(root) / "probe" / name
+        r = sp.run([exe, *a], capture_output=True, timeout=t)
+        s = text(r.stdout) + text(r.stderr)
+    except sp.TimeoutExpired as e: s = "TIMEOUT " + text(e.stdout)
+    return re.sub(r"\\\$RECYCLE\.BIN\\S-[-\d]+", r"\\BIN", s.strip().replace("set=0x00000000  ", ""))
+def info(): print("    ", run("info", root), flush=True)
+def file_of(p, size):
+    p.touch()
+    sp.run(["fsutil", "sparse", "setflag", str(p)], check=True, capture_output=True)
+    if size: sp.run(["fsutil", "file", "seteof", str(p), str(size)], check=True, capture_output=True)
+def make(size, folder=0):
+    global n
+    n += 1
+    p = Path(root) / "probe" / f"t{n}"
     p.parent.mkdir(exist_ok=True)
     if folder:
-        p.mkdir(); f = p / "big.bin"
-    else: f = p
-    f.touch()
-    sp.run(["fsutil", "sparse", "setflag", str(f)], check=True, capture_output=True)
-    if size: sp.run(["fsutil", "file", "seteof", str(f), str(size)], check=True, capture_output=True)
+        p.mkdir()
+        for i in range(folder): file_of(p / f"f{i}", size // folder)
+    else: file_of(p, size)
     return p
-def empty(): sp.run(["powershell", "-NoProfile", "-Command", f"Clear-RecycleBin -DriveLetter {drive} -Force -ErrorAction SilentlyContinue"])
-total = int(run("info", root).split("total=")[1].split()[0])
-print("the disk has", total, "MB. Before anything else:"); info()
-for label, flags in SETS.items():
-    print(f"\n=== {label} (0x{flags:X})", flush=True)
-    for pct in (1, 4, 6, 9, 11, 30, 60, 99, 120):
-        p = make(f"f{pct}", total * MB * pct // 100)
-        print(f"{pct:4}% {total*pct//100:6} MB", run("move", hex(flags), str(p)), flush=True)
-        if pct in (1, 120): info()
-        if p.exists(): p.unlink()
-        empty()
-print("\n=== a folder with one file in it, as in 1.1.0", flush=True)
-for pct in (4, 11, 60, 120):
-    p = make(f"d{pct}", total * MB * pct // 100, True)
-    print(f"{pct:4}%", run("move", hex(NOW), str(p)), "| left:", [str(x.relative_to(root)) for x in p.rglob("*")] if p.exists() else None, flush=True)
-    sp.run(["cmd", "/c", "rd", "/s", "/q", str(p)], capture_output=True)
-    empty()
-print("\n=== the bin already holds 6%, then 6% more", flush=True)
-for k in (1, 2):
-    p = make(f"g{k}", total * MB * 6 // 100)
-    print(k, run("move", hex(NOW), str(p)), flush=True); info()
+def empty(): sp.run(["powershell", "-NoProfile", "-Command", f"Clear-RecycleBin -DriveLetter {drive} -Force -ErrorAction SilentlyContinue"], capture_output=True)
+def go(what, how, flags, p, clean=True):
+    print(f"{what:34}", run(how, hex(flags), str(p)), "| left:", p.exists(), flush=True)
+    if p.exists(): sp.run(["cmd", "/c", "rd /s /q" if p.is_dir() else "del /q", str(p)], capture_output=True)
+    if clean: empty()
+print("=== a new disk, before and after the first question to Windows")
+print(run("registry", root)); info(); print(run("registry", root))
+cap = int(re.search(r"MaxCapacity=(\d+)", run("registry", root))[1])
+print(f"\n=== exactly at the limit of {cap} MB", flush=True)
+for d in (-MB, -1, 0, 1, MB): go(f"limit {d:+}", "move", NOW, make(cap * MB + d))
+print("\n=== with WANTNUKEWARNING, windows are closed", flush=True)
+for mb in (10, cap + 40, cap * 3): go(f"file {mb} MB", "close", WARN, make(mb * MB))
+go(f"folder {cap + 40} MB in 3 files", "close", WARN, make((cap + 40) * MB, 3))
+print("\n=== without the flag: a folder", flush=True)
+go(f"folder {cap - 40} MB in 3 files", "move", NOW, make((cap - 40) * MB, 3))
+go(f"folder {cap + 40} MB in 3 files", "move", NOW, make((cap + 40) * MB, 3))
+print("\n=== the bin is filled up", flush=True)
+for k in range(3):
+    go(f"{cap * 6 // 10} MB, number {k + 1}", "close", WARN, make(cap * MB * 6 // 10), False); info()
 empty()
-base = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume"
-try:
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, base) as k:
-        i = 0
-        while True:
-            try: sub = winreg.EnumKey(k, i)
-            except OSError: break
-            i += 1
-            with winreg.OpenKey(k, sub) as s:
-                vals = []
-                j = 0
-                while True:
-                    try: n, v, _ = winreg.EnumValue(s, j)
-                    except OSError: break
-                    vals.append((n, v)); j += 1
-            print("registry", sub, vals)
-except FileNotFoundError: print("registry: no", base)
-print("\n=== with a size of 100 MB set by hand, as in the bin's properties", flush=True)
-vol = sp.run(["mountvol", root, "/L"], capture_output=True, text=True).stdout.strip()
-guid = vol[vol.index("{"):vol.index("}") + 1]
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + "\\" + guid) as k:
-    winreg.SetValueEx(k, "MaxCapacity", 0, winreg.REG_DWORD, 100); winreg.SetValueEx(k, "NukeOnDelete", 0, winreg.REG_DWORD, 0)
-info()
-for mb in (90, 99, 101, 200):
-    p = make(f"h{mb}", mb * MB)
-    print(mb, "MB", run("move", hex(NOW), str(p)), flush=True)
-    if p.exists(): p.unlink()
-    empty()
-for k in (1, 2):
-    p = make(f"i{k}", 60 * MB)
-    print("60 MB, number", k, run("move", hex(NOW), str(p)), flush=True); info()
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as k: winreg.DeleteKey(k, guid)
+print("\n=== a limit of 100 MB set by hand", flush=True)
+vol = sp.run(["mountvol", root, "/L"], capture_output=True, text=True).stdout
+key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume" + "\\" + vol[vol.index("{"):vol.index("}") + 1]
+def put(name, v):
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k: winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, v)
+put("MaxCapacity", 100); info()
+for mb in (99, 101): go(f"{mb} MB", "close", WARN, make(mb * MB))
+print("\n=== the bin turned off", flush=True)
+put("NukeOnDelete", 1); info()
+go("1 MB, flags of 1.1.0", "move", NOW, make(MB))
+go("1 MB, with the warning", "close", WARN, make(MB))
+print("\n=== a limit of 0, and no limit at all", flush=True)
+put("NukeOnDelete", 0); put("MaxCapacity", 0); info()
+go("1 MB", "close", WARN, make(MB))
+with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as k: winreg.DeleteValue(k, "MaxCapacity")
+print(run("registry", root)); info(); print(run("registry", root))

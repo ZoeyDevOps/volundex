@@ -2,8 +2,10 @@
 // Only for the virtual disk of this temporary branch.
 //   bin_probe info <root>                     what Windows says about the bin
 //   bin_probe move <flags> <file>             one IFileOperation, everything the sink hears
+#ifndef UNICODE
 #define UNICODE
 #define _UNICODE
+#endif
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -11,6 +13,8 @@
 #include <stdio.h>
 #include <wchar.h>
 #include <string>
+#include <atomic>
+#include <thread>
 
 static std::wstring key_of(const wchar_t* root) {
     wchar_t vol[MAX_PATH] = {0};
@@ -93,9 +97,41 @@ static int move(DWORD flags, const wchar_t* path) {
             GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES, si.NumberOfLinks, si.DeletePending, n ? at : L"-", n ? 0 : GetLastError());
     return 0;
 }
+// The same move, while another thread looks for windows and closes them.
+static DWORD g_worker = 0;
+static BOOL CALLBACK child(HWND w, LPARAM) {
+    wchar_t t[300] = {0};
+    GetWindowTextW(w, t, 300);
+    if (t[0]) wprintf(L" / %ls", t);
+    return TRUE;
+}
+static BOOL CALLBACK top(HWND w, LPARAM close) {
+    DWORD pid = 0;
+    const DWORD tid = GetWindowThreadProcessId(w, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(w)) return TRUE;
+    wchar_t cls[100] = {0}, t[300] = {0};
+    GetClassNameW(w, cls, 100);
+    GetWindowTextW(w, t, 300);
+    wprintf(L"\n     window class=%ls title=%ls worker-thread=%d", cls, t, tid == g_worker);
+    EnumChildWindows(w, child, 0);
+    if (close) PostMessageW(w, WM_CLOSE, 0, 0);
+    return TRUE;
+}
+static int closing(DWORD flags, const wchar_t* path) {
+    std::atomic<bool> done{false};
+    std::thread t([&] { g_worker = GetCurrentThreadId(); move(flags, path); done = true; });
+    const ULONGLONG from = GetTickCount64();
+    while (!done && GetTickCount64() - from < 12000) { Sleep(150); if (!done) EnumWindows(top, 1); }
+    if (!done) { wprintf(L"\n     still waiting, file there=%d\n", GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES); ExitProcess(3); }
+    t.join();
+    return 0;
+}
+static void registry(const wchar_t* root) { wprintf(L"registry"); const std::wstring k = key_of(root); number(k, L"MaxCapacity"); number(k, L"NukeOnDelete"); wprintf(L"\n"); }
 int wmain(int c, wchar_t** v) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     if (c == 3 && !wcscmp(v[1], L"info")) { info(v[2]); return 0; }
     if (c == 4 && !wcscmp(v[1], L"move")) return move(wcstoul(v[2], nullptr, 0), v[3]);
+    if (c == 3 && !wcscmp(v[1], L"registry")) { registry(v[2]); return 0; }
+    if (c == 4 && !wcscmp(v[1], L"close")) return closing(wcstoul(v[2], nullptr, 0), v[3]);
     return 2;
 }
