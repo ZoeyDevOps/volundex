@@ -11,8 +11,8 @@ What we tested on the files that will become version 1.1.0, what came out, and w
 
 | Test | What it covers | Passed | Failed |
 |---|---|---:|---:|
-| Self-test, Windows | Every part of the program, built into it: `volundex selftest` | 1,682 | 0 |
-| Self-test, Windows with two other compilers | The same, built with MSVC and with clang-cl | 1,680 and 1,680 | 0 |
+| Self-test, Windows, ordinary rights | Every part of the program, built into it: `volundex selftest`, on Windows 11 | 1,683 | 0 |
+| Self-test, Windows, as administrator | The same on Windows Server 2025, for the released program and for builds with MSVC and clang-cl | 1,680 each | 0 |
 | Self-test, Linux | The same for Ubuntu 24.04 (six checks need Windows or root and are skipped) | 1,062 | 0 |
 | The page in a browser | 15 window sizes, five languages, keyboard, contrast, wider text, and the questions before a delete | 287 | 0 |
 | Signing in | The link works once, wrong keys, old links, other addresses | 12 | 0 |
@@ -26,6 +26,10 @@ What we tested on the files that will become version 1.1.0, what came out, and w
 | Service, event log and rights | Installing, starting, protecting and removing the service | 36 | 0 |
 | Update while the app is open | The window closes neatly, nothing is left behind (see the note) | 19 | 0 |
 | Company policy | Every locked setting, from the registry and from a file | 14 | 0 |
+
+**Why the self-test has two numbers.** Of all checks, 1,679 are the same. With ordinary rights there are four more: they check that Windows refuses
+shadow copies to such a user, and that Volundex says so. As administrator there is one more, that reads the list of shadow copies.
+On a computer that has shadow copies, an administrator gets a few more.
 
 The administrator tests run on fresh Windows Server 2025 computers at GitHub for every candidate, straight after the build.
 Those computers have no User Account Control, so one check is left out there: that the app hands the browser ordinary rights and

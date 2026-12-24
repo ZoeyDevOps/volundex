@@ -107,6 +107,11 @@ COUNT_RE = re.compile(
     r"(?:passing\s+checks?|selftest\s+checks?|checks?|PASS)\b"
     r"|checks?\s*[:=]\s*(?P<n2>(?:\d{1,3}(?:,\d{3})+|\d{3,4}))\b)", re.I)
 
+MORE_THAN_RE = re.compile(r"\b(?:more than|over|at least)\s+$", re.I)
+# The count in the test report is the one of a complete run with ordinary rights:
+# running the groups one by one leaves out the check that comes after all of them.
+REPORT_ROW_RE = re.compile(r"\|\s*Self-test, Windows, ordinary rights\s*\|.*\|\s*([\d,]+)\s*\|\s*0\s*\|\s*$")
+
 
 def file_bytes(path: Path) -> bytes:
     """The file; for web/app.js the script that the build makes of web/js/."""
@@ -189,6 +194,7 @@ def scan(selftest_count=None, i18n_keys=None):
     checked_hashes = 0
     checked_sizes = 0
     checked_counts = 0
+    report_rows = 0
 
     for path in doc_targets():
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -232,11 +238,18 @@ def scan(selftest_count=None, i18n_keys=None):
                     offenders.append((rel, i + 1, "byte size does not match any live artefact", match.group(0), line.strip()))
                 # Other byte sizes are measurement/report data this checker cannot recompute.
             if selftest_count is not None:
+                row = REPORT_ROW_RE.match(line) if rel == "docs/RELEASE-RUN.md" else None
+                if row:
+                    report_rows += 1
+                    if int(row.group(1).replace(",", "")) != selftest_count:
+                        offenders.append((rel, i + 1, f"selftest count {row.group(1)} != measured {selftest_count}", row.group(1), line.strip()))
                 for match in COUNT_RE.finditer(line):
                     value = int((match.group("n1") or match.group("n2") or "0").replace(",", ""))
                     checked_counts += 1
                     if value == selftest_count or hist:
                         continue
+                    if value < selftest_count and MORE_THAN_RE.search(line[:match.start()]):
+                        continue                 # "more than 1,600 checks" is true as long as there are more
                     offenders.append((rel, i + 1, f"selftest count {value} != measured {selftest_count}", match.group(0), line.strip()))
             if i18n_keys is not None:
                 for match in I18N_KEY_RE.finditer(line):
@@ -259,6 +272,8 @@ def scan(selftest_count=None, i18n_keys=None):
                         problems.append(f"artefact date {got_date} != measured {measured_date}")
                     if problems and not hist:
                         offenders.append((rel, i + 1, "; ".join(problems), match.group(0), line.strip()))
+    if selftest_count is not None and report_rows != 1:
+        offenders.append(("docs/RELEASE-RUN.md", 1, "no row with the self-test count of an ordinary user", "", ""))
     return {
         "offenders": offenders,
         "skipped": skipped_historical,
