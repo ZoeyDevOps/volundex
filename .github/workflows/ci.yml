@@ -1,425 +1,132 @@
-# Windows CI: two compilers, one suite.
-#
-# Both legs build Release with Ninja and then run `volundex.exe selftest`. The
-# test suite is compiled into the product, so CI exercises exactly the binary a
-# user downloads. A leg fails if any check prints FAIL, if the process exits
-# non-zero, if the suite stops printing its pass line, or if it runs far fewer
-# checks than the suite contains — a green run has to mean "the suite ran", not
-# "the suite was skipped".
-#
-# Nothing here needs a secret, so pull requests from forks run the full matrix.
+# Only on this temporary branch, which is never merged: the independent delete test
+# with administrator rights, on a virtual disk of its own, with the files of a finished
+# Release run. The ordinary CI of the project is on the other branches.
 name: CI
 
 on:
-  push:
-    # Both names are listed so a repository whose default branch is still
-    # `master` gets push CI too; a PR runs regardless.
-    branches: [main, master]
-  pull_request:
   workflow_dispatch:
+    inputs:
+      release_run:
+        description: The Release run that built the program
+        required: true
+      ci_run:
+        description: The CI run that built the Linux program
+        required: true
 
-# Read-only token. Neither job writes to the repository, and a fork PR cannot
-# reach anything this token can.
 permissions:
   contents: read
-
-# Superseded pushes to a PR cancel their predecessor instead of queueing.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  actions: read          # to fetch the programs from the runs that built them
 
 env:
-  # Python prints UTF-8 on every runner, also where Windows defaults to a code page.
   PYTHONUTF8: "1"
-  # Windows cannot silently lose a suite. Linux sets its own minimum below.
-  # Allow for differences in VSS coverage on elevated runners.
-  MIN_SELFTEST_CHECKS: "1600"
 
 jobs:
-  build-and-test:
-    name: ${{ matrix.name }}
+  windows:
+    name: independent delete test as administrator
     runs-on: windows-latest
     timeout-minutes: 45
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # llvm-mingw clang is the reference toolchain, but MSVC and clang-cl
-          # are supported alternatives (CONTRIBUTING.md) and are what most
-          # contributors and enterprise builders actually have installed.
-          #
-          # The mingw leg is deliberately not in PR CI: it needs a ~300 MB
-          # toolchain download per run, and .github/workflows/release.yml runs
-          # the suite on the mingw-built binary before anything is published.
-          - name: windows-msvc-x64
-            cxx: cl
-          - name: windows-clang-cl-x64
-            cxx: clang-cl
-
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The build never pushes. Leaving the token in .git/config only gives
-          # a compromised build step something worth stealing.
           persist-credentials: false
 
-      - name: Install pinned CMake and Ninja
-        uses: ./.github/actions/build-tools
-
-      # cl.exe, the Windows SDK, INCLUDE/LIB and the x64 import libraries.
-      # clang-cl needs the same environment: it replaces the front end and uses
-      # the MSVC headers, CRT and linker.
-      - name: Enter the MSVC x64 environment
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - name: Fetch the packages of the Release run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          arch: x64
+          name: volundex-release
+          path: release
+          run-id: ${{ inputs.release_run }}
+          github-token: ${{ github.token }}
 
-      - name: Make clang-cl reachable
-        if: matrix.cxx == 'clang-cl'
+      - name: Check the checksums and lay out the program
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # The Microsoft headers need the clang that ships with the same Visual
-          # Studio. The separate LLVM on the runner can be years older, and it
-          # comes first on PATH, so put the matching one in front of it.
-          $llvm = Join-Path $env:VCINSTALLDIR 'Tools\Llvm\x64\bin'
-          if (-not (Test-Path -LiteralPath (Join-Path $llvm 'clang-cl.exe'))) {
-              throw "Visual Studio on this image has no clang-cl in '$llvm'."
+          foreach ($line in Get-Content -LiteralPath 'release\SHA256SUMS') {
+              $want, $name = $line -split '  ', 2
+              $got = (Get-FileHash -LiteralPath "release\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($got -ne $want) { throw "$name does not match SHA256SUMS" }
           }
-          Add-Content -Path $env:GITHUB_PATH -Value $llvm
-          & (Join-Path $llvm 'clang-cl.exe') --version
+          New-Item -ItemType Directory -Force -Path build2 | Out-Null
+          Expand-Archive -Path 'release\volundex-*-win-x64.zip' -DestinationPath build2
+          foreach ($f in 'build2\volundex.exe', 'tests\delete_acceptance.py') {
+              Write-Host "$((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant())  $f"
+          }
+          Write-Host ([Environment]::OSVersion.VersionString)
+          $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+          Write-Host "administrator: $($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)), session $((Get-Process -Id $PID).SessionId)"
 
-      - name: Configure
+      - name: Make the virtual disk
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # CMAKE_CXX_COMPILER only: the project declares CXX and RC, not C.
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
-          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed (exit $LASTEXITCODE)" }
-          Select-String -LiteralPath 'build\CMakeCache.txt' -Pattern '^CMAKE_(CXX|RC)_COMPILER:' |
-              ForEach-Object { Write-Host $_.Line }
+          $vhd = Join-Path $env:RUNNER_TEMP 'volundex-test.vhdx'
+          $drive = [char[]](82..90) | Where-Object { -not (Test-Path "${_}:\") } | Select-Object -First 1
+          $script = Join-Path $env:RUNNER_TEMP 'diskpart.txt'
+          Set-Content -LiteralPath $script -Encoding ascii -Value @("create vdisk file=`"$vhd`" maximum=4096 type=expandable",
+              "select vdisk file=`"$vhd`"", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick label=VOLUNDEX-TEST', "assign letter=$drive")
+          diskpart.exe /s $script
+          $v = Get-Volume -DriveLetter $drive
+          if ($v.FileSystemLabel -ne 'VOLUNDEX-TEST' -or $v.FileSystem -ne 'NTFS') { throw 'the test disk is not there' }
+          Set-Content -LiteralPath "$vhd.disposable" -Encoding ascii -NoNewline -Value 'DISPOSABLE-VOLUNDEX-TEST-VM'
+          "TEST_VHD=$vhd", "TEST_DRIVE=$drive" | Add-Content -Path $env:GITHUB_ENV
+          Write-Host "$vhd is ${drive}:"
 
-      - name: Build
+      - name: Run the independent test
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          # -k 0: report every broken file in one run, not only the first.
-          cmake --build build --parallel -- -k 0
-          if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
+          python tests/delete_acceptance.py --exe build2/volundex.exe --vm-vhdx $env:TEST_VHD --drive $env:TEST_DRIVE 2>&1 | Tee-Object -FilePath acceptance.log
+          $code = $LASTEXITCODE
+          Write-Host "exit code $code"
+          exit $code
 
-      # CMakeLists.txt generates the VERSIONINFO resource from
-      # src/volundex_version.h. Both supported compilers must produce the same
-      # version, because the installers read it from the binary.
-      - name: Check the version resource
+      - name: Remove the virtual disk
+        if: always()
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $header = Get-Content -LiteralPath 'src\volundex_version.h' -Raw
-
-          function Get-VersionPart {
-              param([string]$Part)
-              $match = [regex]::Match($header, "#define\s+VOLUNDEX_VERSION_$Part\s+(\d+)")
-              if (-not $match.Success) { throw "src\volundex_version.h has no VOLUNDEX_VERSION_$Part" }
-              return [int]$match.Groups[1].Value
+          if (-not $env:TEST_VHD) { exit 0 }
+          for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $env:TEST_VHD); $i++) {
+              Dismount-DiskImage -ImagePath $env:TEST_VHD -ErrorAction SilentlyContinue | Out-Null
+              Remove-Item -LiteralPath $env:TEST_VHD -Force -ErrorAction SilentlyContinue
+              if (Test-Path -LiteralPath $env:TEST_VHD) { Start-Sleep -Seconds 2 }
           }
+          Remove-Item -LiteralPath "$env:TEST_VHD.disposable" -Force -ErrorAction SilentlyContinue
+          if ((Test-Path -LiteralPath $env:TEST_VHD) -or (Test-Path "$($env:TEST_DRIVE):\")) { throw 'the test disk is still there' }
+          Write-Host 'the test disk and its marker are gone'
+          exit 0
 
-          $expected = '{0}.{1}.{2}' -f (Get-VersionPart 'MAJOR'), (Get-VersionPart 'MINOR'), (Get-VersionPart 'PATCH')
-          $info = (Get-Item -LiteralPath 'build\volundex.exe').VersionInfo
-          Write-Host "src/volundex_version.h: $expected"
-          Write-Host "ProductVersion:       $($info.ProductVersion)"
-          Write-Host "FileVersion:          $($info.FileVersion)"
-
-          if ($info.ProductVersion -ne $expected) {
-              throw "ProductVersion '$($info.ProductVersion)' does not match src/volundex_version.h '$expected'"
-          }
-          if (-not $info.FileVersion.StartsWith($expected)) {
-              throw "FileVersion '$($info.FileVersion)' does not start with '$expected'"
-          }
-
-          $banner = (& .\build\volundex.exe --version) -join ''
-          Write-Host "volundex --version:     $banner"
-          if ($banner.Trim() -ne "Volundex $expected") {
-              throw "volundex --version printed '$banner'; expected 'Volundex $expected'"
-          }
-
-      - name: Check walker concurrency and benchmark evidence
-        shell: pwsh
-        run: |
-          python tools/test_native_cases.py
-          if ($LASTEXITCODE -ne 0) { throw 'Native result parser regression' }
-          python tools/test_draft_release.py
-          if ($LASTEXITCODE -ne 0) { throw 'Draft release check regression' }
-          python tools/check_delete_engine.py
-          if ($LASTEXITCODE -ne 0) { throw 'The delete code uses a call that it must not use' }
-          python tools/check_claims.py
-          if ($LASTEXITCODE -ne 0) { throw 'A page or the app says something about deleting that is not true' }
-          python tools/check_admx.py
-          if ($LASTEXITCODE -ne 0) { throw 'The policy template does not match the program' }
-          python tools/check_scan_errors.py --exe build/volundex.exe
-          if ($LASTEXITCODE -ne 0) { throw 'Windows scan diagnostics check failed' }
-          python tools/check_walk_contention.py --exe build/volundex.exe
-          if ($LASTEXITCODE -ne 0) { throw 'Concurrent walker check failed' }
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-mft.ps1 -Selftest
-          if ($LASTEXITCODE -ne 0) { throw 'Benchmark evidence check failed' }
-
-      - name: Run the self-test suite
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path -LiteralPath 'build\volundex.exe').ProviderPath
-          $cwd = (Get-Location).Path
-          $stdout = Join-Path $cwd 'selftest.stdout.log'
-          $stderr = Join-Path $cwd 'selftest.stderr.log'
-
-          $proc = Start-Process -FilePath $exe -ArgumentList 'selftest' -NoNewWindow -Wait -PassThru `
-              -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-
-          $out = if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Raw } else { '' }
-          $err = if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Raw } else { '' }
-          $log = "$out$err"
-          Set-Content -LiteralPath 'selftest.log' -Value $log -Encoding utf8NoBOM
-          Write-Host $log
-
-          # Includes a separate identity for each enumerated VSS snapshot.
-          $passed = $log | python tools/check_docs_truth.py --native-ids
-          if ($LASTEXITCODE -ne 0) { throw 'Duplicate native test ID or malformed VSS evidence' }
-          $passed = [int]$passed
-          $failed = ([regex]::Matches($log, '(?m)^FAIL ')).Count
-          Write-Host "selftest: $passed passed, $failed failed, exit code $($proc.ExitCode)"
-
-          if ($failed -gt 0) { throw "$failed self-test check(s) reported FAIL" }
-          if ($proc.ExitCode -ne 0) { throw "volundex.exe selftest exited $($proc.ExitCode)" }
-          if ($log -notmatch 'ALL TESTS PASSED') { throw 'selftest exited 0 but did not report ALL TESTS PASSED' }
-          if ($passed -lt [int]$env:MIN_SELFTEST_CHECKS) {
-              throw "only $passed checks ran; expected at least $env:MIN_SELFTEST_CHECKS"
-          }
-
-      # The suite covers the parsers. This covers the end-to-end path a user
-      # takes: scan a real directory with the walker and read the JSON back.
-      - name: Scan the checkout and validate the JSON
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          & .\build\volundex.exe scan . --engine walk --json scan.json --quiet
-          if ($LASTEXITCODE -ne 0) { throw "volundex scan failed (exit $LASTEXITCODE)" }
-          if (-not (Test-Path -LiteralPath 'scan.json')) { throw 'scan.json was not written' }
-
-          try {
-              $doc = Get-Content -LiteralPath 'scan.json' -Raw | ConvertFrom-Json
-          }
-          catch {
-              throw "scan.json is not valid JSON: $($_.Exception.Message)"
-          }
-
-          # The counter lives under .totals; the fallbacks keep this working if
-          # a schema change moves it rather than failing for the wrong reason.
-          $files = $doc.totals.files
-          if ($null -eq $files) { $files = $doc.files }
-          if ($null -eq $files -and $doc.stats) { $files = $doc.stats.files }
-          if ($null -eq $files) { throw 'scan.json has no file counter under .totals, .files or .stats.files' }
-          if ([int64]$files -le 0) { throw "scan reported $files files; expected a non-zero count" }
-          if (-not $doc.version) { throw 'scan.json has no version field' }
-
-          Write-Host "walk engine reported $([int64]$files) files under $($doc.root)"
-
-      # Opens the page in the Edge of the runner and measures it: layout at eight
-      # window sizes, target sizes, keyboard, contrast themes and five languages.
-      - name: Measure the page in a browser
-        shell: pwsh
-        run: |
-          python tools/check_ui.py --exe build\volundex.exe -v
-          if ($LASTEXITCODE -ne 0) { throw "check_ui failed (exit $LASTEXITCODE)" }
-
-      # The sign-in link works once, and neither it nor the token reaches a log.
-      - name: Check signing in
-        shell: pwsh
-        run: |
-          python tools/check_sign_in.py build\volundex.exe
-          if ($LASTEXITCODE -ne 0) { throw "check_sign_in failed (exit $LASTEXITCODE)" }
-
-      - name: Record the SHA-256 of the executable
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $hash = (Get-FileHash -LiteralPath 'build\volundex.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath 'volundex.exe.sha256' -Value "$hash  volundex.exe" -Encoding utf8NoBOM
-          Get-Content -LiteralPath 'volundex.exe.sha256'
-
-      - name: Upload the executable, its hash and the logs
+      - name: Keep the log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: volundex-${{ matrix.name }}
-          path: |
-            build/volundex.exe
-            volundex.exe.sha256
-            selftest.log
-            scan.json
-          # A failed build has nothing to upload; the build step is the error
-          # that matters, not an empty-artefact second one.
-          if-no-files-found: warn
-          retention-days: 14
+          name: independent-delete-test
+          path: acceptance.log
+          if-no-files-found: ignore
 
-  # Linux: the portable core + POSIX shim, built on Ubuntu 24.04 (noble) with
-  # the distribution's g++ 13, CMake 3.28 and Ninja. Same contract as the
-  # Windows legs — the suite is compiled into the binary, a run that stops
-  # early or reports FAIL fails the job — and the .deb and .tar.gz are built
-  # here so the packaging cannot rot between releases. See docs/LINUX.md.
   linux:
-    name: linux-x86_64
+    name: the command refuses on Linux
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      MIN_SELFTEST_CHECKS: "1050"  # 1062 measured 2026-12-23; a lost suite must fail here
-
+    timeout-minutes: 10
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The build never pushes, so the job token has no reason to stay in
-          # .git/config where a build step could read it.
           persist-credentials: false
 
-      - name: Install the build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++ cmake ninja-build dpkg-dev
-
-      - name: Configure and build
-        run: |
-          cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-linux --parallel
-          ./build-linux/volundex --version | tee version.txt
-          grep -qx 'Volundex 1.1.0' version.txt
-
-      - name: Run the self-test suite
-        run: |
-          rc=0
-          python3 tools/check_sign_in.py build-linux/volundex
-          ./build-linux/volundex selftest > selftest.log 2>&1 || rc=$?
-          cat selftest.log
-          passed=$(grep -c '^PASS ' selftest.log || true)
-          failed=$(grep -c '^FAIL ' selftest.log || true)
-          echo "selftest: $passed passed, $failed failed, exit code $rc"
-
-          if [ "$failed" -gt 0 ]; then
-              echo "::error::$failed self-test check(s) reported FAIL"
-              exit 1
-          fi
-          if [ "$rc" -ne 0 ]; then
-              echo "::error::volundex selftest exited $rc"
-              exit 1
-          fi
-          if ! grep -q 'ALL TESTS PASSED' selftest.log; then
-              echo "::error::selftest exited 0 but did not report ALL TESTS PASSED"
-              exit 1
-          fi
-          if [ "$(awk '/^PASS / {print $2}' selftest.log | sort -u | wc -l)" -ne "$passed" ]; then
-              echo "::error::duplicate Linux test ID"
-              exit 1
-          fi
-          if [ "$passed" -lt "${MIN_SELFTEST_CHECKS}" ]; then
-              echo "::error::only $passed checks ran; expected at least ${MIN_SELFTEST_CHECKS}"
-              exit 1
-          fi
-
-      # The suite covers the parsers. This covers the path a user takes:
-      # scan a real directory with the walker and read the JSON back.
-      - name: Scan the checkout and validate the JSON
-        run: |
-          ./build-linux/volundex scan . --engine walk --json scan.json --quiet
-          python3 - <<'PY'
-          import json
-          with open("scan.json", "r", encoding="utf-8") as fh:
-              doc = json.load(fh)
-          totals = doc.get("totals") or {}
-          files = totals.get("files")
-          if files is None:
-              files = doc.get("files")
-          if files is None:
-              files = (doc.get("stats") or {}).get("files")
-          if files is None:
-              raise SystemExit("scan.json has no file counter under .totals, .files or .stats.files")
-          if int(files) <= 0:
-              raise SystemExit(f"scan reported {files} files; expected a non-zero count")
-          if not doc.get("version"):
-              raise SystemExit("scan.json has no version field")
-          print(f"walk engine reported {int(files)} files under {doc.get('root')}")
-          PY
-
-      - name: Build the .deb and the .tar.gz
-        run: |
-          bash linux/build-in-docker.sh --in-container --package-only
-          sha256sum linux/dist/volundex_1.1.0_amd64.deb linux/dist/volundex-1.1.0-linux-x86_64.tar.gz \
-              > volundex-linux.sha256
-          cat volundex-linux.sha256
-
-      # Install the package the way a user does and run the installed binary,
-      # not the build tree copy, so the .deb's paths and dependencies are
-      # exercised on the distribution it targets.
-      - name: Install the .deb and run the installed binary
-        run: |
-          sudo apt-get install -y ./linux/dist/volundex_1.1.0_amd64.deb
-          test -x /usr/bin/volundex
-          test -f /usr/lib/systemd/system/volundex.service
-          test -f /usr/share/man/man1/volundex.1
-          /usr/bin/volundex --version | grep -qx 'Volundex 1.1.0'
-          /usr/bin/volundex selftest > installed-selftest.log 2>&1
-          tail -n 3 installed-selftest.log
-
-      - name: Upload the package, the hash and the logs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Fetch the Linux program of the CI run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: volundex-linux-x86_64
-          path: |
-            linux/dist/volundex_1.1.0_amd64.deb
-            linux/dist/volundex-1.1.0-linux-x86_64.tar.gz
-            volundex-linux.sha256
-            selftest.log
-            installed-selftest.log
-            scan.json
-            version.txt
-          if-no-files-found: warn
-          retention-days: 14
+          path: linux-build
+          run-id: ${{ inputs.ci_run }}
+          github-token: ${{ github.token }}
 
-  # Damaged and hostile input for every reader that Windows and Linux share
-  # (tools/fuzz.py). A crash, a read outside a buffer or a hang fails the job.
-  fuzz:
-    name: damaged-input
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install the build tools
+      - name: Run the independent test
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang libclang-rt-18-dev cmake ninja-build
-
-      - name: Build with the address and undefined-behaviour checks
-        run: |
-          cmake -S linux -B build-fuzz -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DVOLUNDEX_FUZZ=ON
-          cmake --build build-fuzz --parallel --target volundex fuzz_readers
-
-      - name: Feed damaged input to the readers
-        run: |
-          python3 tools/fuzz.py --bin build-fuzz/fuzz_readers --exe build-fuzz/volundex \
-              --seconds 60 --jobs 4 --work fuzz-work
-
-      - name: Keep the input that failed
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: volundex-fuzz
-          path: |
-            fuzz-work/*.log
-            fuzz-work/crash
-          if-no-files-found: ignore
-          retention-days: 14
+          set -e
+          mkdir program
+          tar -xzf "$(find linux-build -name 'volundex-1.1.0-linux-x86_64.tar.gz')" -C program
+          exe="$(find program -type f -name volundex | head -1)"
+          sha256sum "$exe"
+          python3 tests/delete_acceptance.py --exe "$exe" Host.test_linux_refusal
