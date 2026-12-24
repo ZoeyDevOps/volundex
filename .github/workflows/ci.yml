@@ -15,6 +15,10 @@ on:
       script:
         description: The test in tests/, and the cases to run (empty is all of them)
         default: delete_acceptance.py
+      probe:
+        description: Only look at what Windows does with items too large for the Recycle Bin
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,7 +80,22 @@ jobs:
           "TEST_VHD=$vhd", "TEST_DRIVE=$drive" | Add-Content -Path $env:GITHUB_ENV
           Write-Host "$vhd is ${drive}:"
 
+      - name: Compiler
+        if: ${{ inputs.probe }}
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Look at what Windows does
+        if: ${{ inputs.probe }}
+        shell: pwsh
+        run: |
+          cl /nologo /std:c++20 /EHsc /W3 tests\probe\bin_probe.cpp /Fe:bin_probe.exe ole32.lib shell32.lib advapi32.lib uuid.lib
+          if ($LASTEXITCODE) { exit 1 }
+          python -u tests/probe/run_probe.py "$PWD\bin_probe.exe" $env:TEST_VHD $env:TEST_DRIVE 2>&1 | Tee-Object -FilePath acceptance.log
+
       - name: Run the independent test
+        if: ${{ !inputs.probe }}
         shell: pwsh
         env:
           SCRIPT: ${{ inputs.script }}
