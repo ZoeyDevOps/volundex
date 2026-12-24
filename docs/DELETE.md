@@ -59,6 +59,12 @@ file or folder in it is confirmed like any other.
 
 **Read-only, hidden and system items stay** until you tick them in the preview.
 
+**How a permanent delete works.** Volundex opens the item, checks it once more and marks that open item as deleted. The flag for
+this is always `0x01`, a plain delete. There is one exception: `0x10`, which lets Windows delete a read-only item, is added **only**
+when the item is read-only **and** you chose to include read-only items (the tick in the preview, `--force-readonly`, or
+`includeReadOnly` in the web API). No other flag is ever used: not "delete on close", and not the POSIX way, which takes a file away from a
+program that still uses it.
+
 **Links are never followed.** Deleting a link removes the link, and what it points to stays. A file with several names (hard
 links) loses one name. Its space comes free with the last one.
 
@@ -90,6 +96,96 @@ volundex delete D:\build\out --admin-mode --permanent --confirm DELETE      # pe
 A plan works once, for five minutes, and only for the kind of delete it was made for. When something changed, the answer is `409`
 and nothing is deleted. The limits are 5,000 selected items and 250,000 items in one folder.
 
+A preview leaves out read-only, hidden and system items, unless it gets `includeReadOnly`, `includeHidden` or `includeSystem` with `true`.
+Its `needsConfirm` says what has to be typed: `deleteWord`, `count` and `paths`. Send them as `confirm`, `confirmCount` and `confirmPaths`.
+
+Every "no" has a `code` for scripts, next to the text in `error`. The command line uses the same codes with `--json`.
+
+<details>
+<summary><b>All codes</b></summary>
+
+`200` stands for a reason that belongs to one item: the delete itself went on, and the item is in the list of what was not deleted.
+
+| Code | HTTP | Text |
+|---|---:|---|
+| **Who may delete** | | |
+| `admin-mode-required` | 403 | Admin mode is off. Turn it on to delete. |
+| `admin-mode-expired` | 403 | Admin mode ended after 10 minutes without a delete. Turn it on again. |
+| `admin-mode-token-invalid` | 403 | This Admin mode session is not valid any more. Turn on Admin mode again. |
+| `admin-mode-requires-elevation` | 403 | Admin mode needs Volundex started as administrator. Close it, choose 'Run as administrator' and try again. |
+| `admin-mode-restricted` | 403 | Deleting is off in restricted mode. |
+| `admin-mode-read-only` | 403 | Deleting is off in read-only mode. |
+| `admin-mode-service` | 403 | The Volundex service never deletes: nobody sits in front of it. |
+| `admin-mode-not-interactive` | 403 | Deleting only works in the session of someone who is signed in. |
+| `admin-mode-requires-token` | 403 | Deleting needs an access token; this server was started with --no-token. |
+| `admin-mode-loopback-only` | 403 | Deleting only works on a server that listens on this computer alone. |
+| `admin-mode-unsupported` | 403 | Deleting is only available on Windows. |
+| `delete-disabled-by-policy` | 403 | Deleting is turned off by machine policy (allow-delete). |
+| `permanent-delete-disabled-by-policy` | 403 | Permanent delete is turned off by machine policy (allow-permanent-delete). The Recycle Bin still works. |
+| **The request** | | |
+| `bad-request` | 400 | The request is not complete. |
+| `empty-selection` | 400 | Nothing is selected. |
+| `too-many-items` | 400 | Too many items for one delete. Select fewer. |
+| `bad-path` | 400 | This is not a full path to a file or folder on this computer. |
+| `plan-required` | 400 | A delete starts with a preview. |
+| `plan-not-found` | 404 | This preview does not exist any more. Preview again. |
+| `plan-expired` | 409 | This preview is more than 5 minutes old. Preview again. |
+| `plan-consumed` | 409 | This preview has been used already. Preview again. |
+| `plan-mismatch` | 409 | The request does not match this preview. Preview again. |
+| `plan-blocked` | 409 | This selection cannot be deleted; the preview says why. |
+| `confirm-required` | 400 | Type DELETE to confirm a permanent delete. |
+| `confirm-count-mismatch` | 400 | The number of items does not match the preview. |
+| `confirm-path-required` | 400 | This is an important place. Type its full path to confirm. |
+| **The scan** | | |
+| `scan-not-found` | 404 | This scan does not exist any more. Scan again. |
+| `node-not-found` | 404 | This item is not part of the scan. |
+| `scan-not-complete` | 409 | The scan has not finished. |
+| `snapshot-view` | 409 | This is a saved scan, an archive or a disk image. Scan the folder itself to delete in it. |
+| `scan-active` | 409 | A scan is reading this place. Wait until it is done. |
+| `delete-busy` | 409 | Another delete is still running. |
+| `delete-in-progress` | 409 | A delete is running in this place. Scan again when it is done. |
+| `job-not-found` | 404 | No such delete. |
+| `job-finished` | 409 | This delete has ended already. |
+| `folder-not-fully-scanned` | 409 | The scan did not read all of this folder (a filter, the depth limit, or folders it could not open). Scan it again without filters, or select files. |
+| `changed-since-scan` | 409 | This changed since the scan. Scan the folder again. |
+| `changed-since-preview` | 409 | This changed after the preview. Preview again. |
+| `verify-timeout` | 409 | Checking the selection took too long. Select less. |
+| **The place** | | |
+| `protected-system-path` | 403 | Windows needs this. Volundex never deletes it. |
+| `scan-root` | 403 | The folder that was scanned cannot be deleted itself. Select something in it. |
+| `not-local-fixed-disk` | 403 | Deleting only works on the drives in this computer, not on network or removable drives. |
+| `not-ntfs` | 403 | Deleting only works on NTFS drives. |
+| `recycle-other-account` | 403 | The Recycle Bin belongs to another account than the one that is signed in. |
+| `shadow-view` | 403 | This is a shadow copy. It cannot be changed. |
+| `path-through-link` | 403 | This path runs through a link. Scan the real folder instead. |
+| `contains-link` | 409 | This folder holds a link to another place. Select its items one by one. |
+| `special-file` | 409 | Windows keeps this file in a special way (not a normal file or link). Volundex leaves it alone. |
+| `cloud-placeholder` | 409 | The content of this file is in the cloud. Delete it in the cloud app. |
+| `contains-cloud-placeholder` | 409 | This folder holds files whose content is in the cloud. Delete them in the cloud app. |
+| `too-large-to-verify` | 409 | This folder has too many items to check. Select folders in it. |
+| **The Recycle Bin** | | |
+| `recycle-unavailable` | 409 | The Recycle Bin is off for this drive or account, so this cannot go there. |
+| `recycle-capacity` | 409 | This does not fit in the Recycle Bin. |
+| `recycle-path-too-long` | 409 | A path in this is too long for the Recycle Bin. |
+| `recycle-skipped-inside` | 409 | This folder holds read-only, hidden or system items. Include them, because the Recycle Bin takes the folder as a whole. |
+| `recycle-refused-by-shell` | 200 | Windows did not move it to the Recycle Bin. |
+| `recycle-not-in-bin` | 200 | Windows removed it, but it is not in the Recycle Bin. |
+| `shell-not-responding` | 200 | Windows did not answer. Look in the Recycle Bin before you try again. |
+| **One item** | | |
+| `skipped-readonly` | 200 | Read-only, left in place. |
+| `skipped-hidden` | 200 | Hidden, left in place. |
+| `skipped-system` | 200 | A system file, left in place. |
+| `nothing-to-delete` | 409 | Everything in this selection is read-only, hidden or a system file, and those are left in place. |
+| `access-denied` | 200 | Access denied, or a program is running from it. |
+| `file-in-use` | 200 | Another program is using it. |
+| `dir-not-empty` | 200 | The folder stays, because something in it could not be deleted. |
+| `not-found` | 200 | It no longer exists. |
+| `verify-failed` | 200 | It is still there after the delete. |
+| `io-error` | 200 | Windows reported an error. |
+| `cancelled` | 200 | Cancelled. |
+
+</details>
+
 ## Switch it off
 
 For the whole company, set the [policy](POLICY.md) `allow-delete` to `false`. Set `allow-permanent-delete` to `false` to keep
@@ -119,4 +215,5 @@ with the account and the counts. It holds no content of files. Tokens are never 
 `volundex selftest delete` runs more than 160 checks in a temporary folder of its own, with a stand-in for the Recycle Bin. The real Recycle
 Bin, administrator rights, policy and service are tested by
 [Elevated-Delete.ps1](../deployment/Elevated-Delete.ps1), on a virtual disk that it makes itself.
-[check_delete_engine.py](../tools/check_delete_engine.py) stops the build when the code uses a call that deletes by name.
+[check_delete_engine.py](../tools/check_delete_engine.py) stops the build when the code uses a call that deletes by name, or another flag
+than the ones above. [check_claims.py](../tools/check_claims.py) compares the limits and the codes on this page with the program.

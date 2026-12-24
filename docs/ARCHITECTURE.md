@@ -513,6 +513,24 @@ time. It joins the script files, in the order of `web/js/order.txt`, into one `/
 nothing and returns 404 — there is no path concatenation or filesystem lookup to escape. The
 SBOM lists `web/*` as the `volundex-ui-assets` component and verifies their hashes.
 
+`web/js/strings.js` holds the 1,016 texts of the page, each in five languages. The plan for the delete dialogs had 136 texts. Of these, 124 have
+the planned ID (113 with the planned words, 11 with other words). The other 12 have no text of their own, because other texts do their work:
+
+| Planned ID | What the page uses |
+|---|---|
+| `del-show-items`, `del-show-items-part` | The page deletes one selected item, so there is no list to open. It shows the path, and what is in it with `del-c-total`, `del-c-files`, `del-c-folders` and `del-includes` |
+| `del-badge-readonly` | `del-warn-readonly`: a line with the number, and a tick to include them |
+| `del-badge-hidden` | `del-warn-hidden`, the same |
+| `del-badge-system` | `del-warn-system`, the same |
+| `del-badge-link` | `del-warn-link`: a line with the number |
+| `del-badge-hardlink` | `del-warn-hardlink`: a line with the number |
+| `del-rescan` | `del-done-rescan` |
+| `del-prog-moved`, `del-prog-deleted` | `del-prog-items`, under the title `del-prog-title-recycle` or `del-prog-title-perm` |
+| `del-partial-list` | `del-partial-title` above the list, and `del-result-more` when it is long |
+| `scan-stale-empty` | `estate-empty-folder` in the empty folder, with `scan-stale-bar` above it |
+
+`tools/check_claims.py` checks this table and the numbers.
+
 ---
 
 ## 7. Report writers and consumers
@@ -669,9 +687,11 @@ snapshots stream; they do not hold a second tree.
    elevated, Admin mode is on, policy allows it, and it is not the service, session 0, restricted or
    read-only mode, a server without a token, or one that other computers can reach. A plan is built from the disk,
    compared with the scan, compared again before the first delete and once more per item. A
-   permanent delete is `SetFileInformationByHandle(FileDispositionInfoEx)` with `FILE_DISPOSITION_DELETE` on the
-   handle that was checked; items in a folder are opened relative to that folder's handle, never through a link.
-   `tools/check_delete_engine.py` fails the build when a call that deletes by name appears there.
+   permanent delete is `SetFileInformationByHandle(FileDispositionInfoEx)` on the handle that was checked, in one place
+   (`dispose`). The flags are `0x01` (`FILE_DISPOSITION_FLAG_DELETE`). `0x10` (`..._IGNORE_READONLY_ATTRIBUTE`) is added only when the
+   item has `FILE_ATTRIBUTE_READONLY` and read-only items were chosen; never `ON_CLOSE`, `POSIX_SEMANTICS` or another flag.
+   Items in a folder are opened relative to that folder's handle, never through a link.
+   `tools/check_delete_engine.py` fails the build when a call that deletes by name or another flag appears there.
 2. **No automatic network egress.** Imports: `WS2_32`, `NETAPI32`, `ADVAPI32`, `SHELL32`,
    `GDI32`, `KERNEL32`, `USER32`, `ole32`, `VSSAPI`, `WINSPOOL`, `VERSION`, `PROPSYS`, and 13 UCRT `api-ms-*` sets;
    **no** `wininet`, `winhttp`, `urlmon`, `dnsapi`, `bcrypt`. `WS2_32` is the listener plus the

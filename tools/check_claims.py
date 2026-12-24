@@ -3,7 +3,7 @@
 
 Version 1.0 could not delete anything, and said so in many places. Since 1.1 an administrator can. This check
 fails when an old promise comes back, when a page that has to mention deleting does not, and when a limit
-in docs/DELETE.md is not the one in the code.
+or a code in docs/DELETE.md is not the one in the program. It also checks the table of texts in docs/ARCHITECTURE.md.
 
     python tools/check_claims.py
 """
@@ -39,6 +39,42 @@ GLOBS = ["docs/*.md", "docs/media/*.svg", "web/js/*.js", "src/*.cpp", "installer
 MUST_LINK = ["README.md", "SECURITY.md", "CHANGELOG.md", ".github/release-notes.md", "docs/README.md", "docs/GUIDE.md", "docs/COMPARISON.md",
              "docs/COMPLIANCE.md", "docs/ENTERPRISE-DEPLOYMENT.md", "docs/POLICY.md", "docs/SECURITY-POSTURE.md", "docs/THREAT-MODEL.md",
              "docs/WHY-VOLUNDEX.md", "docs/ARCHITECTURE.md"]
+
+
+def codes_in_program(source):
+    """code -> (HTTP status, text), from the one table in src/delete_rules.cpp."""
+    table = source[source.index("const CodeInfo kCodes[] = {"):source.index("const CodeInfo kUnknown")]
+    rows = re.findall(r'\{"([a-z0-9-]+)", (\d+),\s*((?:"(?:\\.|[^"\\])*"\s*)+)\}', table)
+    return {code: (status, "".join(re.findall(r'"((?:\\.|[^"\\])*)"', text))) for code, status, text in rows}
+
+
+def check_codes(page, source):
+    """Every code of a delete is in docs/DELETE.md, with the status and the text it has in the program."""
+    real = codes_in_program(source)
+    said = {code: (status, text) for code, status, text in re.findall(r"^\| `([a-z0-9-]+)` \| (\d+) \| (.*) \|$", page, re.M)}
+    bad = [] if len(real) > 50 else [f"src/delete_rules.cpp: only {len(real)} codes were found; change the pattern in this check"]
+    bad += [f"docs/DELETE.md: the code {c} is missing" for c in real if c not in said]
+    bad += [f"docs/DELETE.md: the program has no code {c}" for c in said if c not in real]
+    bad += [f"docs/DELETE.md: {c} is {real[c]} in the program, not {said[c]}" for c in said if c in real and said[c] != real[c]]
+    return bad
+
+
+def check_texts(page, script):
+    """The numbers and the table of replaced texts in docs/ARCHITECTURE.md."""
+    rows = {k: set(re.findall(r"\b(en|nl|de|fr|es): '(?:\\.|[^'\\])+'", v)) for k, v in re.findall(r"^  '([a-z0-9-]+)': \{(.*)\},?$", script, re.M)}
+    bad = [f"web/js/strings.js: {k} is not in all five languages" for k, v in rows.items() if len(v) != 5]
+    if f"holds the {len(rows):,} texts of the page" not in page:
+        bad.append(f"docs/ARCHITECTURE.md: the page has {len(rows):,} texts, and it says another number")
+    part = page[page.index("| Planned ID |"):page.index("`tools/check_claims.py` checks this table")]
+    gone, used = set(), set()
+    for left, right in re.findall(r"^\| (`.*?) \| (.*) \|$", part, re.M):
+        gone.update(re.findall(r"`([a-z0-9-]+)`", left))
+        used.update(re.findall(r"`([a-z0-9-]+)`", right))
+    if len(gone) != 12 or "The other 12 have" not in page:
+        bad.append(f"docs/ARCHITECTURE.md: the table has {len(gone)} replaced texts, not 12")
+    bad += [f"docs/ARCHITECTURE.md: {k} is in the page, so it is not replaced" for k in sorted(gone & set(rows))]
+    bad += [f"docs/ARCHITECTURE.md: {k} is not a text of the page" for k in sorted(used - set(rows))]
+    return bad
 
 
 def main():
@@ -79,6 +115,19 @@ def main():
     limit("typing the number", r"totals\.items > (\d+)", lambda n: [f"more than {n} items"])
     limit("Admin mode, in ms", r"kIdleMs = ([\d ull*]+)", lambda n: [f"for {words.get(n // 60000, n // 60000)} minutes"])
     limit("the life of a plan, in ms", r"kGoodForMs = ([\d ull*]+)", lambda n: [f"for {words.get(n // 60000, n // 60000)} minutes"])
+
+    source, raw = ((ROOT / f).read_text(encoding="utf-8") for f in ("src/delete_rules.cpp", "docs/DELETE.md"))
+    design, script = ((ROOT / f).read_text(encoding="utf-8") for f in ("docs/ARCHITECTURE.md", "web/js/strings.js"))
+    bad += check_codes(raw, source) + check_texts(design, script)
+    # The checks have to see what they are for.
+    for what, found in (
+        ("a renamed code", check_codes(raw.replace("`scan-active`", "`scan-running`", 1), source)),
+        ("another status", check_codes(raw.replace("| `file-in-use` | 200 |", "| `file-in-use` | 409 |", 1), source)),
+        ("a text that is not there", check_texts(design.replace("`del-done-rescan`", "`del-rescan-now`", 1), script)),
+        ("a replaced text that came back", check_texts(design, script.replace("  'del-again':", "  'del-rescan':", 1))),
+    ):
+        if not found:
+            bad.append(f"this check does not notice {what}")
 
     for b in bad:
         print("FAIL ", b)

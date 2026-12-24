@@ -5,8 +5,10 @@ A permanent delete has to work on the open handle of the file that was checked.
 A call that takes a path could remove another file by then, so none may appear
 in the files that make up the engine. The same goes for the two flags that are
 wrong here: "delete on close" fails on such a handle (error 50), and POSIX
-semantics take a file away from under a program that uses it. And the Recycle
-Bin part must never reach the permanent part.
+semantics take a file away from under a program that uses it. The only flag next
+to the plain delete (0x1) is the one for read-only items (0x10), and only when the
+item is read-only and the person chose such items. And the Recycle Bin part must
+never reach the permanent part.
 
 Exit 0 when the source follows the rules, 1 with a list of what does not.
 """
@@ -77,8 +79,14 @@ def problems(files):
         more = re.findall(r"info\.Flags\s*(\|?=)\s*(\w+)", dispose)
         if more != [("|=", "0x00000010u")]:
             bad.append(f"src/delete.cpp: dispose() changes the flags in another way than read-only: {more}")
-        if "plan->readonly" not in dispose:
-            bad.append("src/delete.cpp: read-only files are not tied to the choice of the person")
+        if not re.search(r"if \(\(e\.attrs & FILE_ATTRIBUTE_READONLY\) && plan->readonly\)\s+info\.Flags \|= 0x00000010u;\s+return ", dispose):
+            bad.append("src/delete.cpp: the read-only flag needs a read-only item and the choice of the person")
+    # That choice comes from the tick in the preview or from --force-readonly, and starts as "no".
+    chosen = [m for n in files for m in re.findall(r"\b\w+(?:\.|->)readonly\s*=(?!=)\s*([^;]+);", code_only(files[n]))]
+    if sorted(chosen) != ['a.has("force-readonly")', 'flag(v, "includeReadOnly", bad)', "in.readonly"]:
+        bad.append(f"read-only items are chosen in another way than expected: {chosen}")
+    if len(re.findall(r"\bbool readonly = false, hidden = false, system = false;", code_only(files["src/delete.h"]))) != 2:
+        bad.append("src/delete.h: read-only, hidden and system items do not start as left out")
     if len(re.findall(r"\bDeleteItem\s*\(", engine)) != 1:
         bad.append("src/delete.cpp: the shell's DeleteItem must be called in one place")
     for flag in ("FOFX_RECYCLEONDELETE", "FOFX_EARLYFAILURE", "kRecycleIfPossible = 0x80", r"refused = !\(flags & kRecycleIfPossible\)", "in_bin = now != nullptr"):
@@ -107,6 +115,9 @@ def main():
         ("a delete by path", "std::vector<Listed> l;", "DeleteFileW(path.c_str());"),
         ("delete on close", "info{0x00000001u}", "info{0x00000009u}"),
         ("POSIX semantics", "info.Flags |= 0x00000010u", "info.Flags |= 0x00000012u"),
+        ("the read-only flag for every item", "(e.attrs & FILE_ATTRIBUTE_READONLY) && plan->readonly", "plan->readonly"),
+        ("the read-only flag without a choice", "(e.attrs & FILE_ATTRIBUTE_READONLY) && plan->readonly", "e.attrs & FILE_ATTRIBUTE_READONLY"),
+        ("read-only items chosen by the program", "p.readonly = in.readonly;", "p.readonly = true;"),
         ("a second dispose", "Result Run::go(", "void x(HANDLE h) { SetFileInformationByHandle(h, 4, 0, 0); }\nResult Run::go("),
     ):
         if old not in d or not problems({**files, "src/delete.cpp": d.replace(old, new, 1)}):
