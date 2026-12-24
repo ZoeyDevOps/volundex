@@ -90,7 +90,7 @@ jobs:
         if: ${{ inputs.probe }}
         shell: pwsh
         run: |
-          cl /nologo /std:c++20 /EHsc /W3 tests\probe\bin_probe.cpp /Fe:bin_probe.exe ole32.lib shell32.lib advapi32.lib uuid.lib
+          cl /nologo /std:c++20 /EHsc /W3 tests\probe\bin_probe.cpp /Fe:bin_probe.exe ole32.lib shell32.lib advapi32.lib uuid.lib user32.lib
           if ($LASTEXITCODE) { exit 1 }
           python -u tests/probe/run_probe.py "$PWD\bin_probe.exe" $env:TEST_VHD $env:TEST_DRIVE 2>&1 | Tee-Object -FilePath acceptance.log
 
